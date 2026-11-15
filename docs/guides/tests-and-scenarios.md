@@ -309,6 +309,57 @@ campaign is
 `tools/accelerator/run-campaign.py run`, one capped run at a time, and
 `run-campaign.py table` checks and prints its tables.
 
+### Float checks (§ 7)
+
+The chapter-7 tests carry the CTest label `float`; the reference test also
+has `reference`:
+
+```sh
+ctest --test-dir build-cleanup -L '^float$' -j1 --output-on-failure
+```
+
+| Test | What it runs |
+| --- | --- |
+| `FloatReferenceTest` | The bit-exact reference (`include/fp/FloatReference.hpp`) against the host's FP32 operations in every rounding mode, binary128 for FMA and the exact dot product, and the eleven V100 probes of Fasi et al. (7.1, 7.8). Its own executable, compiled with `-frounding-math -fsignaling-nans -mfma` and linked with `libquadmath` |
+| `LeadingZeroCounterTest` … `FloatConvertTest`, `DotProductUnitTest` | Each unit, gates and its compiled gate list, against the reference: special values crossed with each other, then random patterns and values near rounding boundaries (7.2–7.6, 7.8) |
+| `FloatFmaPipelinedTest`, `FloatDivSqrtTest` | The clocked units through their edges: results, flags and `VALID_OUT`/`DONE` timing |
+| `FloatExecuteUnitTest`, `TensorCoreTest` | The RV32F execute unit and the tensor core with compact children; the 2 × 2 × 2 core also at gate level |
+| `RV32FInstructionOracleTest`, `RV32IMFCoreTest` | The F-extension oracle (`rv32f::step`) and the RV32IMF five-stage core against it, commit by commit (7.7) |
+| `*ScenarioTest` (29) | The recorded scenarios of the **Floating point** menu group |
+
+The unit tests are in the registry's headless set. `DotProductUnitTest` is
+the longest (about 30 minutes; its gate-level sweep at K = 4), then
+`FloatAdderTest` (3 minutes); the others take seconds to a minute and less
+than 300 MB. `float_experiment` (`tools/float/FloatExperiment.cpp`) runs
+§ 7.9's campaign: `--cost`, `--accuracy MNIST_DIR`, `--numerics` and
+`--program NAME --core soft|hard`.
+
+Each scenario opens in Gate except `float-execute-unit` (Logic: 53,724
+parts) and `tensor-core-4` (Compact: 212 parts; Gate would be 16
+dot-product units of about 30,000 parts each). The largest Gate scenario
+is `tensor-core-2` at 89,048 parts (12 s and 1.1 GB natively; 1.25 GB in the
+WebAssembly parity check), about the size of `matrix-unit-4` in Logic; the
+next are `float-fma-pipelined-fp32` (36,791) and `dot-product-4` (30,130).
+The units are built from word gates and named step parts (§ 7.2, "Word
+gates and steps"); refilling a float scenario's saved layouts takes 4–133 s. The tensor-core scenarios set
+`max_events_per_action` to 50 million.
+
+`FloatWasmParityTest` (browser inventory, `parity` suite) loads every
+**Floating point** scenario in the WebAssembly module and in the native
+`VisualizerSessionProbe`, in the scenario's catalog profile, and requires
+the same part names and pins in the same order, the same timeline,
+checkpoints and example rows, and the same final state:
+
+```sh
+python3 tools/run-web-tests.py --test FloatWasmParityTest \
+  --build-dir build-cleanup --wasm-dir build-wasm-cleanup
+```
+
+It is the check that catches a part-building call whose arguments GCC
+and Clang evaluate in different orders (equal part lists, different
+wiring behind the names); write each part-building call as its own
+statement.
+
 ### Timing profiles
 
 The native suite runs under the `unit` timing profile (the code default:

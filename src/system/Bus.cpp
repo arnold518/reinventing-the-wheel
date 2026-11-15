@@ -46,7 +46,10 @@ public:
           type_(std::string(config_.fetch ? "BusFetchRouter<" : "BusRouter<") + std::to_string(config_.width) + ">") {}
     const char* getTypeName() const override { return type_.c_str(); }
     // Each route set has its own pins, so its own floorplan.
-    std::string componentLayoutVariant() const override { return "routes-" + shortHash(routerParameters(config_).at("routes")); }
+    // The pipelined router has other gates inside, so its own floorplan too.
+    std::string componentLayoutVariant() const override {
+        return "routes-" + shortHash(routerParameters(config_).at("routes")) + (config_.pipelined ? "-pipelined" : "");
+    }
     void buildInternals(ComponentBuilder& builder) override {
         device::buildAddressRouter(*this, builder, config_.routes, config_.fetch, config_.width, config_.pipelined);
     }

@@ -644,3 +644,244 @@ file was checked to parse and to contain every current name.
 `check-static-layouts.py` on the five device scenarios: 0 problems. The
 preview copy (`build-wasm-milestone/pages/simulator/layout.json`) was
 updated too.
+
+## 2026-11-13 — Owner: the follow-up jobs
+
+After the full suite passed, the owner asked for the follow-ups in this
+order: the core gate-count drift, the systolic array's unknown values,
+the accelerator machines' clock certificate, the pipelined bus and the
+array multiplier as the default together with a 64 ms DRAM retention in
+the `unit` profile, then the full Pages build and the browser tests. The
+long games are **not** re-recorded (too long); everything else that the
+new default changes is rerun.
+
+## 2026-11-13 — The core gate counts: stale comments, not a change
+
+Replaces the open question of the 2026-11-12 table section. No commit
+after `acaa085` changes the gates of the four cores in their default
+build:
+
+- `1ee0600` and `6575c46` touch only state saving (`stateSupport`,
+  save/restore functions), the memory endpoint engine and the behavioral
+  RV32IM core.
+- Part I's core changes are behind default-off parameters
+  (`overlapped_fetch`, `multiplier=array`); the default paths of
+  `RV32IMemoryRequest`, the five-stage blueprint and `RV32IMCore.cpp` are
+  unchanged. `WordExtended.cpp` only builds the same parts in another
+  order, and it is not inside the RV32I cores.
+
+`acaa085` itself rewrote the RV32I ALU, its shifter, logic and result
+selection, the decoder, the memory lanes and the RV32IM arithmetic groups
+(343 insertions, 473 deletions in those files). The counts written in its
+`NoGateList.generated.inc` therefore came from a build before those
+rewrites; `--verify` compares only the list of names, so nothing flagged
+them. The 2026-11-12 counts are the current ones. Not measured by
+building `acaa085` again (a full build); the counts are quoted nowhere
+else in the documentation.
+
+## 2026-11-13 — The compact systolic array follows its gates on unknowns
+
+Cause of the value differences reported by `DelayRuleTest`: the compact
+array held each register as a whole word, known or unknown, while each
+gate-level register keeps every bit. Two of its rules gave values the
+gates do not:
+
+- with `SHIFT` unknown at an edge it kept a weight when the incoming
+  word equalled the stored one; the gate register (the shared
+  `registerStep` rule) keeps only bits that are 0 in both, so equal 1 bits
+  become X;
+- it started with every register known 0; gate registers start X.
+
+Change (`MatrixParts.cpp`): the compact array keeps a value and an
+unknown mask per register and applies the register rule bit by bit for
+reset, enable and data. The products and sums stay word-level: an
+operand with any unknown bit gives an unknown result, except a product
+with a known-zero operand, which the gates also give as 0 (checked on the
+multiplier: every partial product and both inverted sign rows are known).
+So the compact form can show X where the gates still know some bits, never
+a value where the gates show X. It also saves and restores its registers
+now (`StateSupport::Saved`).
+
+`DelayRuleTest` per size, after the change (before → after, outputs
+where only the compact form showed 0/1 · only the gates did):
+
+| Array | Before | After | Delay rule |
+| --- | --- | --- | --- |
+| 2 × 2 | 56 · 180 | 0 · 230 | pass, 99% |
+| 4 × 4 | 220 · 266 | 0 · 425 | pass, 99% |
+| 8 × 8 | 0 · 571 | 0 · 571 | pass, 99% |
+
+`SystolicArrayTest`, `SystolicArrayWidth2ScenarioTest` and `MacCellTest`
+pass.
+
+## 2026-11-13 — The pipelined bus and the array multiplier become the default
+
+Owner decision (2026-11-10, confirmed 2026-11-13 with the follow-up jobs):
+level 2 of the [bus record](2026-11-10-bus-interconnect-speedup.md) and the
+array multiplier as the default; the long games are not re-recorded.
+
+Where the default lives: in the **machine descriptions**, not in the
+parts. `systems/games-machine*.json` and `systems/accelerator-machine*.json`
+now set the bus's `"pipelined": true`, the memory subsystem's
+`pipelined=1` and the core's `multiplier=array` and `overlapped_fetch=1`.
+The parts keep their one-request default:
+
+- the router, the arbiter and the core are taught in chapters 3–5 in that
+  form, with the pipelined protocol as the § 6.3 option;
+- the § 4.7–4.8 memory arrangements build the memory subsystem without a
+  machine description, so they and their results are unchanged and need
+  no rerun (the bus record listed them because a part-level default would
+  have reached them).
+
+Options: `bus=single` and `multiplier=iterative` (games machines,
+`GameMachineOptions`); `pipelined_bus` and `array_multiplier` (accelerator
+runner, now default true; `accelerator_experiment --single-bus
+--iterative-multiplier`). The recorded runner adds `bus=pipelined` and
+`multiplier=array` to a run's identity only when they are on, so the saves
+recorded on the chapter-5 machine still match it; the six long-game
+fixtures pin `single`/`iterative`, since that is what they were recorded
+on, and replay on it.
+
+## 2026-11-13 — DRAM retention: 64 ms in every profile
+
+`TimingProfile::memory.dram_endpoint_retention` is now 64 × 10⁹ ticks in
+every profile (it was 10⁹ in `unit`, already 64 ms in the realistic ones).
+No refresh model was added (the recommendation of 2026-11-13: it would
+take one refresh every ~30 cycles at the `unit` profile's 2-word rows, a
+different memory from the one measured). The small gate-level DRAM device
+keeps its 100,000-tick retention so its refresh stays visible. Tests that
+exercise retention set their own value. Campaign 1's DRAM runs used 64 ms
+already, so their numbers stand.
+
+## 2026-11-13 — Clock certificate of the accelerator machines
+
+New `AcceleratorMachineTimingTest` (CTest, labels accelerator, timing):
+the chapter-5 machines' method (`CircuitTimingAnalyzer::safeClock`, inputs
+one tick after the falling edge) on the CPU-alone machine with the chapter-5
+bus and with the default bus, the machine with `MatrixUnit<4>` and
+`<16>` (default bus and SRAM), `<16>` on the chapter-5 bus, on FF and on
+DRAM. It fails if a machine is not certified within the campaign's clock
+(1000 ticks in `unit`, 4.5 ns otherwise). Results below once run.
+
+## 2026-11-13 — What the certificate found, and three changes
+
+First run: the CPU-alone machine on the chapter-5 bus certified (160
+ticks); on the pipelined bus the analysis reported a combinational
+dependency cycle, printed by the test (`report.dependency_cycle`):
+`CORE DMEM_REQ_READY → CORE DMEM_RSP_READY → CPU_D_ROUTER RSP_READY →
+CPU_D_ROUTER REQ_READY → …`. The pipelined router takes its next request
+when the current answer is taken (REQ_READY depends on RSP_READY), and
+the core's requester accepts an answer for a request accepted in the same
+cycle (RSP_READY, through TAKE and DONE, depends on REQ_READY), as a
+zero-wait memory needs. Behind a registered router that same-cycle answer
+never happens, so the cycle is false, but the analysis cannot see it.
+
+Change 1 (`RV32IMemoryRequest`, `behind_router`): with the pipelined bus
+(the core's `overlapped_fetch=1`, used only by the machines) both
+requesters accept an answer only for a request already sent. Same
+behavior; the false cycle is gone. CPU-alone machine: 160 ticks in
+`unit`.
+
+In `embedded` the pipelined machine then certified at 5,278 ps (chapter-5
+bus: 4,254), above the games' 4.5 ns, limited by the fetch router's
+address register: the bus record's "the path gets longer". Two causes,
+measured one at a time with a scratch build of the games machine:
+
+- the overlapped requester chose its address by the late "overlap now"
+  decision (which waits for this cycle's answer and the core's TAKE and
+  ADVANCE); change 2: chosen by the registered SENT bit instead (while a
+  request is in flight the only possible next request is the overlapped
+  one, for NEXT_ADDR), so only VALID stays late. Same behavior.
+  → 4,842 ps;
+- NEXT_ADDR was the predictor's FETCH_NEXT_PC, which includes the
+  execute stage's redirect; change 3: PREDICTED_NEXT_PC, the prediction
+  made at fetch. After a redirect the overlapped fetch now fetches the
+  wrong address and its answer is discarded (one fetch lost per redirect
+  that coincides with an overlap). → 4,254 ps, the chapter-5 bus's clock.
+
+Results (`ComputerSystemTimingTest`, `AcceleratorMachineTimingTest`,
+both profiles; tables in § 5.7 via `tools/system/machine-clocks.py`):
+
+| Machine | Bus | `unit` | `embedded` |
+| --- | --- | ---: | ---: |
+| games machine, SRAM (also 128 × 96, registered bridge, LEDs) | pipelined | 160 | 4,254 ps |
+| games machine, cached SRAM | pipelined | 156 | 4,254 ps |
+| games machine, DRAM / cached DRAM | pipelined | 84 | 4,254 ps |
+| games machine, FF / cached FF | pipelined | not certified | not certified |
+| two-bus games machine | pipelined | not certified | not certified |
+| games machine, SRAM / FF / cached FF; two-bus | chapter 5 | 160 / 92 / 84; 160 | 4,254 / 4,464 / 4,254; 4,254 ps |
+| accelerator machine, CPU alone | either | 160 | 4,254 ps |
+| accelerator machine, `MatrixUnit<4>` or `<16>` | chapter 5 | 162 | 5,518 ps (limit: the unit's activation-bank write data) |
+| accelerator machine with the unit (SRAM, FF, DRAM) | pipelined | not certified | not certified |
+
+"Not certified": the analysis finds a state-dependent combinational cycle
+it cannot rule out. FF memory: the pipelined arbiter offers its next
+request in the cycle the current one completes (REQ_VALID depends on
+RSP_VALID), and a zero-wait FF endpoint answers in the cycle it is asked
+(RSP_VALID depends on REQ_VALID). Two-bus machine: two pipelined routers
+without a register between them. Unit machines: the core's and the DMA's
+requests meet in a second pipelined arbiter in the bus, above the memory
+subsystem's; one offers its next request when the other answers, which
+passes a same-cycle answer through only when idle. Each cycle needs the
+joint state of two parts to rule out; the analysis does not track that.
+The tests list these configurations and fail if one becomes certified (or
+an expected one stops being certified).
+
+Also found: the matrix unit's banks (`memory.ff.device.*` with
+`initial_value=unknown`) matched no proven delay table, because the
+lookup refused that parameter, so they ran on fallback delays. It only
+sets the cells' power-up value, so it is now an untimed parameter
+(`ProvenPartDelays.cpp`): the banks use the 64/128-word tables (scaled for
+256 words). This gave the unit machines a certificate on the chapter-5
+bus.
+
+In the realistic profile the unit machine needs 5.5 ns; campaign 1 ran in
+`unit` (1000 ticks) and § 6.6 reports cycles, so its results stand.
+
+## 2026-11-13 — Saved layouts of the new default machines
+
+`tools/check-static-layouts.py` on the 14 machine scenarios after the
+default change: 2,382 placements the browser could not find. The
+pipelined arbiter, the pipelined routers, the core with the array
+multiplier and overlapped fetch, its execute stage and its data requester
+behind the router have other parts inside than the chapter-5 forms but
+shared their saved-layout keys; `game-replay` (long games, recorded on
+the chapter-5 machine) and `computer-system-structure` (the default) then
+claimed the same keys for different structures. Each now names its
+configuration as a layout variant (`ComponentLayoutView`), so the
+chapter-5 forms keep their keys and layouts unchanged:
+`TwoPortMemoryArbiter` `[config-pipelined]`, routers
+`[config-routes-…-pipelined]`, `RV32IMFiveStageCore`
+`[config-array-multiplier-overlapped-fetch]`, `RV32IMExecuteStage`
+`[config-array-multiplier]`, `RV32IMemoryRequest` `[config-behind-router]`.
+Missing layouts filled with `recalculate_layouts.py --fill-missing` for
+the 14 scenarios (15–77 s and under 0.75 GB each).
+
+## 2026-11-13 — Browser checks: build order and a control block's shape
+
+`tools/run-web-tests.py --suite all` on the full Pages build
+(`build-wasm-milestone`, 6,413 s): 47 of 51 passed, one skipped
+(`TickRecordingBrowserTest`, needs a recording file), three failed:
+
+- `MemoryEndpointWasmParityTest` and `RV32IMDeviceWasmParityTest`: part
+  names in a different order in the WebAssembly build, the GCC/Clang
+  argument-order difference fixed for other parts on 2026-11-12. Sites:
+  the pipelined arbiter's state logic (`TwoPortMemoryArbiter.cpp`, four
+  statements each making two parts as arguments of one call) and the SRAM
+  controller's wait counter (`MemorySequencers.cpp`, two statements, from
+  the SRAM main-memory work). Each part is now made in its own statement
+  in the native order; the native part order of `memory-endpoint-sram`
+  (3,418 parts) and `computer-system-structure` (34,655) was compared
+  before and after: identical.
+- `RV32IMDeviceBrowserTest`: in `computer-system-structure`, after the
+  explorer's fidelity toggles the fetch router is drawn under a
+  `[config-fidelity-…]` key with no saved placement, and the automatic
+  placement let `CONTROL` overlap `RESPONSE_SELECT`: the new
+  `DevicePipelinedRouterControl<N>` had been saved taller (aspect 1.07,
+  2.22) than its siblings, while the chapter-5 `DeviceRouterControl<N>`,
+  with the same pins, is 0.75. The pipelined control blocks now take the
+  chapter-5 blocks' proportions, and their gates were re-placed for them
+  (`recalculate_layouts.py --fill-missing computer-system-structure
+  --reflow-types DevicePipelinedRouterControl<1> …<6>`, which checks for
+  overlaps). The test's own flow on that scenario then passed (37 device
+  hierarchy scopes).

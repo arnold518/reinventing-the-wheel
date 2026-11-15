@@ -1,4 +1,6 @@
 #include "tests/AcceleratorTests.hpp"
+#include "tests/FloatTests.hpp"
+namespace circuit::rv32f_test { void appendRV32IMFTests(std::vector<TestRegistryEntry>&); }
 #include "tests/TestRegistry.hpp"
 #include "tests/RV32IMPhase3Tests.hpp"
 #include "tests/WordALUTests.hpp"
@@ -223,6 +225,11 @@ void markVisualizable(
         "CacheReadTest", "CacheControllerLockstepTest", "TwoPortMemoryArbiterTest",
         // § 6: the checks behind the recorded accelerator scenarios.
         "ArrayMultiplierTest", "ArrayMulDivUnitTest", "MacCellTest", "RequantizerTest", "SystolicArrayTest", "MatrixUnitTest",
+        // § 7: the sweeps behind the recorded float scenarios, and the RV32F checks.
+        "LeadingZeroCounterTest", "AlignShifterTest", "NormalizeShifterTest", "RounderTest", "FloatAdderTest", "FloatMultiplierTest",
+        "FloatFmaTest", "FloatFmaPipelinedTest", "FloatDivSqrtTest", "FloatCompareTest", "FloatClassifyTest", "FloatToIntTest",
+        "IntToFloatTest", "FloatConvertTest", "DotProductUnitTest", "TensorCoreTest", "FloatExecuteUnitTest",
+        "RV32FInstructionOracleTest", "RV32IMFCoreTest",
     };
     for (auto& entry : entries) {
         if (headless.count(entry.name) != 0) {
@@ -588,6 +595,8 @@ const std::vector<TestRegistryEntry>& getTestRegistry() {
         appendRV32IMRecordedTests(entries);
         appendSystemTests(entries);
         appendAcceleratorTests(entries);
+        circuit::floating::test::appendFloatTests(entries);
+        circuit::rv32f_test::appendRV32IMFTests(entries);
         attachComponentMetadata(entries);
         attachNonComponentMetadata(entries);
         markVisualizable(entries);

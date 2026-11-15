@@ -20,7 +20,11 @@ Two more parameters come from chapter 6: `multiplier` is `iterative`
 ([§ 6.1.2](../../accelerator/6.1.md#612-arraymuldivunitw)); `overlapped_fetch=1`
 starts the next fetch in the cycle a fetch answer is taken
 ([§ 6.3.2](../../accelerator/6.3.md#632-the-pipelined-bus), default `0`).
-These configure hardware at construction, independently of fidelity.
+These configure hardware at construction, independently of fidelity. The
+core alone keeps the iterative multiplier and plain fetch by default; the
+machines of [§ 5.3](../5.3.md) set `multiplier=array` and
+`overlapped_fetch=1` in their descriptions (their default since
+2026-11-13).
 
 ## IO pins
 

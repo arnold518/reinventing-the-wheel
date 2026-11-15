@@ -79,7 +79,8 @@ AcceleratorRunResult runChecked(const std::string& program, AcceleratorRunOption
     const std::vector<uint8_t> got(result.report.begin() + 0x100, result.report.begin() + 0x100 + expected.size());
     require(got == expected, program + " outputs differ from the host reference");
     require(result.setup_violations == 0, program + " observed setup violations");
-    std::cout << program << " (" << o.memory << (o.array_multiplier ? ", array multiplier" : "") << "): " << result.cycles
+    std::cout << program << " (" << o.memory << (o.array_multiplier ? ", array multiplier" : ", iterative multiplier")
+              << (o.pipelined_bus ? ", pipelined bus" : ", one-request bus") << "): " << result.cycles
               << " cycles, " << result.instructions << " instructions, " << result.word(4) << " timed sections, "
               << result.run_seconds << " s\n";
     return result;
@@ -99,10 +100,13 @@ void machine() {
     p.matrix = 16;
     runChecked("mlp-n16", p, expectedLogits("expected_mlp", 2), 2);
     runChecked("cnn-n16", p, expectedLogits("expected_cnn", 2), 3);
-    // The CPU alone with the array multiplier, on the smallest workload's machine.
+    // The CPU alone on the smallest workload, on chapter 5's machine (the
+    // iterative multiplier and the one-request bus) and on the default one.
     auto cpu = o;
     cpu.matrix = 0;
-    cpu.array_multiplier = true;
+    cpu.array_multiplier = cpu.pipelined_bus = false;
+    runChecked("demo-cpu", cpu, {}, 4);
+    cpu.array_multiplier = cpu.pipelined_bus = true;
     runChecked("demo-cpu", cpu, {}, 4);
 }
 
@@ -226,6 +230,7 @@ void pipelinedBus() {
              {"demo-cpu", 0, 4}, {"demo-n4", 4, 4}}) {
         AcceleratorRunOptions o;
         o.matrix = matrix;
+        o.array_multiplier = o.pipelined_bus = false;   // chapter 5's machine
         const auto expected = workload == 1 ? referenceMatmul() : std::vector<uint8_t>{};
         const auto plain = runChecked(program, o, expected, workload);
         o.pipelined_bus = true;

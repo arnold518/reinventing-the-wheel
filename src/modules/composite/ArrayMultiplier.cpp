@@ -54,6 +54,7 @@ void mulDivPins(IOComponent* p, size_t width) {
 // the array multiplier's product, and DONE holds it until TAKE.
 class ArrayMultiplyUnit : public IOComponent {
     size_t width_;
+    std::string type_;
 public:
     ArrayMultiplyUnit(std::string name, size_t width)
         : IOComponent(std::move(name), [width](IOComponent* p) {
@@ -61,8 +62,9 @@ public:
               for (auto s : {"READY", "BUSY", "DONE"}) p->addPin(s, PinType::OUTPUT);
               for (auto s : {"A", "B"}) p->addPinDynamic(s, PinType::INPUT, width);
               for (auto s : {"LO", "HI"}) p->addPinDynamic(s, PinType::OUTPUT, width);
-          }), width_(width) {}
-    const char* getTypeName() const override { return "ArrayMultiplyUnit"; }
+          }), width_(width), type_("ArrayMultiplyUnit<" + std::to_string(width) + ">") {}
+    // The width is in the name: each width has its own parts and layout.
+    const char* getTypeName() const override { return type_.c_str(); }
     void buildInternals(ComponentBuilder& b) override {
         using circuit::arithmetic::detail::Logic;
         Logic l(b);

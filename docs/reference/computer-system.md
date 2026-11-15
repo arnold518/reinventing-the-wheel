@@ -72,9 +72,15 @@ has `local: false`. A fetch router accepts reads only. Each bus level behind
 a bridge therefore adds one registered stage.
 
 `GameMachineOptions` (`caches`, `dram`, `width`, `height`, `video_bytes`,
-`timer_divisor`, `timer_frequency_hz`, `console_depth`, `button_depth`)
-patch a games-machine description (`withGameOptions`); the `VIDEO` region
-follows the display's storage.
+`timer_divisor`, `timer_frequency_hz`, `console_depth`, `button_depth`,
+`bus`, `multiplier`) patch a games-machine description (`withGameOptions`);
+the `VIDEO` region follows the display's storage. `bus=single` takes the
+pipelined protocol off every bus, the memory subsystem and the core's fetch
+(the descriptions' default is `pipelined`), and `multiplier=iterative` the
+core's array multiplier; the recorded runner mixes `bus=pipelined` and
+`multiplier=array` into a run's identity only when they are on, so saves
+made on the chapter-5 machine before these options existed still match it.
+The long-game fixtures pin `single`/`iterative` (they were recorded so).
 
 ## Register tables
 

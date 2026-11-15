@@ -200,11 +200,16 @@ void StaticMemorySequencer::buildInternals(ComponentBuilder& b) {
         w.connect(w.binary<XORGate>("COUNT_LESS_" + n, count[i], borrow), less->getInputPin("IN_" + n));
         borrow = w.both("COUNT_BORROW_" + n, count_zero[i], borrow);
     }
-    auto waiting = word_gate(GateKind::And, "COUNT_WAITING", spread("ACTIVE_WORD", active),
-                             word_gate(GateKind::Not, "COUNT_RUNNING", spread("EXPIRED_WORD", expired)));
+    // One part per statement, in the order the native build has always made
+    // them (GCC evaluates call arguments right to left; Clang does not).
+    auto expired_word = spread("EXPIRED_WORD", expired);
+    auto running = word_gate(GateKind::Not, "COUNT_RUNNING", expired_word);
+    auto active_word = spread("ACTIVE_WORD", active);
+    auto waiting = word_gate(GateKind::And, "COUNT_WAITING", active_word, running);
     auto keep = word_gate(GateKind::And, "COUNT_KEEP", waiting, less->getOutputPinDynamic("OUT"));
-    auto load_word = word_gate(GateKind::And, "COUNT_LOAD", spread("RELOAD_WORD", reload),
-                               b.addNewComponent<ConstantValue<8>>("LOAD", load)->getOutputPinDynamic("OUT"));
+    auto load_value = b.addNewComponent<ConstantValue<8>>("LOAD", load)->getOutputPinDynamic("OUT");
+    auto reload_word = spread("RELOAD_WORD", reload);
+    auto load_word = word_gate(GateKind::And, "COUNT_LOAD", reload_word, load_value);
     w.connect(word_gate(GateKind::Or, "COUNT_NEXT", load_word, keep), counter->getInputPin<8>("D"));
     w.connect(w.constant("COUNT_ALWAYS", true), counter->getInputPin("WE"));
     // The device's READY at the capturing edge checks the count: an access

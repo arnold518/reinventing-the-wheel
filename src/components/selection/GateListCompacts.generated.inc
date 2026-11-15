@@ -32,3 +32,4 @@
 "memory.sram.write-driver",
 "rv32im.decode-control",
 "rv32im.pipeline.coordinator",
+"rv32imf.decode-control",

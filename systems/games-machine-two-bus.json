@@ -4,7 +4,11 @@
   "parts": [
     {
       "name": "CORE",
-      "family": "rv32im.core.educational-five-stage"
+      "family": "rv32im.core.educational-five-stage",
+      "parameters": {
+        "multiplier": "array",
+        "overlapped_fetch": "1"
+      }
     },
     {
       "name": "MEMORY",
@@ -12,7 +16,8 @@
       "parameters": {
         "technology": "sram",
         "words": "65536",
-        "caches": "none"
+        "caches": "none",
+        "pipelined": "1"
       }
     },
     {
@@ -52,6 +57,7 @@
     {
       "name": "SYSTEM_BUS",
       "width": 32,
+      "pipelined": true,
       "masters": [
         {
           "name": "CPU_I",
@@ -93,6 +99,7 @@
     {
       "name": "PERIPHERAL_BUS",
       "width": 32,
+      "pipelined": true,
       "masters": [
         {
           "name": "BRIDGE",

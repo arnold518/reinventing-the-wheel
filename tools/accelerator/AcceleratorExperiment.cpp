@@ -4,7 +4,7 @@
 //       Gate counts and delays of the arithmetic parts (§ 6.1–6.2) under the
 //       timing profile CIRCUITSIM_TIMING_PROFILE (unit by default).
 //   accelerator_experiment --program NAME [--matrix 0|4|8|16] [--memory ff|sram|dram]
-//                          [--period TICKS] [--array-multiplier] [--pipelined-bus]
+//                          [--period TICKS] [--iterative-multiplier] [--single-bus]
 //       Runs tests/fixtures/accelerator/NAME.elf on the accelerator machine
 //       (compact) and prints the run as JSON: cycles, instructions, the
 //       program's timed sections, its status, host seconds and events.
@@ -89,8 +89,10 @@ int program(std::map<std::string, std::string>& a) {
     o.matrix = std::stoul(a["--matrix"]);
     o.memory = a["--memory"];
     o.period = std::stoull(a["--period"]);
-    o.array_multiplier = a.contains("--array-multiplier");
-    o.pipelined_bus = a.contains("--pipelined-bus");
+    // The array multiplier and the pipelined bus are the machine's default;
+    // these flags give chapter 5's iterative multiplier and one-request bus.
+    o.array_multiplier = !a.contains("--iterative-multiplier");
+    o.pipelined_bus = !a.contains("--single-bus");
     if (a.contains("--stall-cycles")) o.stall_cycles = std::stoull(a["--stall-cycles"]);
     if (a.contains("--dram-retention")) o.dram_retention = std::stoull(a["--dram-retention"]);
     const auto start = std::chrono::steady_clock::now();
@@ -122,13 +124,13 @@ int main(int argc, char** argv) {
         std::map<std::string, std::string> a{{"--matrix", "16"}, {"--memory", "sram"}, {"--period", "1000"}};
         for (int i = 1; i < argc; ++i) {
             const std::string key = argv[i];
-            if (key == "--parts" || key == "--array-multiplier" || key == "--pipelined-bus") a[key] = "1";
+            if (key == "--parts" || key == "--iterative-multiplier" || key == "--single-bus") a[key] = "1";
             else if (i + 1 < argc) a[key] = argv[++i];
             else throw std::invalid_argument("Missing value for " + key);
         }
         if (a.contains("--parts")) return parts();
         if (a.contains("--program")) return program(a);
-        throw std::invalid_argument("Usage: accelerator_experiment --parts | --program NAME [--matrix N] [--memory M] [--period T] [--array-multiplier] [--pipelined-bus] [--stall-cycles C] [--dram-retention TICKS]");
+        throw std::invalid_argument("Usage: accelerator_experiment --parts | --program NAME [--matrix N] [--memory M] [--period T] [--iterative-multiplier] [--single-bus] [--stall-cycles C] [--dram-retention TICKS]");
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

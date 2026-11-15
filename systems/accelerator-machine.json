@@ -2,16 +2,17 @@
   "schema": 1,
   "name": "accelerator-machine",
   "parts": [
-    {"name": "CORE", "family": "rv32im.core.educational-five-stage"},
+    {"name": "CORE", "family": "rv32im.core.educational-five-stage",
+     "parameters": {"multiplier": "array", "overlapped_fetch": "1"}},
     {"name": "MEMORY", "family": "memory.subsystem.32",
-     "parameters": {"technology": "sram", "words": "65536", "caches": "none"}},
+     "parameters": {"technology": "sram", "words": "65536", "caches": "none", "pipelined": "1"}},
     {"name": "CONSOLE", "family": "device.console"},
     {"name": "TIMER", "family": "device.timer", "parameters": {"divisor": "1", "frequency_hz": "0"}},
     {"name": "MATRIX", "family": "device.matrix-unit.16",
      "parameters": {"act_rows": "512", "acc_rows": "64"}}
   ],
   "buses": [
-    {"name": "BUS", "width": 32,
+    {"name": "BUS", "width": 32, "pipelined": true,
      "masters": [
        {"name": "CPU_I", "port": "CORE.IMEM_", "access": "fetch"},
        {"name": "CPU_D", "port": "CORE.DMEM_", "access": "data"},

@@ -1,3 +1,4 @@
+#include "modules/float/FloatUnits.hpp"
 #include "tests/ComponentSelectionTests.hpp"
 #include "tests/ComponentTestModel.hpp"
 
@@ -497,6 +498,19 @@ void BuiltinComponentCatalogInventoryTest::verifyResults() {
     expected_types.insert("MacCell");expected_types.insert("Requantizer");
     for(const std::string n:{"2","4","8","16"})expected_types.insert("SystolicArray<"+n+">");
     for(const std::string n:{"4","8","16"})expected_types.insert("MatrixUnit<"+n+">");
+    // Chapter 7: the float blocks at the sizes the FP16/FP32 units use, and the units.
+    for(size_t w:circuit::floating::leadingZeroWidths())expected_types.insert("LeadingZeroCounter<"+std::to_string(w)+">");
+    for(size_t w:circuit::floating::alignShiftWidths())expected_types.insert("AlignShifter<"+std::to_string(w)+">");
+    for(size_t w:circuit::floating::normalizeShiftWidths())expected_types.insert("NormalizeShifter<"+std::to_string(w)+">");
+    for(size_t p:circuit::floating::rounderPrecisions())expected_types.insert("Rounder<"+std::to_string(p)+">");
+    expected_types.insert("FloatExecuteUnit");
+    for(const std::string t:{"FloatRegisterFile","RV32IMFDecodeControlUnit","RV32IMFDecodeStage","RV32IMFExecuteStage","RV32IMFFiveStageCore"})
+        expected_types.insert(t);
+    expected_types.insert("DotProductUnit<2>");expected_types.insert("DotProductUnit<4>");
+    expected_types.insert("TensorCore<2,2,2>");expected_types.insert("TensorCore<4,4,4>");
+    expected_types.insert("FloatConvert<FP16,FP32>");expected_types.insert("FloatConvert<FP32,FP16>");
+    for(const std::string unit:{"FloatAdder","FloatMultiplier","FloatFma","FloatFmaPipelined","FloatDivSqrt","FloatCompare","FloatClassify","FloatToInt","IntToFloat"})
+        for(const std::string f:{"FP16","FP32"})expected_types.insert(unit+"<"+f+">");
     // Word gates exist at every width 2..32 (§ 1.3).
     for(unsigned w=2;w<=32;++w)for(const std::string kind:{"AND","NAND","OR","NOR","XOR","NOT"})
         expected_types.insert(kind+"Gate<"+std::to_string(w)+">");

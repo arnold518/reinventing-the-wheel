@@ -319,14 +319,21 @@ void TwoPortMemoryArbiter<Width>::buildPipelined(ComponentBuilder& builder) {
     w.connect(w.both("D_ANSWER", answered, response_owner_d), buffers["D"]->getInputPin("IN_VALID"));
     // State.
     const auto not_accept = w.invert("NOT_ACCEPT", accept);
-    w.connect(w.either("NEXT_BUSY", w.both("STILL_NEW", accept, w.invert("NOT_COMPLETE_NEW", complete_new)),
-        w.reduce("STILL_BUSY", {not_accept, active, w.invert("NOT_FINAL", final_busy)}, true)), busy->getInputPin("D"));
-    w.connect(w.either("NEXT_OWNER_D", w.both("ACCEPT_D", accept, select_d), w.both("HOLD_OWNER_D", owner_d->getOutputPin("Q"), not_accept)),
-              owner_d->getInputPin("D"));
-    w.connect(w.either("NEXT_PREFER_D", w.both("ACCEPT_I", accept, select_i), w.both("HOLD_PREFER_D", prefer_d->getOutputPin("Q"), not_accept)),
-              prefer_d->getInputPin("D"));
-    w.connect(w.either("NEXT_BURST", w.both("ACCEPT_BURST", accept, burst_request), w.both("HOLD_BURST", burst->getOutputPin("Q"), not_accept)),
-              burst->getInputPin("D"));
+    // One part per statement, in the order the native build has always made
+    // them (GCC evaluates call arguments right to left; Clang does not).
+    const auto still_busy = w.reduce("STILL_BUSY", {not_accept, active, w.invert("NOT_FINAL", final_busy)}, true);
+    const auto not_complete_new = w.invert("NOT_COMPLETE_NEW", complete_new);
+    const auto still_new = w.both("STILL_NEW", accept, not_complete_new);
+    w.connect(w.either("NEXT_BUSY", still_new, still_busy), busy->getInputPin("D"));
+    const auto hold_owner_d = w.both("HOLD_OWNER_D", owner_d->getOutputPin("Q"), not_accept);
+    const auto accept_d = w.both("ACCEPT_D", accept, select_d);
+    w.connect(w.either("NEXT_OWNER_D", accept_d, hold_owner_d), owner_d->getInputPin("D"));
+    const auto hold_prefer_d = w.both("HOLD_PREFER_D", prefer_d->getOutputPin("Q"), not_accept);
+    const auto accept_i = w.both("ACCEPT_I", accept, select_i);
+    w.connect(w.either("NEXT_PREFER_D", accept_i, hold_prefer_d), prefer_d->getInputPin("D"));
+    const auto hold_burst = w.both("HOLD_BURST", burst->getOutputPin("Q"), not_accept);
+    const auto accept_burst = w.both("ACCEPT_BURST", accept, burst_request);
+    w.connect(w.either("NEXT_BURST", accept_burst, hold_burst), burst->getInputPin("D"));
     std::shared_ptr<PinBase> carry = w.both("BEAT_STEP", complete_busy, burst->getOutputPin("Q"));
     for (size_t i = 0; i < beat_width; ++i) {
         const auto n = std::to_string(i);

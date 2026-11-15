@@ -8,6 +8,7 @@
 #include "components/capabilities/BehavioralComposition.hpp"
 #include "components/selection/GateListCompact.hpp"
 #include "components/BasicComponent.hpp"
+#include "simulator/StateArchive.hpp"
 #include <stdexcept>
 
 using circuit::arithmetic::detail::Logic;
@@ -225,58 +226,106 @@ public:
 // The compact array: every register of the gate-level array (weights, cell
 // sums and inputs, skew and de-skew registers) as host words, updated at a
 // clean rising clock edge from the values present at the edge, as the gates
-// do. Reset clears them, as it clears every register of the gates.
+// do. Registers keep each bit known or unknown and follow the shared register
+// rule (registerStep): an unknown reset or enable leaves a bit known only
+// where it is 0 and stays 0, as in the gate-level register. The arithmetic
+// is word-level: a product or sum with a partly unknown operand is wholly
+// unknown (except a product with a known-zero operand), so the compact form
+// may show X where the gates still know some bits, never the reverse.
+struct Bits { uint64_t value = 0, unknown = 0; };
+uint64_t widthMask(size_t width) { return width >= 64 ? ~uint64_t{0} : (uint64_t{1} << width) - 1; }
+Bits readBits(IOComponent& part, const std::string& pin) {
+    const auto bits = part.getInputPinDynamic(pin)->getValueAsVector();
+    Bits b;
+    for (size_t i = 0; i < bits.size(); ++i) {
+        if (bits[i] == LogicValue::HIGH) b.value |= uint64_t{1} << i;
+        else if (bits[i] != LogicValue::LOW) b.unknown |= uint64_t{1} << i;
+    }
+    return b;
+}
+Word wordOf(const Bits& b, size_t width) {
+    if (b.unknown) return {0, false};
+    const uint64_t v = b.value & widthMask(width);
+    return {width < 64 && (v >> (width - 1)) & 1 ? int64_t(v) - (int64_t{1} << width) : int64_t(v), true};
+}
+Bits bitsFrom(const Word& w, size_t width) {
+    return w.known ? Bits{uint64_t(w.value) & widthMask(width), 0} : Bits{0, widthMask(width)};
+}
+// Bits known to be 0 stay; every other bit becomes unknown.
+Bits onlyZeros(uint64_t keep_zero, size_t width) { return {0, ~keep_zero & widthMask(width)}; }
+uint64_t knownZero(const Bits& b) { return ~b.unknown & ~b.value; }
+std::vector<LogicValue> bitsOut(const Bits& b, size_t width) {
+    std::vector<LogicValue> out(width);
+    for (size_t i = 0; i < width; ++i)
+        out[i] = (b.unknown >> i) & 1 ? LogicValue::UNKNOWN : (b.value >> i) & 1 ? LogicValue::HIGH : LogicValue::LOW;
+    return out;
+}
+
 class SystolicArrayBehavioral final : public BasicComponent {
 public:
     SystolicArrayBehavioral(std::string name, size_t n)
         : BasicComponent(std::move(name), 1, [n](IOComponent* p) { arrayPins(p, n); }), n_(n),
           type_("SystolicArray<" + std::to_string(n) + ">"),
-          weight_(n * n), x_(n * n), sum_(n * n), skew_(n), deskew_(n) {
-        for (size_t i = 0; i < n; ++i) skew_[i].resize(i);
-        for (size_t j = 0; j < n; ++j) deskew_[j].resize(n - 1 - j);
+          weight_(n * n, unknownWord(8)), x_(n * n, unknownWord(8)), sum_(n * n, unknownWord(32)), skew_(n), deskew_(n) {
+        for (size_t i = 0; i < n; ++i) skew_[i].assign(i, unknownWord(8));
+        for (size_t j = 0; j < n; ++j) deskew_[j].assign(n - 1 - j, unknownWord(32));
     }
     const char* getTypeName() const override { return type_.c_str(); }
+    StateSupport stateSupport() const override { return StateSupport::Saved; }
+    void saveOwnState(circuit::state::Writer& out) const override {
+        const auto save = [&](const std::vector<Bits>& v) { for (const auto& b : v) { out.u64(b.value); out.u64(b.unknown); } };
+        save(weight_); save(x_); save(sum_);
+        for (const auto& c : skew_) save(c);
+        for (const auto& c : deskew_) save(c);
+        out.logic(previous_clock_);
+    }
+    void restoreOwnState(circuit::state::Reader& in) override {
+        const auto restore = [&](std::vector<Bits>& v) { for (auto& b : v) { b.value = in.u64(); b.unknown = in.u64(); } };
+        restore(weight_); restore(x_); restore(sum_);
+        for (auto& c : skew_) restore(c);
+        for (auto& c : deskew_) restore(c);
+        previous_clock_ = in.logic();
+    }
     void evaluate(SimulationTime time, Simulator& sim) override {
         const auto clock = getInputValue("CLK"), reset = getInputValue("RST");
-        if (reset == LogicValue::HIGH) clear(Word{0, true});
-        else if (reset != LogicValue::LOW) clearUnknownNonZero();
+        if (reset == LogicValue::HIGH) clear();
+        else if (reset != LogicValue::LOW) unknownReset();
         else if (previous_clock_ == LogicValue::LOW && clock == LogicValue::HIGH) step();
         previous_clock_ = clock;
         for (size_t j = 0; j < n_; ++j) {
             const auto& y = deskew_[j].empty() ? sum_[(n_ - 1) * n_ + j] : deskew_[j].back();
-            _updateOutputWireDynamic(sim, "Y_OUT_" + std::to_string(j), bitsOf(y, 32), time);
+            _updateOutputWireDynamic(sim, "Y_OUT_" + std::to_string(j), bitsOut(y, 32), time);
         }
     }
 private:
+    static Bits unknownWord(size_t width) { return {0, widthMask(width)}; }
     size_t at(size_t i, size_t j) const { return i * n_ + j; }
-    void clear(Word w) {
-        for (auto* v : {&weight_, &x_, &sum_}) std::fill(v->begin(), v->end(), w);
-        for (auto& c : skew_) std::fill(c.begin(), c.end(), w);
-        for (auto& c : deskew_) std::fill(c.begin(), c.end(), w);
+    template<class F> void each(F f) {
+        for (auto& w : weight_) f(w, 8);
+        for (auto& w : x_) f(w, 8);
+        for (auto& w : sum_) f(w, 32);
+        for (auto& c : skew_) for (auto& w : c) f(w, 8);
+        for (auto& c : deskew_) for (auto& w : c) f(w, 32);
     }
-    void clearUnknownNonZero() {
-        auto f = [](Word& w) { if (!(w.known && w.value == 0)) w = {0, false}; };
-        for (auto* v : {&weight_, &x_, &sum_}) for (auto& w : *v) f(w);
-        for (auto& c : skew_) for (auto& w : c) f(w);
-        for (auto& c : deskew_) for (auto& w : c) f(w);
-    }
+    void clear() { each([](Bits& b, size_t) { b = {}; }); }
+    void unknownReset() { each([](Bits& b, size_t width) { b = onlyZeros(knownZero(b), width); }); }
     void step() {
         const auto shift = getInputValue("SHIFT");
-        std::vector<Word> in(n_), w_in(n_);
-        for (size_t i = 0; i < n_; ++i) in[i] = readWord(*this, "X_IN_" + std::to_string(i), true);
-        for (size_t j = 0; j < n_; ++j) w_in[j] = readWord(*this, "W_IN_" + std::to_string(j), true);
+        std::vector<Bits> in(n_), w_in(n_);
+        for (size_t i = 0; i < n_; ++i) in[i] = readBits(*this, "X_IN_" + std::to_string(i));
+        for (size_t j = 0; j < n_; ++j) w_in[j] = readBits(*this, "W_IN_" + std::to_string(j));
         auto weight = weight_, x = x_, sum = sum_;
         for (size_t i = 0; i < n_; ++i)
             for (size_t j = 0; j < n_; ++j) {
-                const Word row_input = i == 0 ? in[0] : skew_[i].back();
-                const Word xin = j == 0 ? row_input : x_[at(i, j - 1)];
-                const Word sin = i == 0 ? Word{0, true} : sum_[at(i - 1, j)];
-                const Word win = i == 0 ? w_in[j] : weight_[at(i - 1, j)];
-                sum[at(i, j)] = add32(sin, product(xin, weight_[at(i, j)]));
+                const Bits row_input = i == 0 ? in[0] : skew_[i].back();
+                const Bits xin = j == 0 ? row_input : x_[at(i, j - 1)];
+                const Word sin = i == 0 ? Word{0, true} : wordOf(sum_[at(i - 1, j)], 32);
+                const Bits win = i == 0 ? w_in[j] : weight_[at(i - 1, j)];
+                sum[at(i, j)] = bitsFrom(add32(sin, product(wordOf(xin, 8), wordOf(weight_[at(i, j)], 8))), 32);
                 x[at(i, j)] = xin;
                 if (shift == LogicValue::HIGH) weight[at(i, j)] = win;
-                else if (shift != LogicValue::LOW && !(win.known && weight_[at(i, j)].known && win.value == weight_[at(i, j)].value))
-                    weight[at(i, j)] = {0, false};
+                else if (shift != LogicValue::LOW)
+                    weight[at(i, j)] = onlyZeros(knownZero(win) & knownZero(weight_[at(i, j)]), 8);
             }
         for (size_t i = 1; i < n_; ++i) {
             for (size_t k = skew_[i].size() - 1; k > 0; --k) skew_[i][k] = skew_[i][k - 1];
@@ -291,8 +340,8 @@ private:
     }
     size_t n_;
     std::string type_;
-    std::vector<Word> weight_, x_, sum_;
-    std::vector<std::vector<Word>> skew_, deskew_;
+    std::vector<Bits> weight_, x_, sum_;
+    std::vector<std::vector<Bits>> skew_, deskew_;
     LogicValue previous_clock_ = LogicValue::UNKNOWN;
 };
 

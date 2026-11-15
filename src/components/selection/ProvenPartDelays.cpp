@@ -34,6 +34,9 @@ bool sameCircuit(const ParameterMap& parameters) {
         "depth_words", "paged", "record_history", "max_resident_bytes", "max_history_bytes",
         "phase_ticks", "guard_ticks", "program_ticks", "erase_ticks", "retention_ticks",
         "refresh_interval_ticks", "refresh_interval_cycles", "access_cycles", "always_ready", "words_per_row", "block_words", "image_hex",
+        // A flip-flop memory's contents at power-up (the matrix unit's banks
+        // start unknown): storage state, not a gate path.
+        "initial_value",
         // A clocked SRAM macro is its own proven variant (the "@clocked" key).
         "clocked"};
     for (const auto& [name, value] : parameters)

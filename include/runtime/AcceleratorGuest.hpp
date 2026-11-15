@@ -24,8 +24,9 @@ struct AcceleratorRunOptions {
     size_t matrix = 16;              // MatrixUnit<N>; 0: the machine without the unit
     std::string memory = "sram";     // main memory: ff, sram or dram
     SimulationTime dram_retention = 0;   // dram: row retention in ticks; 0: the timing profile's
-    bool array_multiplier = false;   // RV32IM core multiplier=array (§ 6.1.2)
-    bool pipelined_bus = false;      // the § 6.3 bus (two requests in flight)
+    bool array_multiplier = true;    // RV32IM core multiplier=array (§ 6.1.2); false: the iterative one
+    bool pipelined_bus = true;       // the § 6.3 bus (two requests in flight); false: chapter 5's
+    bool float_core = false;         // the RV32IMF core (§ 7.7) instead of RV32IM
     std::string fidelity;            // empty: compact; else a named preset (gate, logic, visual, compact)
     std::optional<BuildProfile> profile;   // overrides `fidelity` when set
     SimulationTime period = 1000, start_time = 0, reset_release = 2000, origin = 3000;

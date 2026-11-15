@@ -110,6 +110,10 @@
       "title": "AI Accelerator"
     },
     {
+      "id": "float",
+      "title": "Floating point"
+    },
+    {
       "id": "developer",
       "title": "Developer circuits"
     },
@@ -586,6 +590,93 @@
     ],
     "AcceleratorMachineScenarioTest": [
       "accelerator-machine"
+    ],
+    "LeadingZeroCounterScenarioTest": [
+      "leading-zeros-14"
+    ],
+    "AlignShifterScenarioTest": [
+      "align-shift-13"
+    ],
+    "NormalizeShifterScenarioTest": [
+      "normalize-shift-14"
+    ],
+    "RounderScenarioTest": [
+      "rounder-11"
+    ],
+    "FloatAdderFp16ScenarioTest": [
+      "float-add-fp16"
+    ],
+    "FloatAdderFp32ScenarioTest": [
+      "float-add-fp32"
+    ],
+    "FloatMultiplierFp16ScenarioTest": [
+      "float-multiply-fp16"
+    ],
+    "FloatMultiplierFp32ScenarioTest": [
+      "float-multiply-fp32"
+    ],
+    "FloatFmaFp16ScenarioTest": [
+      "float-fma-fp16"
+    ],
+    "FloatFmaFp32ScenarioTest": [
+      "float-fma-fp32"
+    ],
+    "FloatCompareFp16ScenarioTest": [
+      "float-compare-fp16"
+    ],
+    "FloatCompareFp32ScenarioTest": [
+      "float-compare-fp32"
+    ],
+    "FloatClassifyFp16ScenarioTest": [
+      "float-classify-fp16"
+    ],
+    "FloatClassifyFp32ScenarioTest": [
+      "float-classify-fp32"
+    ],
+    "FloatToIntFp16ScenarioTest": [
+      "float-to-int-fp16"
+    ],
+    "FloatToIntFp32ScenarioTest": [
+      "float-to-int-fp32"
+    ],
+    "IntToFloatFp16ScenarioTest": [
+      "int-to-float-fp16"
+    ],
+    "IntToFloatFp32ScenarioTest": [
+      "int-to-float-fp32"
+    ],
+    "FloatConvertWidenScenarioTest": [
+      "float-convert-fp16-to-fp32"
+    ],
+    "FloatConvertNarrowScenarioTest": [
+      "float-convert-fp32-to-fp16"
+    ],
+    "FloatFmaPipelinedFp16ScenarioTest": [
+      "float-fma-pipelined-fp16"
+    ],
+    "FloatFmaPipelinedFp32ScenarioTest": [
+      "float-fma-pipelined-fp32"
+    ],
+    "FloatDivSqrtFp16ScenarioTest": [
+      "float-div-sqrt-fp16"
+    ],
+    "FloatDivSqrtFp32ScenarioTest": [
+      "float-div-sqrt-fp32"
+    ],
+    "DotProductUnit2ScenarioTest": [
+      "dot-product-2"
+    ],
+    "DotProductUnit4ScenarioTest": [
+      "dot-product-4"
+    ],
+    "TensorCore2ScenarioTest": [
+      "tensor-core-2"
+    ],
+    "TensorCore4ScenarioTest": [
+      "tensor-core-4"
+    ],
+    "FloatExecuteUnitScenarioTest": [
+      "float-execute-unit"
     ]
   },
   "components": {
@@ -1951,6 +2042,209 @@
       "root": "ACCELERATOR_MACHINE_ROOT",
       "order": 6,
       "fidelity": "compact"
+    },
+    "LeadingZeroCounterScenarioTest": {
+      "title": "LeadingZeroCounter<14>",
+      "group": "float",
+      "root": "LEADING_ZEROS_14_ROOT",
+      "order": 0,
+      "fidelity": "gate"
+    },
+    "AlignShifterScenarioTest": {
+      "title": "AlignShifter<13>",
+      "group": "float",
+      "root": "ALIGN_SHIFT_13_ROOT",
+      "order": 1,
+      "fidelity": "gate"
+    },
+    "NormalizeShifterScenarioTest": {
+      "title": "NormalizeShifter<14>",
+      "group": "float",
+      "root": "NORMALIZE_SHIFT_14_ROOT",
+      "order": 2,
+      "fidelity": "gate"
+    },
+    "RounderScenarioTest": {
+      "title": "Rounder<11>",
+      "group": "float",
+      "root": "ROUND_11_ROOT",
+      "order": 3,
+      "fidelity": "gate"
+    },
+    "FloatAdderFp16ScenarioTest": {
+      "title": "FloatAdder<FP16>",
+      "group": "float",
+      "root": "FLOAT_ADDER_FP16_ROOT",
+      "order": 4,
+      "fidelity": "gate"
+    },
+    "FloatAdderFp32ScenarioTest": {
+      "title": "FloatAdder<FP32>",
+      "group": "float",
+      "root": "FLOAT_ADDER_FP32_ROOT",
+      "order": 5,
+      "fidelity": "gate"
+    },
+    "FloatMultiplierFp16ScenarioTest": {
+      "title": "FloatMultiplier<FP16>",
+      "group": "float",
+      "root": "FLOAT_MULTIPLIER_FP16_ROOT",
+      "order": 6,
+      "fidelity": "gate"
+    },
+    "FloatMultiplierFp32ScenarioTest": {
+      "title": "FloatMultiplier<FP32>",
+      "group": "float",
+      "root": "FLOAT_MULTIPLIER_FP32_ROOT",
+      "order": 7,
+      "fidelity": "gate"
+    },
+    "FloatFmaFp16ScenarioTest": {
+      "title": "FloatFma<FP16>",
+      "group": "float",
+      "root": "FLOAT_FMA_FP16_ROOT",
+      "order": 8,
+      "fidelity": "gate"
+    },
+    "FloatFmaFp32ScenarioTest": {
+      "title": "FloatFma<FP32>",
+      "group": "float",
+      "root": "FLOAT_FMA_FP32_ROOT",
+      "order": 9,
+      "fidelity": "gate"
+    },
+    "FloatCompareFp16ScenarioTest": {
+      "title": "FloatCompare<FP16>",
+      "group": "float",
+      "root": "FLOAT_COMPARE_FP16_ROOT",
+      "order": 14,
+      "fidelity": "gate"
+    },
+    "FloatCompareFp32ScenarioTest": {
+      "title": "FloatCompare<FP32>",
+      "group": "float",
+      "root": "FLOAT_COMPARE_FP32_ROOT",
+      "order": 15,
+      "fidelity": "gate"
+    },
+    "FloatClassifyFp16ScenarioTest": {
+      "title": "FloatClassify<FP16>",
+      "group": "float",
+      "root": "FLOAT_CLASSIFY_FP16_ROOT",
+      "order": 16,
+      "fidelity": "gate"
+    },
+    "FloatClassifyFp32ScenarioTest": {
+      "title": "FloatClassify<FP32>",
+      "group": "float",
+      "root": "FLOAT_CLASSIFY_FP32_ROOT",
+      "order": 17,
+      "fidelity": "gate"
+    },
+    "FloatToIntFp16ScenarioTest": {
+      "title": "FloatToInt<FP16>",
+      "group": "float",
+      "root": "FLOAT_TO_INT_FP16_ROOT",
+      "order": 18,
+      "fidelity": "gate"
+    },
+    "FloatToIntFp32ScenarioTest": {
+      "title": "FloatToInt<FP32>",
+      "group": "float",
+      "root": "FLOAT_TO_INT_FP32_ROOT",
+      "order": 19,
+      "fidelity": "gate"
+    },
+    "IntToFloatFp16ScenarioTest": {
+      "title": "IntToFloat<FP16>",
+      "group": "float",
+      "root": "INT_TO_FLOAT_FP16_ROOT",
+      "order": 20,
+      "fidelity": "gate"
+    },
+    "IntToFloatFp32ScenarioTest": {
+      "title": "IntToFloat<FP32>",
+      "group": "float",
+      "root": "INT_TO_FLOAT_FP32_ROOT",
+      "order": 21,
+      "fidelity": "gate"
+    },
+    "FloatConvertWidenScenarioTest": {
+      "title": "FloatConvert<FP16,FP32>",
+      "group": "float",
+      "root": "FLOAT_CONVERT_WIDEN_ROOT",
+      "order": 22,
+      "fidelity": "gate"
+    },
+    "FloatConvertNarrowScenarioTest": {
+      "title": "FloatConvert<FP32,FP16>",
+      "group": "float",
+      "root": "FLOAT_CONVERT_NARROW_ROOT",
+      "order": 23,
+      "fidelity": "gate"
+    },
+    "FloatFmaPipelinedFp16ScenarioTest": {
+      "title": "FloatFmaPipelined<FP16>",
+      "group": "float",
+      "root": "FLOAT_FMA_PIPELINED_FP16_ROOT",
+      "order": 10,
+      "fidelity": "gate"
+    },
+    "FloatFmaPipelinedFp32ScenarioTest": {
+      "title": "FloatFmaPipelined<FP32>",
+      "group": "float",
+      "root": "FLOAT_FMA_PIPELINED_FP32_ROOT",
+      "order": 11,
+      "fidelity": "gate"
+    },
+    "FloatDivSqrtFp16ScenarioTest": {
+      "title": "FloatDivSqrt<FP16>",
+      "group": "float",
+      "root": "FLOAT_DIV_SQRT_FP16_ROOT",
+      "order": 12,
+      "fidelity": "gate"
+    },
+    "FloatDivSqrtFp32ScenarioTest": {
+      "title": "FloatDivSqrt<FP32>",
+      "group": "float",
+      "root": "FLOAT_DIV_SQRT_FP32_ROOT",
+      "order": 13,
+      "fidelity": "gate"
+    },
+    "DotProductUnit2ScenarioTest": {
+      "title": "DotProductUnit<2>",
+      "group": "float",
+      "root": "DOT_PRODUCT_2_ROOT",
+      "order": 24,
+      "fidelity": "gate"
+    },
+    "DotProductUnit4ScenarioTest": {
+      "title": "DotProductUnit<4>",
+      "group": "float",
+      "root": "DOT_PRODUCT_4_ROOT",
+      "order": 25,
+      "fidelity": "gate"
+    },
+    "TensorCore2ScenarioTest": {
+      "title": "TensorCore<2,2,2>",
+      "group": "float",
+      "root": "TENSOR_CORE_2_ROOT",
+      "order": 26,
+      "fidelity": "gate"
+    },
+    "TensorCore4ScenarioTest": {
+      "title": "TensorCore<4,4,4>",
+      "group": "float",
+      "root": "TENSOR_CORE_4_ROOT",
+      "order": 27,
+      "fidelity": "compact"
+    },
+    "FloatExecuteUnitScenarioTest": {
+      "title": "FloatExecuteUnit",
+      "group": "float",
+      "root": "FLOAT_EXECUTE_UNIT_ROOT",
+      "order": 28,
+      "fidelity": "logic"
     }
   },
   "programs": [

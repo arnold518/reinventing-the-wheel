@@ -242,8 +242,12 @@ it builds a compact part. Unsupported parameter combinations retain their
 constructor delay; large-memory geometry extensions are estimates based on
 smaller proven forms.
 
-**172 of the 174 compact implementations run on a proven table.** The two
-without one are the ROM cell and ROM row, whose outputs never change.
+**471 of the 523 compact implementations run on a proven table**
+(2026-11-13). Of the 52 without one, 41 are built from several parts that
+each have a table, six are bus routers and interconnects that need their
+route parameters, three are cache controllers that prove their own table
+when built, and two are the ROM cell and ROM row, whose outputs never
+change. `part_delay_tables --coverage` lists them with the reason.
 
 After changing any gate-level circuit, the tables must be regenerated. After
 changing a storage part, they must be regenerated twice, because the clocked

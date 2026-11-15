@@ -201,8 +201,14 @@ void RV32IMPipelineCoordinator::buildInternals(ComponentBuilder& b) {
     l.finish();
 }
 RV32IMFiveStageCore::RV32IMFiveStageCore(std::string n,rv32i::PredictionConfig prediction):IOComponent(std::move(n),corePins),prediction_(prediction){prediction_.validate();}
+std::string RV32IMFiveStageCore::componentLayoutVariant() const {
+    std::string v=array_multiplier_?"array-multiplier":"";
+    if(overlapped_fetch_)v+=std::string(v.empty()?"":"-")+"overlapped-fetch";
+    return v;
+}
 void RV32IMFiveStageCore::buildInternals(ComponentBuilder& b) {
     const bool array=b.getBuildContext()&&rv32im::arrayMultiplier(b.getBuildContext()->parameters());
+    array_multiplier_=array;
     rv32i::detail::FiveStageFamilies f{circuit::families::RV32IMDecodeStage,
       array?circuit::families::RV32IMExecuteStageArrayMultiplier:circuit::families::RV32IMExecuteStage,circuit::families::RV32IMPipelineCoordinator,
       [](IOComponent&root,ComponentBuilder& builder,circuit::detail::StructuralWiring&w,const rv32i::detail::FiveStageNodes&n){
@@ -215,6 +221,7 @@ void RV32IMFiveStageCore::buildInternals(ComponentBuilder& b) {
         w.connect(n.coordinator->getOutputPin("EXECUTION_STALL"),root.getOutputPin("EXECUTION_STALL"));
       }};
     f.overlapped_fetch=b.getBuildContext()&&rv32im::overlappedFetch(b.getBuildContext()->parameters());
+    overlapped_fetch_=f.overlapped_fetch;
     auto p=rv32i::detail::buildFiveStageBlueprint(*this,b,prediction_,f);
     retirement_=p.retirement;decode_=p.decode;writeback_=p.writeback;status_=p.status;
 }

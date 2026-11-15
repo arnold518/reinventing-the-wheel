@@ -251,7 +251,7 @@ void GameMachineOptions::validate() const {
 }
 GameMachineOptions gameMachineOptions(const ParameterMap& p) {
     static const std::set<std::string> keys{"caches", "memory", "clock_period", "timer_divisor", "timer_frequency_hz", "width",
-                                            "height", "video_bytes", "console_depth", "button_depth"};
+                                            "height", "video_bytes", "console_depth", "button_depth", "bus", "multiplier"};
     for (const auto& [key, _] : p)
         if (!keys.contains(key)) throw std::invalid_argument("Unknown games machine option " + key);
     GameMachineOptions o;
@@ -270,6 +270,14 @@ GameMachineOptions gameMachineOptions(const ParameterMap& p) {
     o.video_bytes = parameterOr(p, "video_bytes", 0);
     o.console_depth = parameterOr(p, "console_depth", 4);
     o.button_depth = parameterOr(p, "button_depth", 4);
+    if (const auto it = p.find("bus"); it != p.end()) {
+        if (it->second != "pipelined" && it->second != "single") throw std::invalid_argument("bus must be pipelined or single");
+        o.pipelined_bus = it->second == "pipelined";
+    }
+    if (const auto it = p.find("multiplier"); it != p.end()) {
+        if (it->second != "array" && it->second != "iterative") throw std::invalid_argument("multiplier must be array or iterative");
+        o.array_multiplier = it->second == "array";
+    }
     o.validate();
     return o;
 }
@@ -300,6 +308,21 @@ SystemDescription withGameOptions(SystemDescription d, const GameMachineOptions&
     for (auto& bus : d.buses)
         for (auto& region : bus.regions)
             if (region.name == "VIDEO") region.bytes = video;
+    // The interconnect: every bus, the main memory's arbiter and the core's
+    // fetch overlap together; the multiplier on the core.
+    for (auto& bus : d.buses) bus.pipelined = o.pipelined_bus;
+    for (auto& p : d.parts) {
+        if (p.family == "memory.subsystem.32") {
+            if (o.pipelined_bus) p.parameters["pipelined"] = "1";
+            else p.parameters.erase("pipelined");
+        }
+        if (p.family == "rv32im.core.educational-five-stage") {
+            if (o.pipelined_bus) p.parameters["overlapped_fetch"] = "1";
+            else p.parameters.erase("overlapped_fetch");
+            if (o.array_multiplier) p.parameters["multiplier"] = "array";
+            else p.parameters.erase("multiplier");
+        }
+    }
     d.validate();
     return d;
 }

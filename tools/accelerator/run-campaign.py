@@ -47,8 +47,8 @@ def run_one(config):
         return config["name"], "kept"
     command = [os.path.join(ROOT, "tools", "accelerator", "capped.sh"), "1600", TOOL, "--program", config["program"],
                "--matrix", str(config["matrix"]), "--memory", config["memory"]]
-    if config["fast"]:
-        command += ["--array-multiplier", "--pipelined-bus"]
+    if not config["fast"]:
+        command += ["--iterative-multiplier", "--single-bus"]
     if config["memory"] == "dram":
         # A real DRAM's 64 ms (tREF): the unit profile's 1 ms (10^9 ticks) is
         # shorter than the matrix-multiply program, and this DRAM has no refresh.

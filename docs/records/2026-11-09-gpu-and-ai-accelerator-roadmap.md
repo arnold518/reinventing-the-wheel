@@ -11,7 +11,9 @@ on the way. This record is the plan for that goal; it replaces the GPU and
 AI sections of the [future steps plan](2026-10-14-future-steps-plan.md) as
 the place where this work is planned. Part I is built and measured
 ([Part I implementation](2026-11-10-part1-accelerator-implementation.md),
-site chapter 6); Part II is next.
+site chapter 6); Part II is built and measured
+([Part II implementation](2026-11-13-part2-floating-point.md), site
+chapter 7). Part III is next.
 
 Agreed path (2026-11-10, 14 stages, table in that day's section):
 **Part I**, an integer TPU-style accelerator on the chapter-5 computer
@@ -737,3 +739,15 @@ rules, restated so the work does not drift:
 - Each part is built from one builder generated over its size parameters
   (previous section), with scenarios at the sizes the page shows.
 
+
+## 2026-11-13 — Part II built
+
+Stages 5a–5e and 6 are built as planned: the float reference, the FP16 and
+FP32 blocks and units (one builder per unit over the format), the pipelined
+FMA with Volta's latencies, divide/square root, RV32F in the five-stage
+core (an option), the Volta-faithful dot-product unit and the 4 × 4 × 4
+tensor core, site chapter 7 (§ 7.1–7.9). Campaign 2 parts A–C are
+measured; part D (software floats against RV32F on the CPU) runs long on
+this host (the F core is built from compact parts and simulates at about
+130 cycles per second). Details, deviations and checks are in the
+[Part II record](2026-11-13-part2-floating-point.md). Next: Part III.

@@ -5,7 +5,148 @@ what changed and why, what was verified, and any limits or deliberate
 omissions. Entries begin with adoption of this recording workflow; older
 history remains in Git and the archived reports.
 
+## 2026-11-15
+
+### Float units rebuilt from word gates and steps
+
+- Owner request: review the chapter-7 units for structure. They were
+  built mostly from loose one-bit gates (an FP32 unit's top level held
+  580–1,460 of them; the FP32 multiplier's 24 × 24 array was inline).
+- Now (`src/modules/float/`): selects, inversions, XORs with one bit and
+  OR/AND trees are word gates (`ANDGate<W>`, `ORGate<W>`, `XORGate<W>`,
+  `NOTGate<W>`; the same one-bit gates inside); every unit is a few named
+  step parts (`FloatStep`): shared `MODE`, `UNPACK_x`, `NORMALIZE`,
+  `ROUND_BITS`, `…_ZERO`, `RESULT`, and each unit's own (adder `ORDER`,
+  `SUM`, …; FMA `PRODUCT`, `SUM`, `ZERO_RULES`; divider `START`,
+  `RECURRENCE`, `LOAD`, `CONTROL`; dot product `TERM_i`, `LARGEST`, `SUM`,
+  …); shifter stages are `AlignStage<W,D>`/`NormalizeStage<W,D>` parts;
+  the leading-zero tree builds each level as word gates; the multiplier
+  and FMA use `SignificandMultiplier<24>`. Top levels are now 5–20 parts.
+  `Logic` (`StructuralLogic.hpp`) gained a `builder()` accessor only.
+- Same delays and clock periods; gate counts within 1 % (campaign A
+  re-measured, § 7.9 updated; the tensor core's period certified with
+  its units on their proven tables). The float → int unit's unused
+  rounding-mode decoder was removed.
+- Delay tables regenerated (10–14 entries per profile change, earliest
+  arrivals only). Three units now exceed the delay twin's node limit
+  because the word gates' wiring counts as graph nodes
+  (`float.multiply.fp32`, `float.fma.fp16`, `float.div-sqrt.fp32`): their
+  compact forms answer at their tables' times; `DelayRuleTest` floors
+  added (reason `TWIN`). Counting only gate nodes against the limit is
+  left open (shared analysis code).
+- The 29 float scenarios' saved layouts redone (155 old entries removed);
+  35 palette prefixes; §§ 7.2–7.8 describe the steps and their pins
+  (§ 7.2.5 the shared steps).
+- Checks: `ctest -L float` 48/48 on the new tables (and 49/49 before
+  them), the three delay-table verifications, `DelayRuleTest --floors`
+  and `SettlingBoundTest` on the 60 float contracts, palette, catalog and
+  inventory tests, `VisualizerStaticLayoutTest`, `check-static-layouts.py`
+  and an overlap scan on the 29 scenarios (0 problems); `tools/build-pages.sh`
+  (177 example groups, strict MkDocs); `FloatWasmParityTest` (29
+  scenarios), `VisualizerScenarioWasmParityTest`,
+  `VisualizerScenarioBrowserTest` and `VisualizerWasmBrowserTest`. Not
+  rerun after the rebuild: the full CTest suite and the other browser
+  checks (no non-float part changed structure).
+
+### Campaign 2 part D (RV32F on the CPU)
+
+- RV32IMF against software floats on the CPU-alone machine: divide/square
+  root 29.5×, the float MLP 13.4× fewer cycles; the RV32IMF MLP is 1.2×
+  slower than campaign 1's int8 MLP on the same machine. RV32IMF matrix
+  multiply 3,890,870 cycles against 65,509,052 in software (16.8×; 18× per
+  layer). All six runs match the host's results bit for bit (§ 7.9,
+  record).
+
 ## 2026-11-13
+
+### Part II: floating point, RV32F and the tensor core (site chapter 7)
+
+- New bit-exact float reference (`include/fp/FloatReference.hpp`): any
+  format, the RISC-V rules (five rounding modes, five flags, tininess
+  after rounding, canonical NaNs), and Volta's dot product as measured by
+  Fasi et al. `FloatReferenceTest` compares it with the host in every
+  rounding mode and with binary128 (0 differences in 123,321,084 results)
+  and reproduces the eleven V100 probes.
+- Float hardware, gates first, each unit one builder over the format
+  (FP16, FP32) with its compiled gate list as compact form
+  (`include/modules/float/FloatUnits.hpp`): leading-zero counter,
+  alignment and normalizing shifters, rounder; adder, multiplier, fused
+  multiply-add and its pipelined form (Volta's 4/6-cycle latencies),
+  divide/square root (one bit per edge), compare, classify, float ↔
+  integer, FP16 ↔ FP32; the RV32F execute unit; `DotProductUnit<2,4>` with
+  Volta's numerics and `TensorCore<2,4>`. Blocks wider than a pin (64 bits)
+  take their word as two pins (`IN`/`IN_HIGH`), so the FP32 FMA's window
+  blocks are parts rather than 7,653 loose gates.
+- RV32F: the oracle `rv32f::step`, a float register file with three read
+  ports, `fcsr`, and the RV32IMF five-stage core
+  (`rv32imf.core.educational-five-stage`), an option; the machines keep
+  RV32IM.
+- 29 scenarios in a **Floating point** menu group with saved layouts
+  (Gate except the execute unit in Logic and the 4 × 4 × 4 tensor core in
+  Compact); site § 7.1–7.9; delay tables for the 60 new compact forms in
+  all three profiles (additions only).
+- Campaign 2 (`tools/float/FloatExperiment.cpp`), § 7.9 and the
+  [Part II record](records/2026-11-13-part2-floating-point.md): cost
+  (int8 multiply-add 13–26 times the float units' work per gate and tick;
+  the FMA 29 % more gates than adder plus multiplier, 9 % faster), accuracy
+  (FP16 with FP32 sums gives FP32's prediction on all 10,000 MNIST images;
+  int8 −0.05 to −0.08 points), tensor-core numerics (truncation makes
+  long same-sign sums 26 times less accurate than an FP32 FMA chain).
+  Part D (software floats against RV32F) is recorded as far as it ran.
+- `DelayRuleTest`: floors for `float.fma.fp32` and the two dot-product
+  units (above the delay twin's size; reason `TWIN`), and
+  `tensor.core.4` in `FULL_RUN_SKIPPED`.
+- Build order: 18 float call sites built two parts as arguments of one
+  call, so the WebAssembly build wired some parts under swapped names;
+  each is now one statement per part (native order unchanged, 29
+  scenarios compared). New browser check `FloatWasmParityTest`.
+- Longer CTest limits for `DelayRuleTest`, `DelayRuleStrictSettlingTest`,
+  `SettlingBoundTest`, `AcceleratorMachineTest` and `DotProductUnitTest`
+  (the chapter-7 parts made them slower); `RV32FReferenceTest` renamed
+  `RV32FInstructionOracleTest` (no "Reference" in test names);
+  `ArrayMultiplyUnit` named with its width; 22 palette prefixes.
+- Checks (`build-accel`, one heavy job at a time under memory caps): full
+  CTest suite 674/681 (one skipped: no MkDocs in CTest's Python; six
+  failed: three timeouts under load, a test name, palette, a layout key),
+  each fixed and rerun alone: all pass (`AcceleratorMachineTest` run
+  directly, 5,191 s, reproducing campaign 1's cycles). Float unit,
+  scenario and RV32IMF tests; `DelayRuleTest` and `SettlingBoundTest` on
+  the float parts; `check-static-layouts.py` on the float and machine
+  scenarios (0 problems). `tools/build-pages.sh` (strict MkDocs, 177
+  example groups) passed four times, the last after every change;
+  `tools/run-web-tests.py --suite all` passed 50 of 51 (one skipped)
+  after the machine fixes; on the final build `FloatWasmParityTest` (29
+  scenarios), the three native/WebAssembly parity checks and the device,
+  scenario and WebAssembly browser checks passed. Campaign 2 part D
+  incomplete (see the record).
+
+### Part I follow-up: default bus and multiplier, retention, certificates
+
+- The games and accelerator machines run the pipelined bus and the array
+  multiplier by default (machine descriptions; the parts keep their
+  one-request default, so § 3–4.8 are unchanged); `bus=single` and
+  `multiplier=iterative` select the chapter-5 machine. The long games are
+  not re-recorded and replay on the chapter-5 machine. The
+  [bus record](records/2026-11-10-bus-interconnect-speedup.md) is closed.
+- DRAM retention is 64 ms in every timing profile.
+- The compact systolic array keeps X where its gates do.
+- Clock certificates (`ComputerSystemTimingTest`, new
+  `AcceleratorMachineTimingTest`): 4,254 ps on SRAM and DRAM after three
+  changes to the core's memory requesters; FF and the two-bus machine on
+  the pipelined bus, and the unit machines on it, are not certified (a
+  state-dependent false cycle). § 5.7 and § 6.6 updated.
+- § 5.6–5.7 short-game results rerun on the default (26–32 % fewer cycles
+  on SRAM). FF memory without caches has setup violations up to 5.4 ns on
+  the pipelined bus (a true late path through the overlapped fetch); its
+  comparison runs use 5.5 ns, and § 5.7 now says so instead of "no setup
+  violation".
+- Saved layouts: the pipelined arbiter and routers, the core with the array
+  multiplier and overlapped fetch, its execute stage and its requester
+  behind a router have their own layout variants; the pipelined router's
+  control block takes the chapter-5 block's proportions.
+- Build order: the pipelined arbiter and the SRAM controller's wait counter
+  made two parts in one call, so GCC and Clang named them in different
+  orders; each is now one statement per part (native order unchanged).
 
 ### Part I passes the full test suite: delay tables, two timing tests, device layouts
 

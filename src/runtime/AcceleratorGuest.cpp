@@ -73,19 +73,21 @@ std::string acceleratorMachineDescription(const AcceleratorRunOptions& o) {
         replace(text, "\"device.matrix-unit.16\"", "\"device.matrix-unit." + std::to_string(o.matrix) + "\"");
     }
     demand(o.memory == "ff" || o.memory == "sram" || o.memory == "dram", "Memory must be ff, sram or dram");
+    // The described machine has the pipelined bus and the array multiplier
+    // (the default); the options can turn either back to chapter 5's.
     std::string memory = "\"technology\": \"" + o.memory + "\", \"words\": \"65536\", \"caches\": \"none\"";
     if (o.memory != "ff") memory += ", \"clock_period\": \"" + std::to_string(o.period) + "\"";
     if (o.pipelined_bus) memory += ", \"pipelined\": \"1\"";
     demand(!o.dram_retention || o.memory == "dram", "A retention is for dram only");
     if (o.dram_retention) memory += ", \"retention_ticks\": \"" + std::to_string(o.dram_retention) + "\"";
-    replace(text, "\"technology\": \"sram\", \"words\": \"65536\", \"caches\": \"none\"", memory);
+    replace(text, "\"technology\": \"sram\", \"words\": \"65536\", \"caches\": \"none\", \"pipelined\": \"1\"", memory);
     std::string core;
     if (o.array_multiplier) core += "\"multiplier\": \"array\"";
     if (o.pipelined_bus) core += std::string(core.empty() ? "" : ", ") + "\"overlapped_fetch\": \"1\"";
-    if (!core.empty())
-        replace(text, "{\"name\": \"CORE\", \"family\": \"rv32im.core.educational-five-stage\"}",
-                "{\"name\": \"CORE\", \"family\": \"rv32im.core.educational-five-stage\", \"parameters\": {" + core + "}}");
-    if (o.pipelined_bus) replace(text, "{\"name\": \"BUS\", \"width\": 32,", "{\"name\": \"BUS\", \"width\": 32, \"pipelined\": true,");
+    const std::string family = o.float_core ? "rv32imf.core.educational-five-stage" : "rv32im.core.educational-five-stage";
+    replace(text, "{\"name\": \"CORE\", \"family\": \"rv32im.core.educational-five-stage\",\n     \"parameters\": {\"multiplier\": \"array\", \"overlapped_fetch\": \"1\"}}",
+            "{\"name\": \"CORE\", \"family\": \"" + family + "\", \"parameters\": {" + core + "}}");
+    if (!o.pipelined_bus) replace(text, "{\"name\": \"BUS\", \"width\": 32, \"pipelined\": true,", "{\"name\": \"BUS\", \"width\": 32,");
     return text;
 }
 

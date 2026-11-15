@@ -19,7 +19,7 @@ FiveStageParts buildFiveStageBlueprint(IOComponent& root,ComponentBuilder& build
 
     circuit::detail::StructuralWiring w(builder);
     auto fetch_request=builder.addNewComponent<RV32IMemoryRequest>("FETCH_REQUEST", true, true, families.overlapped_fetch);
-    auto data_request=builder.addNewComponent<RV32IMemoryRequest>("DATA_REQUEST");
+    auto data_request=builder.addNewComponent<RV32IMemoryRequest>("DATA_REQUEST", false, false, false, families.overlapped_fetch);
     auto lanes=builder.addNewComponent<RV32IMemoryLanes>("LOAD_STORE");
     auto data_op=builder.addNewComponent<BitJoiner<3>>("DATA_OPERATION");
     rv32i::wireRequestBus(builder,root,fetch_request,"IMEM_");
@@ -55,9 +55,15 @@ FiveStageParts buildFiveStageBlueprint(IOComponent& root,ComponentBuilder& build
     const auto prediction = rv32i::detail::addFamilyOrBehavioral<RV32IPredictionPath>(
         builder, circuit::families::RV32IPredictionPath, "PREDICTION", configuration.parameters(), configuration);
     w.connect(prediction->getOutputPinDynamic("FETCH_NEXT_PC"),
-        families.overlapped_fetch
-            ? std::vector<std::shared_ptr<PinBase>>{fetch->getInputPinDynamic("REDIRECT_PC"), fetch_request->getInputPinDynamic("NEXT_ADDR")}
-            : std::vector<std::shared_ptr<PinBase>>{fetch->getInputPinDynamic("REDIRECT_PC")});
+        {fetch->getInputPinDynamic("REDIRECT_PC")});
+    // The overlapped fetch guesses the next PC from the prediction made at
+    // fetch alone, not from the execute stage's redirect: with the redirect
+    // the path into the fetch router's address register set the clock (the
+    // games machine certified at 4,842 ps in `embedded` instead of 4,254).
+    // After a redirect the guess is wrong and the requester discards that
+    // answer, as for any stale fetch.
+    if (families.overlapped_fetch)
+        w.connect(prediction->getOutputPinDynamic("PREDICTED_NEXT_PC"), {fetch_request->getInputPinDynamic("NEXT_ADDR")});
     w.connect(execute->getOutputPinDynamic("IS_BRANCH"),
         {prediction->getInputPinDynamic("EX_IS_BRANCH")});
     w.connect(execute->getOutputPinDynamic("BRANCH_TAKEN"),

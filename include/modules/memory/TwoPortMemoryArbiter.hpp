@@ -1,5 +1,6 @@
 #pragma once
 
+#include "components/capabilities/ComponentLayoutView.hpp"
 #include "modules/memory/MemoryProtocol.hpp"
 #include <string>
 
@@ -9,7 +10,7 @@ namespace circuit::memory {
 // requesters run on one clock: the arbiter is clocked by I_CLK, and D_CLK
 // must carry the same clock (it is not read).
 template<size_t Width>
-class TwoPortMemoryArbiter : public IOComponent {
+class TwoPortMemoryArbiter : public IOComponent, public ComponentLayoutView {
 public:
     // `block_words`: the words of a granted burst read (op 4), as the lower
     // memory returns them; the arbiter stays with that requester until the
@@ -20,6 +21,8 @@ public:
     explicit TwoPortMemoryArbiter(std::string name, size_t block_words = 2, bool pipelined = false);
     const char* getTypeName() const override { return type_.c_str(); }
     void buildInternals(ComponentBuilder&) override;
+    // The pipelined arbiter has other parts inside: its own saved layout.
+    std::string componentLayoutVariant() const override { return pipelined_ ? "pipelined" : ""; }
 
 private:
     void buildPipelined(ComponentBuilder&);

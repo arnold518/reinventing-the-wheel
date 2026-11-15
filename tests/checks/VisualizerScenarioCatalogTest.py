@@ -20,7 +20,7 @@ class VisualizerScenarioCatalogTest(unittest.TestCase):
             'ff', 'sram', 'dram', 'rom', 'flash', 'memory-interface', 'memory-cache',
             'registers', 'rv32i-alu', 'rv32i-blocks', 'single', 'baseline',
             'prediction', 'advanced', 'memory-systems', 'examples', 'faults',
-            'performance', 'rv32im', 'rv32im-programs', 'system', 'games', 'accelerator', 'developer',
+            'performance', 'rv32im', 'rv32im-programs', 'system', 'games', 'accelerator', 'float', 'developer',
             # The game replay opens from a recording only (hidden from the menu).
             'replays'])
         def aliases(group):
@@ -52,6 +52,13 @@ class VisualizerScenarioCatalogTest(unittest.TestCase):
             'game-tetris', 'game-snake-leds'])
         self.assertEqual(aliases('accelerator'), ['array-multiplier-w4', 'array-muldiv-w4', 'mac-cell',
             'requantizer', 'systolic-array-2', 'matrix-unit-4', 'accelerator-machine'])
+        self.assertEqual(aliases('float'), ['leading-zeros-14', 'align-shift-13', 'normalize-shift-14', 'rounder-11',
+            'float-add-fp16', 'float-add-fp32', 'float-multiply-fp16', 'float-multiply-fp32',
+            'float-fma-fp16', 'float-fma-fp32', 'float-fma-pipelined-fp16', 'float-fma-pipelined-fp32',
+            'float-div-sqrt-fp16', 'float-div-sqrt-fp32', 'float-compare-fp16', 'float-compare-fp32', 'float-classify-fp16',
+            'float-classify-fp32', 'float-to-int-fp16', 'float-to-int-fp32', 'int-to-float-fp16', 'int-to-float-fp32',
+            'float-convert-fp16-to-fp32', 'float-convert-fp32-to-fp16', 'dot-product-2', 'dot-product-4',
+            'tensor-core-2', 'tensor-core-4', 'float-execute-unit'])
 
     def test_explicit_ranks_are_complete_and_registry_order_independent(self):
         groups = [group['id'] for group in catalog.CATALOG['groups']]

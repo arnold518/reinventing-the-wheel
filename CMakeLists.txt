@@ -154,9 +154,15 @@ set(CORE_LOGIC_SOURCES
     src/modules/utility/BitAdapter.cpp
     src/modules/utility/Constant.cpp
     src/rv32im/RV32IMInstruction.cpp
+    src/rv32f/RV32FInstruction.cpp
     src/modules/rv32im/MulDiv.cpp
     src/modules/composite/ArrayMultiplier.cpp
     src/modules/accelerator/MatrixParts.cpp
+    src/fp/FloatReference.cpp
+    src/modules/float/FloatBlocks.cpp
+    src/modules/float/FloatUnits.cpp
+    src/modules/float/FloatExecuteUnit.cpp
+    src/modules/rv32f/RV32IMFCore.cpp
     src/modules/accelerator/MatrixUnit.cpp
     src/modules/rv32im/MulDivBehavioral.cpp
     src/modules/rv32im/RV32IMCore.cpp
@@ -189,6 +195,8 @@ set(CORE_LOGIC_SOURCES
     src/tests/AcceleratorDeviceTests.cpp
     src/tests/AcceleratorWorkloads.cpp
     src/tests/AcceleratorMachineTests.cpp
+    src/tests/FloatTests.cpp
+    src/tests/RV32IMFTests.cpp
     src/tests/RV32IMPhase3Scenarios.cpp
     src/tests/RV32IMProgramTests.cpp
     src/tests/SimulationTimeTests.cpp
@@ -548,6 +556,11 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(system_experiment PRIVATE SimulatorLib)
     add_executable(accelerator_experiment tools/accelerator/AcceleratorExperiment.cpp)
     target_link_libraries(accelerator_experiment PRIVATE SimulatorLib)
+    # Campaign 2 (§ 7): host float arithmetic must be IEEE single precision,
+    # one rounding per operation.
+    add_executable(float_experiment tools/float/FloatExperiment.cpp)
+    target_link_libraries(float_experiment PRIVATE SimulatorLib)
+    target_compile_options(float_experiment PRIVATE -ffp-contract=off)
     add_executable(documentation_timing_data tools/timing/DocumentationTimingData.cpp)
     target_link_libraries(documentation_timing_data PRIVATE SimulatorLib)
     add_executable(delay_estimate_experiment tools/timing/DelayEstimateExperiment.cpp)

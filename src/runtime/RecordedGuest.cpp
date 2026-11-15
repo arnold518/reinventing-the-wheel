@@ -132,6 +132,8 @@ circuit::ParameterMap recordedMachineParameters(const RecordedGuestOptions& o) {
     if(o.machine.video_bytes)parameters["video_bytes"]=std::to_string(o.machine.video_bytes);
     if(o.machine.console_depth!=4)parameters["console_depth"]=std::to_string(o.machine.console_depth);
     if(o.machine.button_depth!=4)parameters["button_depth"]=std::to_string(o.machine.button_depth);
+    if(!o.machine.pipelined_bus)parameters["bus"]="single";
+    if(!o.machine.array_multiplier)parameters["multiplier"]="iterative";
     return parameters;
 }
 namespace {
@@ -157,6 +159,11 @@ uint64_t runIdentity(const rv32i::RV32IElfImage& elf,const std::vector<ButtonInp
     for(auto v:{o.machine.timer_divisor,o.machine.timer_frequency_hz})h=mixValue(h,v);
     for(bool v:{o.machine.caches,o.compact_children,o.expanded_core})h=mixValue(h,v);
     h=mixText(h,circuit::system::mainMemoryName(o.machine.memory));
+    // The pipelined bus and the array multiplier (default since 2026-11-13)
+    // enter the identity; chapter 5's machine adds nothing, so the saves
+    // recorded on it before these options existed still match.
+    if(o.machine.pipelined_bus)h=mixText(h,"bus=pipelined");
+    if(o.machine.array_multiplier)h=mixText(h,"multiplier=array");
     return h;
 }
 void putTransaction(circuit::state::Writer& w,const Transaction& t){for(auto v:{t.address,t.op,t.data,t.mask,t.value,t.status})w.u32(v);w.boolean(t.sampled);}
@@ -583,7 +590,9 @@ std::string recordedGuestJson(const RecordedGuestResult& r){
     s<<"],\"configuration\":{\"system\":"<<quoted(r.system)<<",\"caches\":"<<(r.configuration.caches?"true":"false")<<",\"memory\":"<<quoted(circuit::system::mainMemoryName(r.configuration.memory))
       <<",\"width\":"<<r.configuration.width<<",\"height\":"<<r.configuration.height<<",\"timerDivisor\":"<<r.configuration.timer_divisor
       <<",\"videoBytes\":"<<r.configuration.videoCapacityBytes()<<",\"consoleDepth\":"<<r.configuration.console_depth<<",\"buttonDepth\":"<<r.configuration.button_depth
-      <<",\"timerFrequencyHz\":"<<r.configuration.timer_frequency_hz<<",\"quantumEvents\":"<<r.quantum_events<<",\"period\":";tick(s,r.period);s<<",\"startTime\":";tick(s,r.start_time);
+      <<",\"timerFrequencyHz\":"<<r.configuration.timer_frequency_hz
+      <<",\"bus\":"<<(r.configuration.pipelined_bus?"\"pipelined\"":"\"single\"")<<",\"multiplier\":"<<(r.configuration.array_multiplier?"\"array\"":"\"iterative\"")
+      <<",\"quantumEvents\":"<<r.quantum_events<<",\"period\":";tick(s,r.period);s<<",\"startTime\":";tick(s,r.start_time);
     s<<"},\"events\":{\"processed\":"<<r.events.processed_events<<",\"scheduled\":"<<r.events.scheduled_events<<",\"maximumQueue\":"<<r.events.maximum_event_queue_depth
       <<",\"processedWireUpdates\":"<<r.events.processed_wire_updates<<",\"processedEvaluations\":"<<r.events.processed_component_evaluations
       <<",\"scheduledWireUpdates\":"<<r.events.scheduled_wire_updates<<",\"scheduledEvaluations\":"<<r.events.scheduled_component_evaluations

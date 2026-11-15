@@ -75,6 +75,8 @@ public:
     explicit Logic(ComponentBuilder& builder, Adapters adapters = Adapters::Minimal)
         : b(builder), w(builder), adapters_(adapters) {}
     std::string id(const std::string& s) { return s + "_" + std::to_string(n++); }
+    // The builder the gates go into, for helpers that add word parts themselves.
+    ComponentBuilder& builder() { return b; }
     P bit(bool v) {
         auto& source = bit_constants_[v ? 1 : 0];
         if (!source) source = w.constant(id(v ? "ONE" : "ZERO"), v);

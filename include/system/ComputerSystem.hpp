@@ -74,6 +74,12 @@ struct GameMachineOptions {
     uint64_t clock_period = 0;
     uint32_t timer_divisor = 1, timer_frequency_hz = 0;
     size_t width = 64, height = 48, video_bytes = 0, console_depth = 4, button_depth = 4;
+    // The interconnect and the core's multiplier (§ 6.3, the default since
+    // 2026-11-13): the pipelined bus (routers and memory arbiter take a new
+    // request at the edge they answer, the core overlaps its next fetch) and
+    // the array multiplier. Option bus=single and multiplier=iterative give
+    // the chapter-5 machine the long games were recorded on.
+    bool pipelined_bus = true, array_multiplier = true;
     size_t videoCapacityBytes() const;
     void validate() const;
 };

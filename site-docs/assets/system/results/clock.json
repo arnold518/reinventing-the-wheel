@@ -1,11 +1,116 @@
 [
- {"machine": "games-machine", "memory": "sram", "unit": 160, "embedded_ps": 4254, "limit_unit": "MEMORY.RAM write mask input", "limit_embedded": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA write enable"},
- {"machine": "games-machine", "memory": "cached-sram", "unit": 156, "embedded_ps": 4254, "limit_unit": "MEMORY.RAM write mask input", "limit_embedded": "MEMORY.INSTRUCTION_CACHE.CONTROLLER pending bit"},
- {"machine": "games-machine-two-bus", "memory": "sram", "unit": 160, "embedded_ps": 4254, "limit_unit": "MEMORY.RAM write mask input", "limit_embedded": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA write enable"},
- {"machine": "games-machine-registered-bridge", "memory": "sram", "unit": 160, "embedded_ps": 4254, "limit_unit": "MEMORY.RAM write mask input", "limit_embedded": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA write enable"},
- {"machine": "games-machine-leds", "memory": "sram", "unit": 160, "embedded_ps": 4254, "limit_unit": "MEMORY.RAM write mask input", "limit_embedded": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA write enable"},
- {"machine": "games-machine", "memory": "ff", "unit": 92, "embedded_ps": 4464, "limit_unit": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA write enable", "limit_embedded": "CORE.IMEM_RSP_READ_DATA"},
- {"machine": "games-machine", "memory": "cached-ff", "unit": 84, "embedded_ps": 4254, "limit_unit": "MEMORY.INSTRUCTION_CACHE.CONTROLLER pending bit", "limit_embedded": "MEMORY.INSTRUCTION_CACHE.CONTROLLER pending bit"},
- {"machine": "games-machine", "memory": "dram", "unit": 84, "embedded_ps": 4254, "limit_unit": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA write enable", "limit_embedded": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA write enable"},
- {"machine": "games-machine", "memory": "cached-dram", "unit": 84, "embedded_ps": 4254, "limit_unit": "MEMORY.INSTRUCTION_CACHE.CONTROLLER pending bit", "limit_embedded": "MEMORY.INSTRUCTION_CACHE.CONTROLLER pending bit"}
+ {
+  "machine": "games-machine",
+  "memory": "sram",
+  "certified": true,
+  "unit": 160,
+  "embedded_ps": 4254,
+  "limit_unit": "MEMORY.RAM input REQ_WRITE_MASK",
+  "limit_embedded": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA input WE"
+ },
+ {
+  "machine": "games-machine",
+  "memory": "cached-sram",
+  "certified": true,
+  "unit": 156,
+  "embedded_ps": 4254,
+  "limit_unit": "MEMORY.RAM input REQ_WRITE_MASK",
+  "limit_embedded": "MEMORY.INSTRUCTION_CACHE.CONTROLLER.FRONTEND.PENDING input D"
+ },
+ {
+  "machine": "games-machine",
+  "memory": "ff",
+  "certified": false
+ },
+ {
+  "machine": "games-machine",
+  "memory": "cached-ff",
+  "certified": false
+ },
+ {
+  "machine": "games-machine",
+  "memory": "dram",
+  "certified": true,
+  "unit": 84,
+  "embedded_ps": 4254,
+  "limit_unit": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA input WE",
+  "limit_embedded": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA input WE"
+ },
+ {
+  "machine": "games-machine",
+  "memory": "cached-dram",
+  "certified": true,
+  "unit": 84,
+  "embedded_ps": 4254,
+  "limit_unit": "MEMORY.INSTRUCTION_CACHE.CONTROLLER.FRONTEND.PENDING input D",
+  "limit_embedded": "MEMORY.INSTRUCTION_CACHE.CONTROLLER.FRONTEND.PENDING input D"
+ },
+ {
+  "machine": "games-machine",
+  "memory": "sram-128x96",
+  "certified": true,
+  "unit": 160,
+  "embedded_ps": 4254,
+  "limit_unit": "MEMORY.RAM input REQ_WRITE_MASK",
+  "limit_embedded": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA input WE"
+ },
+ {
+  "machine": "games-machine-two-bus",
+  "memory": "sram",
+  "certified": false
+ },
+ {
+  "machine": "games-machine-registered-bridge",
+  "memory": "sram",
+  "certified": true,
+  "unit": 160,
+  "embedded_ps": 4254,
+  "limit_unit": "MEMORY.RAM input REQ_WRITE_MASK",
+  "limit_embedded": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA input WE"
+ },
+ {
+  "machine": "games-machine-leds",
+  "memory": "sram",
+  "certified": true,
+  "unit": 160,
+  "embedded_ps": 4254,
+  "limit_unit": "MEMORY.RAM input REQ_WRITE_MASK",
+  "limit_embedded": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA input WE"
+ },
+ {
+  "machine": "games-machine",
+  "memory": "sram-chapter5-bus",
+  "certified": true,
+  "unit": 160,
+  "embedded_ps": 4254,
+  "limit_unit": "MEMORY.RAM input REQ_WRITE_MASK",
+  "limit_embedded": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA input WE"
+ },
+ {
+  "machine": "games-machine",
+  "memory": "ff-chapter5-bus",
+  "certified": true,
+  "unit": 92,
+  "embedded_ps": 4464,
+  "limit_unit": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA input WE",
+  "limit_embedded": "CORE input IMEM_RSP_READ_DATA"
+ },
+ {
+  "machine": "games-machine",
+  "memory": "cached-ff-chapter5-bus",
+  "certified": true,
+  "unit": 84,
+  "embedded_ps": 4254,
+  "limit_unit": "MEMORY.INSTRUCTION_CACHE.CONTROLLER.FRONTEND.PENDING input D",
+  "limit_embedded": "MEMORY.INSTRUCTION_CACHE.CONTROLLER.FRONTEND.PENDING input D"
+ },
+ {
+  "machine": "games-machine-two-bus",
+  "memory": "sram-chapter5-bus",
+  "certified": true,
+  "unit": 160,
+  "embedded_ps": 4254,
+  "limit_unit": "MEMORY.RAM input REQ_WRITE_MASK",
+  "limit_embedded": "MEMORY.ARBITER.I_RESPONSE.HELD_DATA input WE"
+ }
 ]

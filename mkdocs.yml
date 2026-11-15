@@ -311,6 +311,17 @@ nav:
       - 6.4. Matrix Unit: accelerator/6.4.md
       - 6.5. Networks: accelerator/6.5.md
       - 6.6. Experiments: accelerator/6.6.md
+  - Floating Point and the Tensor Core:
+      - float/index.md
+      - 7.1. Formats and the Reference: float/7.1.md
+      - 7.2. Building Blocks: float/7.2.md
+      - 7.3. Adder and Multiplier: float/7.3.md
+      - 7.4. Fused Multiply-Add: float/7.4.md
+      - 7.5. Comparisons and Conversions: float/7.5.md
+      - 7.6. Divide and Square Root: float/7.6.md
+      - 7.7. RV32F on the CPU: float/7.7.md
+      - 7.8. The Tensor Core: float/7.8.md
+      - 7.9. Experiments: float/7.9.md
   - Blog:
       - blog/index.md
   - Simulator: visualizer.md

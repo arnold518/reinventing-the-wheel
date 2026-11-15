@@ -3,6 +3,12 @@
 "accelerator.systolic-array.4", // 144068 gate nodes
 "accelerator.systolic-array.8", // 578980 gate nodes
 "arithmetic.array-mul-div.32", // 68295 gate nodes
+"float.div-sqrt.fp32", // 82507 gate nodes
+"float.fma-pipelined.fp16", // 87904 gate nodes
+"float.fma-pipelined.fp32", // 162522 gate nodes
+"float.fma.fp16", // 79590 gate nodes
+"float.fma.fp32", // 151836 gate nodes
+"float.multiply.fp32", // 67484 gate nodes
 "memory.dram.bank.16", // more than one clock, or a part that times itself
 "memory.dram.bank.32", // more than one clock, or a part that times itself
 "memory.dram.bank.8", // more than one clock, or a part that times itself
@@ -29,3 +35,5 @@
 "rv32i.register-file", // no gain: the same shares on its table (DelayRuleTest), and its large gate list made gate-level core runs 21% slower
 "rv32i.system.educational-single-cycle", // a leaf with a clock that is not a flip-flop
 "rv32im.core.educational-five-stage", // 189390 gate nodes
+"tensor.dot-product.2", // 119663 gate nodes
+"tensor.dot-product.4", // 180673 gate nodes

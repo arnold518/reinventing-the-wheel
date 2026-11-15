@@ -147,6 +147,9 @@ def clocks():
     rows = ['| Machine | Memory | Unit profile (ticks) | Embedded profile | Embedded clock | Limiting path (embedded) |',
             '| --- | --- | ---: | ---: | ---: | --- |']
     for c in load('clock'):
+        if not c.get('certified', True):
+            rows.append(f"| `{c['machine']}` | {c['memory']} | not certified | not certified | | a state-dependent combinational cycle (see below) |")
+            continue
         rows.append(f"| `{c['machine']}` | {c['memory']} | {c['unit']} | {c['embedded_ps']:,} ps | {1e6 / c['embedded_ps']:.0f} MHz | {c['limit_embedded']} |")
     return '\n'.join(rows)
 

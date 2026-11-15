@@ -68,8 +68,12 @@ struct TimingProfile {
         // two steps after a program/erase pulse.
         SimulationTime nor_read = 96, nor_read_per_row = 0, nor_pulse_end = 32, nor_recovery = 32;
         // DRAM cell retention defaults: the device's (ticks a row keeps its
-        // charge unrefreshed) and the scalable endpoint's.
-        SimulationTime dram_device_retention = 100000, dram_endpoint_retention = 1000000000;
+        // charge unrefreshed) and the scalable endpoint's. The endpoint's is a
+        // real DRAM's 64 ms refresh period in every profile: the unit
+        // profile's endpoint has no refresh, and a shorter retention made
+        // long programs read X (§ 6.6); the small gate-level device keeps a
+        // short retention so its refresh can be seen.
+        SimulationTime dram_device_retention = 100000, dram_endpoint_retention = 64'000'000'000ull;
         // REFRESH: the full restore after sensing (to tRAS) and the rest of
         // the part's tRFC (a real REFRESH covers several rows); 0 leaves the
         // step out.

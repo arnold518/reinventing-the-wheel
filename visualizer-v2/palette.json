@@ -1128,6 +1128,348 @@
       105,
       45,
       190
+    ],
+    "LeadingZeroCounter<": [
+      70,
+      130,
+      180,
+      190
+    ],
+    "AlignShifter<": [
+      120,
+      90,
+      200,
+      190
+    ],
+    "NormalizeShifter<": [
+      150,
+      100,
+      210,
+      190
+    ],
+    "Rounder<": [
+      200,
+      150,
+      60,
+      190
+    ],
+    "FloatAdder<": [
+      40,
+      150,
+      110,
+      190
+    ],
+    "FloatMultiplier<": [
+      160,
+      80,
+      190,
+      190
+    ],
+    "SignificandMultiplier<": [
+      185,
+      120,
+      205,
+      190
+    ],
+    "FloatFmaPipelined<": [
+      215,
+      125,
+      85,
+      190
+    ],
+    "FloatFma<": [
+      200,
+      95,
+      70,
+      190
+    ],
+    "FloatDivSqrt<": [
+      90,
+      120,
+      190,
+      190
+    ],
+    "FloatCompare<": [
+      60,
+      165,
+      150,
+      190
+    ],
+    "FloatClassify<": [
+      110,
+      160,
+      90,
+      190
+    ],
+    "FloatToInt<": [
+      180,
+      140,
+      70,
+      190
+    ],
+    "IntToFloat<": [
+      150,
+      150,
+      70,
+      190
+    ],
+    "FloatConvert<": [
+      100,
+      140,
+      170,
+      190
+    ],
+    "FloatExecuteUnit": [
+      140,
+      70,
+      120,
+      190
+    ],
+    "DotProductUnit<": [
+      190,
+      80,
+      60,
+      190
+    ],
+    "TensorCore<": [
+      170,
+      60,
+      90,
+      190
+    ],
+    "DevicePipelinedRouterControl<": [
+      25,
+      140,
+      125,
+      190
+    ],
+    "RV32IMFiveStageCore[": [
+      75,
+      65,
+      145,
+      190
+    ],
+    "RV32IMExecuteStage[": [
+      125,
+      55,
+      150,
+      190
+    ],
+    "RV32IMemoryRequest[": [
+      55,
+      125,
+      135,
+      190
+    ],
+    "FloatRoundingMode": [
+      200,
+      150,
+      60,
+      190
+    ],
+    "FloatUnpack<": [
+      90,
+      140,
+      170,
+      190
+    ],
+    "ResultNormalizer<": [
+      150,
+      100,
+      210,
+      190
+    ],
+    "RoundingBits<": [
+      210,
+      170,
+      90,
+      190
+    ],
+    "ZeroTest<": [
+      110,
+      130,
+      150,
+      190
+    ],
+    "FloatResult<": [
+      190,
+      130,
+      60,
+      190
+    ],
+    "AlignStage<": [
+      135,
+      105,
+      210,
+      190
+    ],
+    "NormalizeStage<": [
+      165,
+      115,
+      220,
+      190
+    ],
+    "FloatAdderOrder<": [
+      55,
+      165,
+      125,
+      190
+    ],
+    "FloatAdderSum<": [
+      30,
+      135,
+      95,
+      190
+    ],
+    "FloatAdderNormalize<": [
+      70,
+      175,
+      140,
+      190
+    ],
+    "FloatAdderSpecials": [
+      100,
+      160,
+      120,
+      190
+    ],
+    "FloatMultiplierExponent<": [
+      175,
+      95,
+      200,
+      190
+    ],
+    "FloatMultiplierSpecials": [
+      185,
+      120,
+      190,
+      190
+    ],
+    "FloatFmaSpecials": [
+      215,
+      130,
+      100,
+      190
+    ],
+    "FloatFmaProduct<": [
+      185,
+      85,
+      60,
+      190
+    ],
+    "FloatFmaSum<": [
+      225,
+      110,
+      75,
+      190
+    ],
+    "FloatFmaZeroRules": [
+      205,
+      140,
+      110,
+      190
+    ],
+    "FloatDivSqrtStart<": [
+      75,
+      110,
+      180,
+      190
+    ],
+    "FloatDivSqrtStep<": [
+      105,
+      135,
+      200,
+      190
+    ],
+    "FloatDivSqrtLoad<": [
+      120,
+      145,
+      190,
+      190
+    ],
+    "FloatDivSqrtControl<": [
+      95,
+      105,
+      160,
+      190
+    ],
+    "DotProductTerm": [
+      205,
+      95,
+      70,
+      190
+    ],
+    "DotProductAddend": [
+      180,
+      70,
+      55,
+      190
+    ],
+    "DotProductMax<": [
+      200,
+      110,
+      90,
+      190
+    ],
+    "DotProductSum<": [
+      175,
+      90,
+      65,
+      190
+    ],
+    "DotProductSpecials<": [
+      210,
+      120,
+      100,
+      190
+    ],
+    "FloatCompareMagnitude<": [
+      75,
+      175,
+      160,
+      190
+    ],
+    "FloatCompareRelation": [
+      50,
+      150,
+      140,
+      190
+    ],
+    "FloatCompareSelect<": [
+      85,
+      180,
+      170,
+      190
+    ],
+    "FloatToIntWindow<": [
+      190,
+      150,
+      80,
+      190
+    ],
+    "FloatToIntRange": [
+      170,
+      130,
+      60,
+      190
+    ],
+    "FloatToIntValue": [
+      195,
+      155,
+      95,
+      190
+    ],
+    "IntToFloatMagnitude": [
+      160,
+      160,
+      80,
+      190
+    ],
+    "FloatConvertExponent<": [
+      110,
+      150,
+      180,
+      190
     ]
   },
   "type_colors": {
@@ -1903,6 +2245,12 @@
       35,
       110,
       130,
+      190
+    ],
+    "RV32IOverlappedFetchRequest": [
+      55,
+      125,
+      135,
       190
     ]
   }

@@ -468,6 +468,715 @@
     t.fixed_inputs["RST"] = 0;
     return t;
 }()},
+{"float.add.fp16.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.add.fp16.structural";
+    t.arcs = {
+        Arc{"A", "FLAGS", {184, 5602}},
+        Arc{"A", "Y", {306, 5938}},
+        Arc{"B", "FLAGS", {184, 5632}},
+        Arc{"B", "Y", {306, 5968}},
+        Arc{"RM", "FLAGS", {986, 1354}},
+        Arc{"RM", "Y", {488, 1690}},
+        Arc{"SUB", "FLAGS", {342, 4066}},
+        Arc{"SUB", "Y", {426, 4402}},
+    };
+    return t;
+}()},
+{"float.add.fp32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.add.fp32.structural";
+    t.arcs = {
+        Arc{"A", "FLAGS", {184, 6524}},
+        Arc{"A", "Y", {306, 6860}},
+        Arc{"B", "FLAGS", {184, 6554}},
+        Arc{"B", "Y", {406, 6890}},
+        Arc{"RM", "FLAGS", {984, 1404}},
+        Arc{"RM", "Y", {488, 1740}},
+        Arc{"SUB", "FLAGS", {342, 4678}},
+        Arc{"SUB", "Y", {426, 5014}},
+    };
+    return t;
+}()},
+{"float.align-shift.13.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.13.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {408, 408}},
+        Arc{"IN", "STICKY", {154, 616}},
+        Arc{"SHIFT", "OUT", {102, 438}},
+        Arc{"SHIFT", "STICKY", {154, 646}},
+    };
+    return t;
+}()},
+{"float.align-shift.22.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.22.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {510, 510}},
+        Arc{"IN", "STICKY", {206, 718}},
+        Arc{"SHIFT", "OUT", {102, 540}},
+        Arc{"SHIFT", "STICKY", {102, 748}},
+    };
+    return t;
+}()},
+{"float.align-shift.24.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.24.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {510, 510}},
+        Arc{"IN", "STICKY", {206, 718}},
+        Arc{"SHIFT", "OUT", {102, 540}},
+        Arc{"SHIFT", "STICKY", {102, 748}},
+    };
+    return t;
+}()},
+{"float.align-shift.26.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.26.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {510, 510}},
+        Arc{"IN", "STICKY", {206, 718}},
+        Arc{"SHIFT", "OUT", {102, 540}},
+        Arc{"SHIFT", "STICKY", {102, 748}},
+    };
+    return t;
+}()},
+{"float.align-shift.27.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.27.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {510, 510}},
+        Arc{"IN", "STICKY", {206, 718}},
+        Arc{"SHIFT", "OUT", {102, 540}},
+        Arc{"SHIFT", "STICKY", {102, 748}},
+    };
+    return t;
+}()},
+{"float.align-shift.32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.32.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {612, 612}},
+        Arc{"IN", "STICKY", {206, 924}},
+        Arc{"SHIFT", "OUT", {102, 642}},
+        Arc{"SHIFT", "STICKY", {154, 954}},
+    };
+    return t;
+}()},
+{"float.align-shift.37.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.37.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {612, 612}},
+        Arc{"IN", "STICKY", {206, 924}},
+        Arc{"SHIFT", "OUT", {102, 642}},
+        Arc{"SHIFT", "STICKY", {154, 954}},
+    };
+    return t;
+}()},
+{"float.align-shift.38.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.38.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {612, 612}},
+        Arc{"IN", "STICKY", {206, 924}},
+        Arc{"SHIFT", "OUT", {102, 642}},
+        Arc{"SHIFT", "STICKY", {154, 954}},
+    };
+    return t;
+}()},
+{"float.align-shift.45.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.45.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {612, 612}},
+        Arc{"IN", "STICKY", {206, 924}},
+        Arc{"SHIFT", "OUT", {102, 642}},
+        Arc{"SHIFT", "STICKY", {154, 954}},
+    };
+    return t;
+}()},
+{"float.align-shift.48.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.48.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {612, 612}},
+        Arc{"IN", "STICKY", {206, 924}},
+        Arc{"SHIFT", "OUT", {102, 642}},
+        Arc{"SHIFT", "STICKY", {154, 954}},
+    };
+    return t;
+}()},
+{"float.align-shift.58.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.58.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {612, 612}},
+        Arc{"IN", "STICKY", {206, 924}},
+        Arc{"SHIFT", "OUT", {102, 642}},
+        Arc{"SHIFT", "STICKY", {154, 954}},
+    };
+    return t;
+}()},
+{"float.align-shift.76.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.76.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {714, 714}},
+        Arc{"IN", "STICKY", {206, 1078}},
+        Arc{"IN_HIGH", "OUT", {714, 714}},
+        Arc{"IN_HIGH", "OUT_HIGH", {714, 714}},
+        Arc{"IN_HIGH", "STICKY", {1078, 1078}},
+        Arc{"SHIFT", "OUT", {102, 744}},
+        Arc{"SHIFT", "OUT_HIGH", {102, 744}},
+        Arc{"SHIFT", "STICKY", {154, 1108}},
+    };
+    return t;
+}()},
+{"float.align-shift.77.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.align-shift.77.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {714, 714}},
+        Arc{"IN", "STICKY", {206, 1078}},
+        Arc{"IN_HIGH", "OUT", {714, 714}},
+        Arc{"IN_HIGH", "OUT_HIGH", {714, 714}},
+        Arc{"IN_HIGH", "STICKY", {1078, 1078}},
+        Arc{"SHIFT", "OUT", {102, 744}},
+        Arc{"SHIFT", "OUT_HIGH", {102, 744}},
+        Arc{"SHIFT", "STICKY", {154, 1108}},
+    };
+    return t;
+}()},
+{"float.classify.fp16.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.classify.fp16.structural";
+    t.arcs = {
+        Arc{"A", "CLASS", {50, 418}},
+    };
+    return t;
+}()},
+{"float.classify.fp32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.classify.fp32.structural";
+    t.arcs = {
+        Arc{"A", "CLASS", {50, 470}},
+    };
+    return t;
+}()},
+{"float.compare.fp16.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.compare.fp16.structural";
+    t.arcs = {
+        Arc{"A", "EQ", {232, 1040}},
+        Arc{"A", "LE", {254, 1112}},
+        Arc{"A", "LT", {202, 1060}},
+        Arc{"A", "MAX", {252, 1530}},
+        Arc{"A", "MIN", {252, 1530}},
+        Arc{"A", "SIGNALLING", {132, 360}},
+        Arc{"A", "UNORDERED", {152, 310}},
+        Arc{"B", "EQ", {232, 1070}},
+        Arc{"B", "LE", {284, 1142}},
+        Arc{"B", "LT", {232, 1090}},
+        Arc{"B", "MAX", {204, 1560}},
+        Arc{"B", "MIN", {204, 1560}},
+        Arc{"B", "SIGNALLING", {132, 360}},
+        Arc{"B", "UNORDERED", {152, 310}},
+    };
+    return t;
+}()},
+{"float.compare.fp32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.compare.fp32.structural";
+    t.arcs = {
+        Arc{"A", "EQ", {302, 1194}},
+        Arc{"A", "LE", {254, 1266}},
+        Arc{"A", "LT", {202, 1214}},
+        Arc{"A", "MAX", {306, 1684}},
+        Arc{"A", "MIN", {306, 1684}},
+        Arc{"A", "SIGNALLING", {132, 412}},
+        Arc{"A", "UNORDERED", {252, 362}},
+        Arc{"B", "EQ", {302, 1224}},
+        Arc{"B", "LE", {336, 1296}},
+        Arc{"B", "LT", {284, 1244}},
+        Arc{"B", "MAX", {204, 1714}},
+        Arc{"B", "MIN", {204, 1714}},
+        Arc{"B", "SIGNALLING", {132, 412}},
+        Arc{"B", "UNORDERED", {252, 362}},
+    };
+    return t;
+}()},
+{"float.convert.fp16-to-fp32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.convert.fp16-to-fp32.structural";
+    t.arcs = {
+        Arc{"A", "FLAGS", {80, 4294}},
+        Arc{"A", "Y", {202, 4630}},
+        Arc{"RM", "FLAGS", {464, 1412}},
+        Arc{"RM", "Y", {592, 1748}},
+    };
+    return t;
+}()},
+{"float.convert.fp32-to-fp16.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.convert.fp32-to-fp16.structural";
+    t.arcs = {
+        Arc{"A", "FLAGS", {80, 4490}},
+        Arc{"A", "Y", {204, 4826}},
+        Arc{"RM", "FLAGS", {464, 1462}},
+        Arc{"RM", "Y", {592, 1798}},
+    };
+    return t;
+}()},
+{"float.div-sqrt.fp16.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.div-sqrt.fp16.structural";
+    t.clock = "CLK";
+    t.launches["BUSY"] = {132, 175};
+    t.launches["DONE"] = {132, 175};
+    t.launches["FLAGS"] = {132, 3391};
+    t.launches["Y"] = {234, 3727};
+    t.setup["A"] = 2973;
+    t.setup["B"] = 2505;
+    t.setup["OP"] = 567;
+    t.setup["RM"] = 333;
+    t.setup["START"] = 515;
+    t.setup["TAKE"] = 515;
+    t.internal_period = 1574;
+    t.fixed_inputs["RST"] = 0;
+    return t;
+}()},
+{"float.div-sqrt.fp32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.div-sqrt.fp32.structural";
+    t.clock = "CLK";
+    t.launches["BUSY"] = {132, 175};
+    t.launches["DONE"] = {132, 175};
+    t.launches["FLAGS"] = {132, 3697};
+    t.launches["Y"] = {234, 4033};
+    t.setup["A"] = 3333;
+    t.setup["B"] = 2813;
+    t.setup["OP"] = 567;
+    t.setup["RM"] = 333;
+    t.setup["START"] = 515;
+    t.setup["TAKE"] = 515;
+    t.internal_period = 1626;
+    t.fixed_inputs["RST"] = 0;
+    return t;
+}()},
+{"float.fma-pipelined.fp16.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.fma-pipelined.fp16.structural";
+    t.clock = "CLK";
+    t.launches["FLAGS"] = {132, 175};
+    t.launches["VALID_OUT"] = {132, 175};
+    t.launches["Y"] = {132, 175};
+    t.setup["A"] = 3379;
+    t.setup["B"] = 3259;
+    t.setup["C"] = 853;
+    t.setup["NEG_ADDEND"] = 755;
+    t.setup["NEG_PRODUCT"] = 755;
+    t.setup["RM"] = 333;
+    t.setup["VALID_IN"] = 333;
+    t.internal_period = 4422;
+    t.fixed_inputs["RST"] = 0;
+    return t;
+}()},
+{"float.fma-pipelined.fp32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.fma-pipelined.fp32.structural";
+    t.clock = "CLK";
+    t.launches["FLAGS"] = {132, 175};
+    t.launches["VALID_OUT"] = {132, 175};
+    t.launches["Y"] = {132, 175};
+    t.setup["A"] = 4267;
+    t.setup["B"] = 4129;
+    t.setup["C"] = 905;
+    t.setup["NEG_ADDEND"] = 755;
+    t.setup["NEG_PRODUCT"] = 755;
+    t.setup["RM"] = 333;
+    t.setup["VALID_IN"] = 333;
+    t.internal_period = 5038;
+    t.fixed_inputs["RST"] = 0;
+    return t;
+}()},
+{"float.fma.fp16.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.fma.fp16.structural";
+    t.arcs = {
+        Arc{"A", "FLAGS", {236, 10612}},
+        Arc{"A", "Y", {358, 11050}},
+        Arc{"B", "FLAGS", {236, 10492}},
+        Arc{"B", "Y", {358, 10930}},
+        Arc{"C", "FLAGS", {236, 7348}},
+        Arc{"C", "Y", {306, 7786}},
+        Arc{"NEG_ADDEND", "FLAGS", {342, 5848}},
+        Arc{"NEG_ADDEND", "Y", {426, 6286}},
+        Arc{"NEG_PRODUCT", "FLAGS", {342, 5848}},
+        Arc{"NEG_PRODUCT", "Y", {426, 6286}},
+        Arc{"RM", "FLAGS", {464, 1360}},
+        Arc{"RM", "Y", {590, 1798}},
+    };
+    return t;
+}()},
+{"float.fma.fp32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.fma.fp32.structural";
+    t.arcs = {
+        Arc{"A", "FLAGS", {236, 12372}},
+        Arc{"A", "Y", {458, 12810}},
+        Arc{"B", "FLAGS", {236, 12234}},
+        Arc{"B", "Y", {458, 12672}},
+        Arc{"C", "FLAGS", {236, 8174}},
+        Arc{"C", "Y", {306, 8612}},
+        Arc{"NEG_ADDEND", "FLAGS", {342, 6360}},
+        Arc{"NEG_ADDEND", "Y", {426, 6798}},
+        Arc{"NEG_PRODUCT", "FLAGS", {342, 6360}},
+        Arc{"NEG_PRODUCT", "Y", {426, 6798}},
+        Arc{"RM", "FLAGS", {464, 1412}},
+        Arc{"RM", "Y", {590, 1850}},
+    };
+    return t;
+}()},
+{"float.from-int.fp16.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.from-int.fp16.structural";
+    t.arcs = {
+        Arc{"A", "FLAGS", {422, 4428}},
+        Arc{"A", "Y", {458, 4764}},
+        Arc{"RM", "FLAGS", {986, 1360}},
+        Arc{"RM", "Y", {592, 1696}},
+        Arc{"SIGNED", "FLAGS", {962, 4428}},
+        Arc{"SIGNED", "Y", {458, 4764}},
+    };
+    return t;
+}()},
+{"float.from-int.fp32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.from-int.fp32.structural";
+    t.arcs = {
+        Arc{"A", "FLAGS", {422, 3796}},
+        Arc{"A", "Y", {458, 4132}},
+        Arc{"RM", "FLAGS", {984, 1404}},
+        Arc{"RM", "Y", {592, 1740}},
+        Arc{"SIGNED", "FLAGS", {962, 3796}},
+        Arc{"SIGNED", "Y", {458, 4132}},
+    };
+    return t;
+}()},
+{"float.leading-zeros.11.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.leading-zeros.11.structural";
+    t.arcs = {
+        Arc{"IN", "ALL_ZERO", {134, 238}},
+        Arc{"IN", "COUNT", {180, 416}},
+    };
+    return t;
+}()},
+{"float.leading-zeros.13.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.leading-zeros.13.structural";
+    t.arcs = {
+        Arc{"IN", "ALL_ZERO", {134, 238}},
+        Arc{"IN", "COUNT", {180, 416}},
+    };
+    return t;
+}()},
+{"float.leading-zeros.14.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.leading-zeros.14.structural";
+    t.arcs = {
+        Arc{"IN", "ALL_ZERO", {186, 238}},
+        Arc{"IN", "COUNT", {180, 416}},
+    };
+    return t;
+}()},
+{"float.leading-zeros.22.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.leading-zeros.22.structural";
+    t.arcs = {
+        Arc{"IN", "ALL_ZERO", {186, 290}},
+        Arc{"IN", "COUNT", {230, 518}},
+    };
+    return t;
+}()},
+{"float.leading-zeros.24.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.leading-zeros.24.structural";
+    t.arcs = {
+        Arc{"IN", "ALL_ZERO", {238, 290}},
+        Arc{"IN", "COUNT", {230, 518}},
+    };
+    return t;
+}()},
+{"float.leading-zeros.26.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.leading-zeros.26.structural";
+    t.arcs = {
+        Arc{"IN", "ALL_ZERO", {186, 290}},
+        Arc{"IN", "COUNT", {230, 518}},
+    };
+    return t;
+}()},
+{"float.leading-zeros.27.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.leading-zeros.27.structural";
+    t.arcs = {
+        Arc{"IN", "ALL_ZERO", {186, 290}},
+        Arc{"IN", "COUNT", {230, 518}},
+    };
+    return t;
+}()},
+{"float.leading-zeros.32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.leading-zeros.32.structural";
+    t.arcs = {
+        Arc{"IN", "ALL_ZERO", {290, 290}},
+        Arc{"IN", "COUNT", {280, 620}},
+    };
+    return t;
+}()},
+{"float.leading-zeros.38.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.leading-zeros.38.structural";
+    t.arcs = {
+        Arc{"IN", "ALL_ZERO", {186, 342}},
+        Arc{"IN", "COUNT", {280, 620}},
+    };
+    return t;
+}()},
+{"float.leading-zeros.48.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.leading-zeros.48.structural";
+    t.arcs = {
+        Arc{"IN", "ALL_ZERO", {290, 342}},
+        Arc{"IN", "COUNT", {280, 620}},
+    };
+    return t;
+}()},
+{"float.leading-zeros.77.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.leading-zeros.77.structural";
+    t.arcs = {
+        Arc{"IN", "ALL_ZERO", {290, 394}},
+        Arc{"IN", "COUNT", {330, 722}},
+        Arc{"IN_HIGH", "ALL_ZERO", {186, 394}},
+        Arc{"IN_HIGH", "COUNT", {330, 722}},
+    };
+    return t;
+}()},
+{"float.multiply.fp16.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.multiply.fp16.structural";
+    t.arcs = {
+        Arc{"A", "FLAGS", {184, 5450}},
+        Arc{"A", "Y", {306, 5786}},
+        Arc{"B", "FLAGS", {184, 5330}},
+        Arc{"B", "Y", {306, 5666}},
+        Arc{"RM", "FLAGS", {464, 1360}},
+        Arc{"RM", "Y", {592, 1696}},
+    };
+    return t;
+}()},
+{"float.multiply.fp32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.multiply.fp32.structural";
+    t.arcs = {
+        Arc{"A", "FLAGS", {184, 6494}},
+        Arc{"A", "Y", {324, 6830}},
+        Arc{"B", "FLAGS", {184, 6356}},
+        Arc{"B", "Y", {324, 6692}},
+        Arc{"RM", "FLAGS", {464, 1412}},
+        Arc{"RM", "Y", {592, 1748}},
+    };
+    return t;
+}()},
+{"float.normalize-shift.11.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.normalize-shift.11.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {408, 408}},
+        Arc{"SHIFT", "OUT", {102, 438}},
+    };
+    return t;
+}()},
+{"float.normalize-shift.13.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.normalize-shift.13.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {408, 408}},
+        Arc{"SHIFT", "OUT", {102, 438}},
+    };
+    return t;
+}()},
+{"float.normalize-shift.14.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.normalize-shift.14.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {408, 408}},
+        Arc{"SHIFT", "OUT", {102, 438}},
+    };
+    return t;
+}()},
+{"float.normalize-shift.22.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.normalize-shift.22.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {510, 510}},
+        Arc{"SHIFT", "OUT", {102, 540}},
+    };
+    return t;
+}()},
+{"float.normalize-shift.24.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.normalize-shift.24.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {510, 510}},
+        Arc{"SHIFT", "OUT", {102, 540}},
+    };
+    return t;
+}()},
+{"float.normalize-shift.26.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.normalize-shift.26.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {510, 510}},
+        Arc{"SHIFT", "OUT", {102, 540}},
+    };
+    return t;
+}()},
+{"float.normalize-shift.27.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.normalize-shift.27.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {510, 510}},
+        Arc{"SHIFT", "OUT", {102, 540}},
+    };
+    return t;
+}()},
+{"float.normalize-shift.32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.normalize-shift.32.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {612, 612}},
+        Arc{"SHIFT", "OUT", {102, 642}},
+    };
+    return t;
+}()},
+{"float.normalize-shift.38.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.normalize-shift.38.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {612, 612}},
+        Arc{"SHIFT", "OUT", {102, 642}},
+    };
+    return t;
+}()},
+{"float.normalize-shift.48.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.normalize-shift.48.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {612, 612}},
+        Arc{"SHIFT", "OUT", {102, 642}},
+    };
+    return t;
+}()},
+{"float.normalize-shift.77.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.normalize-shift.77.structural";
+    t.arcs = {
+        Arc{"IN", "OUT", {714, 714}},
+        Arc{"IN", "OUT_HIGH", {714, 714}},
+        Arc{"IN_HIGH", "OUT_HIGH", {714, 714}},
+        Arc{"SHIFT", "OUT", {102, 744}},
+        Arc{"SHIFT", "OUT_HIGH", {102, 744}},
+    };
+    return t;
+}()},
+{"float.round.11.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.round.11.structural";
+    t.arcs = {
+        Arc{"GUARD", "CARRY", {376, 428}},
+        Arc{"GUARD", "INEXACT", {52, 52}},
+        Arc{"GUARD", "OUT", {274, 428}},
+        Arc{"RM", "CARRY", {456, 556}},
+        Arc{"RM", "OUT", {354, 556}},
+        Arc{"SIG", "CARRY", {426, 542}},
+        Arc{"SIG", "OUT", {222, 542}},
+        Arc{"SIGN", "CARRY", {426, 456}},
+        Arc{"SIGN", "OUT", {324, 456}},
+        Arc{"STICKY", "CARRY", {428, 428}},
+        Arc{"STICKY", "INEXACT", {52, 52}},
+        Arc{"STICKY", "OUT", {326, 428}},
+    };
+    return t;
+}()},
+{"float.round.24.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.round.24.structural";
+    t.arcs = {
+        Arc{"GUARD", "CARRY", {376, 428}},
+        Arc{"GUARD", "INEXACT", {52, 52}},
+        Arc{"GUARD", "OUT", {274, 428}},
+        Arc{"RM", "CARRY", {456, 556}},
+        Arc{"RM", "OUT", {354, 556}},
+        Arc{"SIG", "CARRY", {428, 592}},
+        Arc{"SIG", "OUT", {222, 592}},
+        Arc{"SIGN", "CARRY", {426, 456}},
+        Arc{"SIGN", "OUT", {324, 456}},
+        Arc{"STICKY", "CARRY", {428, 428}},
+        Arc{"STICKY", "INEXACT", {52, 52}},
+        Arc{"STICKY", "OUT", {326, 428}},
+    };
+    return t;
+}()},
+{"float.round.33.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.round.33.structural";
+    t.arcs = {
+        Arc{"GUARD", "CARRY", {478, 530}},
+        Arc{"GUARD", "INEXACT", {52, 52}},
+        Arc{"GUARD", "OUT", {274, 428}},
+        Arc{"RM", "CARRY", {558, 658}},
+        Arc{"RM", "OUT", {354, 556}},
+        Arc{"SIG", "CARRY", {222, 694}},
+        Arc{"SIG", "OUT", {222, 592}},
+        Arc{"SIGN", "CARRY", {528, 558}},
+        Arc{"SIGN", "OUT", {324, 456}},
+        Arc{"STICKY", "CARRY", {530, 530}},
+        Arc{"STICKY", "INEXACT", {52, 52}},
+        Arc{"STICKY", "OUT", {326, 428}},
+    };
+    return t;
+}()},
+{"float.to-int.fp16.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.to-int.fp16.structural";
+    t.arcs = {
+        Arc{"A", "FLAGS", {312, 2688}},
+        Arc{"A", "Y", {222, 2770}},
+        Arc{"RM", "FLAGS", {872, 1302}},
+        Arc{"RM", "Y", {798, 1384}},
+        Arc{"SIGNED", "FLAGS", {232, 282}},
+        Arc{"SIGNED", "Y", {204, 364}},
+    };
+    return t;
+}()},
+{"float.to-int.fp32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on float.to-int.fp32.structural";
+    t.arcs = {
+        Arc{"A", "FLAGS", {334, 3080}},
+        Arc{"A", "Y", {222, 3162}},
+        Arc{"RM", "FLAGS", {872, 1302}},
+        Arc{"RM", "Y", {798, 1384}},
+        Arc{"SIGNED", "FLAGS", {232, 282}},
+        Arc{"SIGNED", "Y", {204, 364}},
+    };
+    return t;
+}()},
 {"logic.and.10.behavioral", [] {
     PartDelays t;
     t.evidence = "proven on logic.and.10.structural";
@@ -29374,6 +30083,34 @@
     t.launches["Q"] = {132, 175};
     t.setup["D"] = 231;
     t.fixed_inputs["RST"] = 0;
+    return t;
+}()},
+{"tensor.dot-product.2.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on tensor.dot-product.2.structural";
+    t.arcs = {
+        Arc{"A_0", "D", {462, 12328}},
+        Arc{"A_1", "D", {462, 12358}},
+        Arc{"B_0", "D", {462, 12208}},
+        Arc{"B_1", "D", {462, 12238}},
+        Arc{"C", "D", {306, 9744}},
+    };
+    return t;
+}()},
+{"tensor.dot-product.4.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on tensor.dot-product.4.structural";
+    t.arcs = {
+        Arc{"A_0", "D", {514, 15146}},
+        Arc{"A_1", "D", {514, 15176}},
+        Arc{"A_2", "D", {514, 14394}},
+        Arc{"A_3", "D", {514, 13612}},
+        Arc{"B_0", "D", {514, 15026}},
+        Arc{"B_1", "D", {514, 15056}},
+        Arc{"B_2", "D", {514, 14274}},
+        Arc{"B_3", "D", {514, 13492}},
+        Arc{"C", "D", {306, 10998}},
+    };
     return t;
 }()},
 {"word.add-sub.16.behavioral", [] {

@@ -176,12 +176,12 @@ const ComponentFamily RV32IMemoryRequest{
     }};
 }
 
-RV32IMemoryRequest::RV32IMemoryRequest(std::string name, bool read_only, bool address_is_tag, bool overlapped)
+RV32IMemoryRequest::RV32IMemoryRequest(std::string name, bool read_only, bool address_is_tag, bool overlapped, bool behind_router)
     : IOComponent(std::move(name), [read_only, address_is_tag, overlapped](IOComponent* s) {
           requesterPins(read_only, address_is_tag)(s);
           if (overlapped) { s->addPin<32>("NEXT_ADDR", PinType::INPUT); s->addPin("ADVANCE", PinType::INPUT); }
       }),
-      read_only_(read_only), address_is_tag_(address_is_tag), overlapped_(overlapped) {
+      read_only_(read_only), address_is_tag_(address_is_tag), overlapped_(overlapped), behind_router_(behind_router) {
     if (overlapped && !(read_only && address_is_tag)) throw std::invalid_argument("Only a fetch requester overlaps");
 }
 
@@ -223,10 +223,14 @@ void RV32IMemoryRequest::buildOverlapped(ComponentBuilder& b) {
     auto overlap = w.reduce("OVERLAP_START", {finished, sent_q, getInputPin("TAKE"), getInputPin("ADVANCE"),
                                               getInputPin("ISSUE"), running}, true);
     w.connect(w.either("CAPTURE", start, overlap), address->getInputPin("WE"));
-    w.connect(memory_detail::payloadMux(b, w, "CAPTURE_ADDR", getInputPin<32>("ADDR"), getInputPin<32>("NEXT_ADDR"), overlap),
+    w.connect(memory_detail::payloadMux(b, w, "CAPTURE_ADDR", getInputPin<32>("ADDR"), getInputPin<32>("NEXT_ADDR"), sent_q),
               address->getInputPin<32>("D"));
     auto held = memory_detail::payloadMux(b, w, "SELECT_ADDR", getInputPin<32>("ADDR"), address->getOutputPin<32>("Q"), busy_q);
-    w.connect(memory_detail::payloadMux(b, w, "OFFER_ADDR", held, getInputPin<32>("NEXT_ADDR"), overlap), getOutputPin<32>("BUS_REQ_ADDR"));
+    // The address is chosen by the registered SENT bit, not by the late
+    // overlap decision: while a request is in flight, the only request that
+    // can be offered (and captured) is the overlapped one, for NEXT_ADDR; so
+    // the address is ready early and only VALID waits for the answer.
+    w.connect(memory_detail::payloadMux(b, w, "OFFER_ADDR", held, getInputPin<32>("NEXT_ADDR"), sent_q), getOutputPin<32>("BUS_REQ_ADDR"));
     auto offered = w.either("OFFERED", valid, overlap);
     auto ready_in = getInputPin("BUS_REQ_READY");
     auto accepted = w.both("ACCEPTED", valid, ready_in);
@@ -242,7 +246,9 @@ void RV32IMemoryRequest::buildOverlapped(ComponentBuilder& b) {
     w.connect(op->getOutputPin<3>("OUT"), getOutputPin<3>("BUS_REQ_OP"));
     w.connect(data->getOutputPin<32>("OUT"), getOutputPin<32>("BUS_REQ_WRITE_DATA"));
     w.connect(mask->getOutputPin<4>("OUT"), getOutputPin<4>("BUS_REQ_WRITE_MASK"));
-    auto response = w.both("RESPONSE", w.either("RESPONSE_ELIGIBLE", sent_q, accepted), getInputPin("BUS_RSP_VALID"));
+    // Behind a registered router (always so for the overlapped requester's
+    // machines) an answer belongs to a request sent at an earlier edge.
+    auto response = w.both("RESPONSE", sent_q, getInputPin("BUS_RSP_VALID"));
     w.connect(w.reduce("DONE_RUNNING", {response, matching, running}, true), getOutputPin("DONE"));
     w.connect(offered, getOutputPin("BUS_REQ_VALID"));
     w.connect(w.both("READY_RUNNING", response_running, consume), getOutputPin("BUS_RSP_READY"));
@@ -300,7 +306,7 @@ void RV32IMemoryRequest::buildInternals(ComponentBuilder& b) {
     auto valid = w.both("VALID", sending, running);
     auto accepted = w.both("ACCEPTED", valid, getInputPin("BUS_REQ_READY"));
     auto consume = w.either("CONSUME", getInputPin("TAKE"), discard);
-    auto eligible=w.either("RESPONSE_ELIGIBLE",sent->getOutputPin("Q"),accepted);
+    auto eligible = behind_router_ ? sent->getOutputPin("Q") : w.either("RESPONSE_ELIGIBLE",sent->getOutputPin("Q"),accepted);
     // Prepare the independent request/response qualifications before the late
     // TAKE decision. Reassociation preserves all four-state gate values.
     auto response_present=w.either("RESPONSE_PRESENT",sent->getOutputPin("Q"),sending);

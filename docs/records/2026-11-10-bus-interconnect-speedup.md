@@ -1,14 +1,16 @@
 # Bus interconnect speed-up
 
-Started: 2026-11-10. Status: open. Code state: `alpha` at `1ee0600`, with
+Started: 2026-11-10. Status: closed (2026-11-13). Code state: `alpha` at `1ee0600`, with
 the uncommitted SRAM main-memory work of another session in the tree (not
 touched by this record).
 
 ## Summary
 
-Built in Part I as default-off options (2026-11-10, sections at the end):
-level 2 without a two-deep router; measured in campaign 1 (§ 6.6). Making
-it the default waits for the chapter 3–5 test update. Originally
+Level 2 (a pipelined, in-order bus) is built and, since 2026-11-13, the
+games and accelerator machines' default; the parts keep the one-request
+form as their own default. Measured in campaign 1 (§ 6.6) and § 5.7; the
+machines keep the 4,254 ps clock certificate. A two-deep router is not
+built. Closed 2026-11-13 (last section). Originally
 scheduled as part of stage 3 of the roadmap's Part I. On the chapter-5 machine every
 memory access pays bus waits that are not memory time: an instruction fetch
 takes three cycles on a zero-wait memory, which is most of the games' 4.2
@@ -239,3 +241,29 @@ Also new: the test's DRAM and random-refusal cases pass on both arbiters.
 The campaign's first DRAM matrix-multiply run hung, but not because of the
 bus: the `unit` profile's DRAM has no refresh and a 1 ms retention (see the
 Part I record); with a 64 ms retention it completed.
+
+## 2026-11-13 — Made the default; record closed
+
+Level 2 is now the machines' default (the
+[Part I record](2026-11-10-part1-accelerator-implementation.md),
+"The pipelined bus and the array multiplier become the default"): the
+games and accelerator machine descriptions set the pipelined bus, the
+memory subsystem's `pipelined=1` and the core's `overlapped_fetch=1` (with
+`multiplier=array`); the parts themselves keep their one-request default,
+so the § 3–4 parts and the § 4.7–4.8 memory arrangements, which build them
+without a machine description, are unchanged. `bus=single` and
+`multiplier=iterative` select the chapter-5 machine. The long games were
+not re-recorded (owner, 2026-11-13): their fixtures pin the chapter-5
+machine and replay on it. The § 5.6–5.7 short-game experiments were rerun
+on the new default (2026-11-13, see § 5.7 and the Part I record).
+
+The clock certificate (Part I record, 2026-11-13) needed three changes to
+keep 4,254 ps: the requester accepts only answers to requests already sent
+when behind a router, the overlapped fetch chooses its address by the
+registered "in flight" bit, and it guesses the next address from the
+prediction made at fetch. FF memory with the pipelined arbiter, and the
+two-bus machine, have no certificate (a state-dependent false cycle the
+analysis cannot rule out); they run with no setup violation.
+
+Not done, left for later work: a two-deep router that would hide SRAM's
+wait state. Status: closed.

@@ -11,6 +11,8 @@ writes:
   tools/accelerator/guest/model_cpu.h        weights in natural layout (CPU programs)
   tools/accelerator/guest/model_tiled_nN.h   weights in the device's tile layout, N = 4, 8, 16
   tools/accelerator/guest/images.h           test images and the expected int8 outputs
+  tools/accelerator/guest/model_float.h      the trained float weights as FP32 bit patterns (Part II,
+                                             campaign 2: float guests and the host's float runs)
   tests/fixtures/accelerator/model.json      scales, accuracies and expected outputs
 
 The integer inference here follows the device bit for bit: int32 sums, then
@@ -299,6 +301,13 @@ def main():
     body += c_array("labels", labels[:IMAGES], "uint8_t")
     body += c_array("expected_mlp", int_mlp[:IMAGES], "int8_t") + c_array("expected_cnn", int_cnn[:IMAGES], "int8_t")
     open(os.path.join(GUEST, "images.h"), "w").write(header("IMAGES_H", body))
+    # The float model, exactly as trained (FP32 bit patterns; CNN weights as (K, O)).
+    body = ""
+    for name, values in (("fmlp_w1", mlp["w1"]), ("fmlp_b1", mlp["b1"]), ("fmlp_w2", mlp["w2"]), ("fmlp_b2", mlp["b2"]),
+                         ("fcnn_c1", cnn["c1"]), ("fcnn_d1", cnn["d1"]), ("fcnn_c2", cnn["c2"]), ("fcnn_d2", cnn["d2"]),
+                         ("fcnn_f", cnn["f"]), ("fcnn_e", cnn["e"])):
+        body += c_array(name, np.asarray(values, np.float32).reshape(-1).view(np.uint32), "uint32_t")
+    open(os.path.join(GUEST, "model_float.h"), "w").write(header("MODEL_FLOAT_H", body))
     report = {"dataset": "MNIST (LeCun, Cortes, Burges), test set of 10,000 images", "accuracy": accuracy,
               "mlp": {k: int(v) for k, v in mlp_scalars.items()}, "cnn": {k: int(v) for k, v in cnn_scalars.items()},
               "images": IMAGES, "labels": labels[:IMAGES].tolist(),

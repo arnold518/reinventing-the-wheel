@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-11-03.
+Updated: 2026-11-15.
 
 This is the living project-wide view. Rewrite it when the implementation or
 work state changes. Keep dated decisions and validation results in
@@ -158,14 +158,21 @@ work state changes. Keep dated decisions and validation results in
   the games' 4.5 ns clock (it answers one cycle after each request), instead
   of a zero-wait flip-flop memory that no real chip of this size has; FF and
   DRAM remain options (`memory=sram|ff|dram`). All machines are certified at
-  4,254 ps (embedded); the § 5.6/5.7 results were rerun (SRAM costs 1.28–1.32×
-  FF's cycles, 5.3–5.7 cycles per instruction) and the six long games were
+  4,254 ps (embedded); the § 5.6/5.7 results were rerun (then, on the
+  chapter-5 bus: SRAM 1.28–1.32× FF's cycles, 5.3–5.7 cycles per
+  instruction; since 2026-11-13 the pipelined bus is the default, see
+  "In progress") and the six long games were
   re-recorded in Compact (5.9 h) and Visual (30.1 h) with the same frames.
   `PublishedSavesTest` fails when a change stops the published saves from
   fitting; the page then shows the recorded frames. The SRAM's analog
   intervals in `embedded` are placeholders. See the closed
   [SRAM record](records/2026-11-09-sram-main-memory.md) and
   [comparison](records/2026-11-08-games-machine-main-memory.md).
+- The pipelined in-order bus (level 2 of the closed
+  [bus record](records/2026-11-10-bus-interconnect-speedup.md)) is the
+  games and accelerator machines' default since 2026-11-13, with the
+  array multiplier; `bus=single` and `multiplier=iterative` select the
+  chapter-5 machine.
 - Current internal guidance is indexed in [docs/README.md](README.md).
   Historical plans, retired guides and completed reports are listed in the
   [archive index](archive/README.md).
@@ -254,60 +261,59 @@ work state changes. Keep dated decisions and validation results in
 ## In progress
 
 - [GPU and AI accelerator roadmap](records/2026-11-09-gpu-and-ai-accelerator-roadmap.md):
-  planning agreed; Part I built (next entry). Goal: a Volta-shaped GPU (compute, then
-  graphics) at reduced, parameterized size with every real component,
+  Parts I and II built (next entries). Goal: a Volta-shaped GPU (compute,
+  then graphics) at reduced, parameterized size with every real component,
   running CUDA kernels through PTX and our own translator into a SASS-like
   instruction set. Order in 14 stages: Part I, an integer TPU-style
-  accelerator on the chapter-5 computer (multiply-add cells, systolic
-  array, DMA and bus work, an MNIST network); Part II, floating point and
-  the tensor-core unit; Part III, the GPU from software foundation to
-  several SMs, then per-thread program counters and graphics. Three
-  experiment campaigns, at the end of Parts I, II (cost and accuracy of
-  floating point) and III (the GPU), compared with published Volta
-  figures. Part II plan agreed 2026-11-12: floating point in general
-  (FP16/FP32 units generated from templates over format sizes, RV32F on
-  the CPU as an option, a Volta-faithful tensor core, site chapter 7),
-  campaign 2 in four parts, every new component held to the page template
-  and rich scenarios. Next: Part II.
+  accelerator on the chapter-5 computer; Part II, floating point, RV32F and
+  the tensor core (site chapter 7); Part III, the GPU from software
+  foundation to several SMs, then per-thread program counters and graphics
+  (site chapter 8). Three experiment campaigns, at the end of each part,
+  compared with published Volta figures. Next: Part III.
 
 - [Part I implementation](records/2026-11-10-part1-accelerator-implementation.md):
   the integer accelerator is built, tested and measured (site § 6).
   Campaign 1, 16 × 16 unit against the CPU alone (SRAM, cycles): matrix
   multiply 107×, CNN 57×, MLP 14×; the array is busy only 4–17 % of each
-  layer, so data movement limits the unit. All 20 runs pass; DRAM runs use
-  a 64 ms row retention, since the `unit` profile's DRAM has no refresh and
-  keeps rows only 1,000,000 cycles. Pipelined bus and array multiplier are
-  default-off options. The § 6 pages and seven scenarios follow the page
-  and scenario rules (generated example tables, embedded simulators, saved
-  layouts); the WebAssembly module with § 6 matches native and loads every
-  § 6 scenario in a browser (the machine scenario's programs are now
-  embedded in the build). Open: owner decisions (make them the default;
-  the `unit` profile's DRAM retention or refresh); a full
-  `tools/build-pages.sh` before publishing; clock certificate; two-deep
-  router; whether the compact systolic array should leave X where its
-  gates do after an X or Z input (it differs there, without breaking the
-  delay rule). The full CTest suite passes (2026-11-13, `build-accel`,
-  631 tests; `RecordedTraceAssetsTest` skips without MkDocs): delay tables
-  regenerated with the chapter-6 parts; `DelayRuleTest` and
-  `SettlingBoundTest` leave out the largest chapter-6 parts in their
-  all-parts runs (memory; listed in the tests), and the requantizer has a
-  recorded delay-rule exception. The § 6 scenarios open in the finest
-  profile a browser handles (the matrix unit in Logic, 79,030 parts), with
-  floorplans for the array and the unit. GCC (native) and Clang
-  (WebAssembly) built some parts in a different order, so part names or
-  order differed and saved layouts did not fit in the browser; fixed in
-  the matrix unit's engines, ALU16's shifter (`WordExtended.cpp`) and the
-  register front end's status block of every chapter-5 device
-  (`RegisterFrontEnd.cpp`), keeping the native order; the devices' saved
-  status-block layouts were renamed to that order.
+  layer, so data movement limits the unit. Follow-up jobs done 2026-11-13:
+  the pipelined bus and array multiplier are the machines' default (the
+  parts keep the one-request default, so § 3–4.8 are unchanged); DRAM
+  retention is 64 ms in every profile; the compact systolic array keeps X
+  where its gates do; clock certificates for the games and accelerator
+  machines (`ComputerSystemTimingTest`, `AcceleratorMachineTimingTest`):
+  4,254 ps on SRAM and DRAM after three changes to the core's requesters.
+  Not certified: FF memory and the two-bus machine on the pipelined bus,
+  and the unit machines on it (a state-dependent combinational cycle). FF
+  without caches also does not keep 4.5 ns in simulation (setup violations
+  up to 5.4 ns; § 5.7's FF runs use 5.5 ns). The § 5.6–5.7 short-game
+  results were rerun on the new default (26–32 % fewer cycles on SRAM,
+  4.1–4.4 cycles per instruction); the long games were not re-recorded
+  and replay on the chapter-5 machine. Open: a two-deep router (to hide
+  SRAM's wait).
 
-- [Bus interconnect speed-up](records/2026-11-10-bus-interconnect-speedup.md):
-  level 2 (pipelined in-order protocol) chosen by the owner as the new
-  default; built in Part I as **options, off by default** (router and
-  arbiter `pipelined=1`, core `overlapped_fetch=1`). Measured: CPU-alone
-  matrix multiply in half the cycles with the array multiplier. Making it
-  the default reruns § 4.6–4.8 delayed/shared-memory results, § 5.6–5.7
-  and the long games. A two-deep router (hiding SRAM's wait) is not built.
+- [Part II implementation](records/2026-11-13-part2-floating-point.md):
+  floating point is built, tested and measured (site § 7). A bit-exact
+  reference (0 differences in 123 million results against the host);
+  FP16/FP32 blocks and units generated from the format (adder,
+  multiplier, FMA and its pipelined form with Volta's 4/6-cycle latencies,
+  divide/square root, compare, classify, conversions), each with its gate
+  list as compact form; RV32F in the five-stage core as an option
+  (`rv32imf.core.educational-five-stage`); the Volta-faithful dot-product
+  unit (reproduces the 11 published V100 probes) and the 4 × 4 × 4 tensor
+  core; 29 scenarios with saved layouts; delay tables for every new
+  compact form. Campaign 2: an int8 multiply-add does 13–26 times the work
+  per gate and tick of the float units; FP16 with FP32 sums (Volta or
+  IEEE) gives FP32's MNIST prediction on all 10,000 images (int8 −0.05 to
+  −0.08 points); Volta's truncation makes long same-sign sums 26 times
+  less accurate than an FP32 FMA chain. Part D: RV32F against software
+  floats 29.5× on divide/square root, 13.4× on the MLP (RV32F's MLP 1.2×
+  slower than the int8 one), 16.8× on matrix multiply; campaign 2 is
+  complete. The units were rebuilt on 2026-11-15 (owner)
+  from word gates and named step parts (same delays, gates within 1 %);
+  three now exceed the delay twin's node limit (open: count only gate
+  nodes). Full suite 2026-11-14: 674/681, the six failures fixed and
+  rerun; float, table, layout and timing checks rerun after the rebuild;
+  the browser and parity checks pass (`FloatWasmParityTest`).
 
 - [Replayable recordings](records/2026-11-06-replayable-recordings.md): a
   whole machine saves and restores exactly (`circuit::state`); the six long

@@ -15,6 +15,17 @@ add_executable(ComputerSystemTimingTest cpp/ComputerSystemTimingTest.cpp)
 target_link_libraries(ComputerSystemTimingTest PRIVATE SimulatorLib)
 add_test(NAME ComputerSystemTimingTest COMMAND ComputerSystemTimingTest)
 set_tests_properties(ComputerSystemTimingTest PROPERTIES LABELS "system;timing;analysis" TIMEOUT 900)
+add_executable(AcceleratorMachineTimingTest cpp/AcceleratorMachineTimingTest.cpp)
+target_link_libraries(AcceleratorMachineTimingTest PRIVATE SimulatorLib)
+add_test(NAME AcceleratorMachineTimingTest COMMAND AcceleratorMachineTimingTest)
+set_tests_properties(AcceleratorMachineTimingTest PROPERTIES LABELS "accelerator;timing;analysis" TIMEOUT 900)
+# The float reference against the host processor: host operations must run
+# in the rounding mode set at run time, and binary128 FMA comes from libquadmath.
+add_executable(FloatReferenceTest cpp/FloatReferenceTest.cpp)
+target_link_libraries(FloatReferenceTest PRIVATE SimulatorLib quadmath)
+target_compile_options(FloatReferenceTest PRIVATE -frounding-math -fsignaling-nans -mfma)
+add_test(NAME FloatReferenceTest COMMAND FloatReferenceTest)
+set_tests_properties(FloatReferenceTest PROPERTIES LABELS "float;reference" TIMEOUT 300)
 add_executable(MemoryArchitectureCleanupTest cpp/MemoryArchitectureCleanupTest.cpp)
 target_link_libraries(MemoryArchitectureCleanupTest PRIVATE SimulatorLib)
 add_test(NAME MemoryArchitectureCleanupTest COMMAND MemoryArchitectureCleanupTest)
@@ -55,12 +66,13 @@ add_test(NAME DelayRuleSelectionTest COMMAND ${CMAKE_COMMAND}
     -DEXECUTABLE=$<TARGET_FILE:DelayRuleTest>
     -P ${CMAKE_CURRENT_SOURCE_DIR}/checks/DelayRuleSelectionTest.cmake)
 set_tests_properties(DelayRuleSelectionTest PROPERTIES LABELS "timing;analysis;infrastructure" TIMEOUT 30)
-set_tests_properties(DelayRuleTest PROPERTIES LABELS "timing;analysis;slow" TIMEOUT 5400)
+# About 75 minutes alone: the 60 chapter-7 parts add about 53; room for a loaded host.
+set_tests_properties(DelayRuleTest PROPERTIES LABELS "timing;analysis;slow" TIMEOUT 9000)
 # The same comparison with X shown while an output may still move (an option
 # of the engine, off by default): a compact output must not look settled
 # before its gates, pulses included.
 add_test(NAME DelayRuleStrictSettlingTest COMMAND DelayRuleTest --strict-settling)
-set_tests_properties(DelayRuleStrictSettlingTest PROPERTIES LABELS "timing;analysis;slow" TIMEOUT 5400)
+set_tests_properties(DelayRuleStrictSettlingTest PROPERTIES LABELS "timing;analysis;slow" TIMEOUT 9000)
 add_executable(SRAMCellTimingTest cpp/SRAMCellTimingTest.cpp)
 target_link_libraries(SRAMCellTimingTest PRIVATE SimulatorLib)
 add_test(NAME SRAMCellTimingTest COMMAND SRAMCellTimingTest)
@@ -72,7 +84,8 @@ set_tests_properties(DFlipFlopTimingTest PROPERTIES LABELS "timing;analysis" TIM
 add_executable(SettlingBoundTest cpp/SettlingBoundTest.cpp)
 target_link_libraries(SettlingBoundTest PRIVATE SimulatorLib)
 add_test(NAME SettlingBoundTest COMMAND SettlingBoundTest)
-set_tests_properties(SettlingBoundTest PROPERTIES LABELS "timing;analysis" TIMEOUT 600)
+# About 31 minutes alone: the chapter-7 parts add about 24.
+set_tests_properties(SettlingBoundTest PROPERTIES LABELS "timing;analysis" TIMEOUT 3600)
 add_executable(ArithmeticTimingOptimizationTest cpp/ArithmeticTimingOptimizationTest.cpp)
 add_executable(RV32ILogicOptimizationTest cpp/RV32ILogicOptimizationTest.cpp)
 target_link_libraries(RV32ILogicOptimizationTest PRIVATE SimulatorLib)
@@ -740,6 +753,30 @@ foreach(test_name ArrayMultiplierTest ArrayMulDivUnitTest MacCellTest Requantize
     set_tests_properties(${test_name} PROPERTIES LABELS "simulation;accelerator" TIMEOUT 3600)
     list(APPEND SIMULATION_TESTS ${test_name})
 endforeach()
+# 87 minutes with two float programs running beside it (the MLP, CNN and matrix programs, demo-cpu on both machines).
+set_tests_properties(AcceleratorMachineTest PROPERTIES TIMEOUT 10800)
+
+# The float parts (§ 7) and the RV32IMF core, after the accelerator in the registry.
+foreach(test_name
+    LeadingZeroCounterTest AlignShifterTest NormalizeShifterTest RounderTest FloatAdderTest
+    FloatMultiplierTest FloatFmaTest FloatFmaPipelinedTest FloatDivSqrtTest FloatCompareTest
+    DotProductUnitTest FloatExecuteUnitTest TensorCoreTest FloatClassifyTest FloatToIntTest IntToFloatTest
+    FloatConvertTest LeadingZeroCounterScenarioTest AlignShifterScenarioTest NormalizeShifterScenarioTest
+    RounderScenarioTest FloatAdderFp16ScenarioTest FloatAdderFp32ScenarioTest FloatMultiplierFp16ScenarioTest
+    FloatMultiplierFp32ScenarioTest FloatFmaFp16ScenarioTest FloatFmaFp32ScenarioTest
+    FloatFmaPipelinedFp16ScenarioTest FloatFmaPipelinedFp32ScenarioTest FloatDivSqrtFp16ScenarioTest
+    FloatDivSqrtFp32ScenarioTest FloatCompareFp16ScenarioTest FloatCompareFp32ScenarioTest
+    FloatClassifyFp16ScenarioTest FloatClassifyFp32ScenarioTest FloatToIntFp16ScenarioTest
+    FloatToIntFp32ScenarioTest IntToFloatFp16ScenarioTest IntToFloatFp32ScenarioTest
+    FloatExecuteUnitScenarioTest DotProductUnit2ScenarioTest DotProductUnit4ScenarioTest
+    TensorCore2ScenarioTest TensorCore4ScenarioTest FloatConvertWidenScenarioTest
+    FloatConvertNarrowScenarioTest RV32FInstructionOracleTest RV32IMFCoreTest)
+    add_test(NAME ${test_name} COMMAND SimulationTestRunner ${test_name})
+    set_tests_properties(${test_name} PROPERTIES LABELS "simulation;float" TIMEOUT 3600)
+    list(APPEND SIMULATION_TESTS ${test_name})
+endforeach()
+# About 31 minutes alone (the gate-level sweep at K = 4).
+set_tests_properties(DotProductUnitTest PROPERTIES TIMEOUT 7200)
 
 add_test(
     NAME VisualizerModuleBindingsTest

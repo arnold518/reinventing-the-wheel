@@ -130,8 +130,13 @@ build-cleanup/part_delay_tables --verify src/components/selection/ProvenPartDela
 parameter variants and the no-gate-list inventory. Rebuild after `--write`
 before verifying, so the catalog reads the new tables.
 
-157 of the 159 compact implementations run on a table (`part_delay_tables
---coverage` lists every one that does not, with the reason).
+471 of the 523 compact implementations run on a table (2026-11-13;
+`part_delay_tables --coverage` lists every one that does not, with the
+reason): 41 are built from several parts, each on its own table (the
+devices, the matrix units and the `.gate-list` forms of composite parts),
+the bus routers and interconnects need their route parameters, the cache
+controllers prove their own table when built (below), and the ROM cell and
+row never change.
 
 The compact cache controller (`memory.cache.controller.<W>`, selected by the
 cache setting `controller=behavioral`) is not in the generated file: a cache

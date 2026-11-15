@@ -56,6 +56,8 @@
 #include "modules/composite/ArrayMultiplier.hpp"
 #include "modules/accelerator/MatrixParts.hpp"
 #include "modules/accelerator/MatrixUnit.hpp"
+#include "modules/float/FloatUnits.hpp"
+#include "modules/rv32f/RV32IMFCore.hpp"
 #include <algorithm>
 #include <charconv>
 #include <stdexcept>
@@ -870,7 +872,9 @@ std::shared_ptr<ComponentCatalog> createBuiltinComponentCatalog() {
     rv32im::registerArithmetic(*catalog);
     arithmetic::registerArrayMultipliers(*catalog);
     accelerator::registerMatrixParts(*catalog);
+    floating::registerFloatParts(*catalog);
     rv32im::registerCore(*catalog);
+    rv32imf::registerCore(*catalog);
     device::registerComponents(*catalog);
     accelerator::registerMatrixUnits(*catalog);
     storage::registerRegisterFiles(*catalog);

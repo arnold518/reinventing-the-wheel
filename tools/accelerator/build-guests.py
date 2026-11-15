@@ -8,6 +8,11 @@ MatrixUnit<4>, <8> and <16>; system.h comes from systems/accelerator-machine.jso
 (regenerate it with `system_header accelerator-machine` after a register change).
 Writes <workload>-<cpu|nN>.elf, a disassembly of each, and manifest.json with
 the compiler, flags and SHA-256 of every source and ELF.
+
+Campaign 2 (part D) adds the float workloads of float_workloads.c, each built
+twice: <name>-soft.elf for RV32IM (software floats from libgcc) and
+<name>-hard.elf for RV32IMF (-march=rv32imf_zicsr -mabi=ilp32f). Both use
+-ffp-contract=off, so they do the same rounded operations.
 """
 import argparse
 import hashlib
@@ -27,6 +32,10 @@ FLAGS = ["-march=rv32im", "-mabi=ilp32", "-msmall-data-limit=0", "-mno-relax", "
 WORKLOADS = {"matmul": 1, "mlp": 2, "cnn": 3, "demo": 4}
 # The demo (the machine scenario) is built for MatrixUnit<4> and the CPU only.
 MACHINES = {"demo": ("cpu", "n4")}
+FLOAT_WORKLOADS = {"fmatmul": 5, "fmlp": 6, "fdivsqrt": 7}
+FLOAT_FLAGS = ["-ffp-contract=off", "-fno-strict-aliasing"]
+FLOAT_TARGETS = {"soft": ["-march=rv32im", "-mabi=ilp32"],
+                 "hard": ["-march=rv32imf_zicsr", "-mabi=ilp32f", "-fno-math-errno", "-DFK_HARDWARE_SQRT"]}
 # Images per run (simulation time): two with the unit (also run as one
 # batch), one on the CPU alone.
 UNIT_IMAGES = 2
@@ -62,6 +71,18 @@ def main():
             disassembly = subprocess.run([objdump, "-d", "--no-show-raw-insn", elf], check=True, capture_output=True, text=True).stdout
             open(elf[:-4] + ".disasm.txt", "w").write(disassembly)
             builds[os.path.basename(elf)] = {"defines": defines, "sha256": sha(elf)}
+    float_sources = [os.path.join(RV32IM, "start.S"), os.path.join(GUEST, "float_workloads.c")]
+    for name, number in FLOAT_WORKLOADS.items():
+        for target, target_flags in FLOAT_TARGETS.items():
+            flags = [f for f in FLAGS if not f.startswith(("-march=", "-mabi="))] + target_flags + FLOAT_FLAGS
+            elf = os.path.join(OUT, f"{name}-{target}.elf")
+            command = [args.compiler, *flags, f"-DWORKLOAD={number}", "-I", GUEST, "-T", os.path.join(GUEST, "link-float.ld"),
+                       *float_sources, "-lgcc", "-o", elf]
+            subprocess.run(command, check=True)
+            disassembly = subprocess.run([objdump, "-d", "--no-show-raw-insn", elf], check=True, capture_output=True, text=True).stdout
+            open(elf[:-4] + ".disasm.txt", "w").write(disassembly)
+            builds[os.path.basename(elf)] = {"defines": [f"-DWORKLOAD={number}"], "target": target_flags + FLOAT_FLAGS, "sha256": sha(elf)}
+    sources = sources + [os.path.join(GUEST, "float_workloads.c")]
     version = subprocess.run([args.compiler, "--version"], check=True, capture_output=True, text=True).stdout.splitlines()[0]
     inputs = sources + [os.path.join(GUEST, f) for f in sorted(os.listdir(GUEST)) if f.endswith(".h")] + [os.path.join(RV32IM, "link.ld")]
     manifest = {"compiler": version, "flags": FLAGS, "sources": {os.path.relpath(p, ROOT): sha(p) for p in inputs}, "elfs": builds}

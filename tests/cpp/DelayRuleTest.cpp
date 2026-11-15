@@ -65,6 +65,7 @@ const char* const DATA = "a whole core is too large for a gate list with state, 
 const char* const CELLS = "its cells are not gates (they hold charge and are sensed or programmed in timed steps), so it has no gate list and stays on its table";
 const char* const LAUNCH = "it times itself, so it has no gate list; after a clock edge it answers at the latest time its table allows, a few ticks after its gates";
 const char* const SAMPLE = "this sample of changes did not reach its slowest case";
+const char* const TWIN = "over the delay twin's size (about 64,000 gate nodes), so its compact form answers at its table's time for the pins that changed, which covers its slowest data; its gates usually settle sooner";
 const char* const BOUND = "timed from its gates, whose settling bound is loose when several pins change at once (a multiply, a rounding add, a shift and a clamp in a row)";
 
 // Parts below a target, with the shares measured for them. A listed part
@@ -110,6 +111,14 @@ const std::map<std::string, Floor> FLOORS = {
     {"rv32i.core.educational-single-cycle", {54, 66, DATA}},
     // Measured 2026-11-12; it breaks no rule (worst 100%).
     {"accelerator.requantize", {65, 100, BOUND}},
+    // Measured 2026-11-13/15 (§ 7): the float parts in NoGateList.generated.inc
+    // that are combinational or iterative; no part breaks the rule.
+    {"float.div-sqrt.fp32", {58, 49, TWIN}},
+    {"float.fma.fp16", {45, 86, TWIN}},
+    {"float.fma.fp32", {43, 85, TWIN}},
+    {"float.multiply.fp32", {42, 79, TWIN}},
+    {"tensor.dot-product.2", {50, 84, TWIN}},
+    {"tensor.dot-product.4", {48, 82, TWIN}},
 };
 
 // Parts left out of a run over every part because this bench needs too much
@@ -121,6 +130,7 @@ const std::map<std::string, std::string> FULL_RUN_SKIPPED = {
     {"device.matrix-unit.4", NO_TABLE_DEVICE},
     {"device.matrix-unit.8", NO_TABLE_DEVICE},
     {"device.matrix-unit.16", NO_TABLE_DEVICE},
+    {"tensor.core.4", "no compact form of its own (its units are compared as tensor.dot-product.4); building its gates takes 1.3 GB"},
 };
 
 // Parts whose pins must not move a few ticks apart.
