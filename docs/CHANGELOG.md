@@ -7,6 +7,28 @@ history remains in Git and the archived reports.
 
 ## 2026-11-22
 
+### Stage 8: the GPU chapter on the site, GPU menu group, WebAssembly parity
+
+- New site chapter § 8 (`site-docs/gpu/`): from CUDA to the binary, the
+  three lane units (pins, C++ models, structure, compact facts, recorded
+  rows, simulator links) and the SIMT core (pins, behaviour, the
+  reconvergence rule, structure, kernel runs). Navigation and home page.
+- Visualizer: a GPU menu group with the three lane scenarios; their saved
+  layouts (additions only; no existing layout changed); compact facts.
+- New `GpuWasmParityTest` (`tests/web-tests.json`). It found three places
+  in the slow unit where a call had two part-making arguments, which GCC
+  and Clang order differently (different names, then a different wire
+  order); each expression is now its own statement. Same gates and table
+  (`--check`: 0 differ).
+- Checks: `tools/build-pages.sh` (strict) passed; `GpuWasmParityTest`,
+  `FloatWasmParityTest`, `VisualizerScenarioWasmParityTest`,
+  `VisualizerScenarioBrowserTest` pass; `VisualizerScenarioCatalogTest`,
+  `DocumentationStyleTest`, `DocumentationExamplesTest`,
+  `DocumentationPartFactsTest`, the catalog and registry tests pass;
+  `GpuSlowUnitTest` and the lane scenarios pass. Not rerun after the
+  slow-unit renames: the core tests (same gates). The full suite was not
+  run.
+
 ### Stage 8: delay tables for the GPU lanes, the warp state view, lane scenarios
 
 - Delay tables for `gpu.lane.integer`, `gpu.lane.fp32` and `gpu.unit.slow`

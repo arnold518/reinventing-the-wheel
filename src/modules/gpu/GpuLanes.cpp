@@ -494,7 +494,10 @@ void GpuSlowUnit::buildInternals(ComponentBuilder& b) {
             // Signs: FDIV's -A (bit 4) and -B (5); MUFU's -B (5) and |B| (6).
             const P zero = g.bit(false);
             const auto a = signOf(g, in.at("A"), g.land({fdiv, m[4]}), zero);
-            const auto bb = signOf(g, in.at("B"), g.land({g.lor({fdiv, mufu}), m[5]}), g.land({mufu, m[6]}));
+            // One statement per gate-making argument: the compilers order arguments differently.
+            const P negB = g.land({g.lor({fdiv, mufu}), m[5]});
+            const P absB = g.land({mufu, m[6]});
+            const auto bb = signOf(g, in.at("B"), negB, absB);
             // FDIV: A / B; FSQRT, MUFU.SQRT: sqrt(B); MUFU.RCP: 1 / B.
             const auto one = constantBits(g, 0x3f800000u, 32);
             auto da = choose(g, sqrt, a, bb);
@@ -533,16 +536,32 @@ void GpuSlowUnit::buildInternals(ComponentBuilder& b) {
             wireWord(g, rm, f2i, "RM");
             wireWord(g, {isSigned}, f2i, "SIGNED");
             auto v = partWord(g, f2i, "Y", 32);
-            const auto hi = choose(g, isSigned, choose(g, is8, choose(g, is16, constantBits(g, 0xffffffffu, 32), constantBits(g, 0xffff, 32)),
-                                                       constantBits(g, 0xff, 32)),
-                                   choose(g, is8, choose(g, is16, constantBits(g, 0x7fffffff, 32), constantBits(g, 0x7fff, 32)),
-                                          constantBits(g, 0x7f, 32)));
-            const auto lo = choose(g, is8, choose(g, is16, constantBits(g, 0x80000000u, 32), constantBits(g, 0xffff8000u, 32)),
-                                   constantBits(g, 0xffffff80u, 32));
-            v = choose(g, greater(g, v, hi, isSigned), v, hi);
-            const P below = g.land({isSigned, greater(g, lo, v, g.bit(true))});
+            // One statement per part-making expression: GCC and Clang evaluate
+            // a call's arguments in different orders, which would change names.
+            const auto u32Max = constantBits(g, 0xffffffffu, 32);
+            const auto u16Max = constantBits(g, 0xffff, 32);
+            const auto u8Max = constantBits(g, 0xff, 32);
+            const auto s32Max = constantBits(g, 0x7fffffff, 32);
+            const auto s16Max = constantBits(g, 0x7fff, 32);
+            const auto s8Max = constantBits(g, 0x7f, 32);
+            const auto s32Min = constantBits(g, 0x80000000u, 32);
+            const auto s16Min = constantBits(g, 0xffff8000u, 32);
+            const auto s8Min = constantBits(g, 0xffffff80u, 32);
+            const auto unsignedWide = choose(g, is16, u32Max, u16Max);
+            const auto unsignedMax = choose(g, is8, unsignedWide, u8Max);
+            const auto signedWide = choose(g, is16, s32Max, s16Max);
+            const auto signedMax = choose(g, is8, signedWide, s8Max);
+            const auto hi = choose(g, isSigned, unsignedMax, signedMax);
+            const auto signedWideMin = choose(g, is16, s32Min, s16Min);
+            const auto lo = choose(g, is8, signedWideMin, s8Min);
+            const P above = greater(g, v, hi, isSigned);
+            v = choose(g, above, v, hi);
+            const P one = g.bit(true);
+            const P below = g.land({isSigned, greater(g, lo, v, one)});
             v = choose(g, below, v, lo);
-            v = choose(g, isNaN32(g, flushed), v, constantBits(g, 0, 32));
+            const P nan = isNaN32(g, flushed);
+            const auto zeroWord = constantBits(g, 0, 32);
+            v = choose(g, nan, v, zeroWord);
             return {{"Y", choose(g, in.at("I2F")[0], v, fromInt)}};
         });
 
@@ -572,7 +591,9 @@ void GpuSlowUnit::buildInternals(ComponentBuilder& b) {
     const P nextDone = l.lor({startQuick, keep});
     l.wire(l.join(V{nextDone}), doneReg->getInputPinDynamic("D"));
 
-    auto y = choose(l, isNaN32(l, divY), divY, constantBits(l, 0x7fffffffu, 32));
+    const P divNaN = isNaN32(l, divY);
+    const auto canonicalNaN = constantBits(l, 0x7fffffffu, 32);
+    auto y = choose(l, divNaN, divY, canonicalNaN);
     y = choose(l, quickDone, y, quickY);
     driveWord(l, y, *this, "Y");
     driveWord(l, {l.lor({quickDone, divDone})}, *this, "DONE");

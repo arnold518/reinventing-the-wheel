@@ -114,6 +114,10 @@
       "title": "Floating point"
     },
     {
+      "id": "gpu",
+      "title": "GPU"
+    },
+    {
       "id": "developer",
       "title": "Developer circuits"
     },
@@ -692,6 +696,15 @@
     ],
     "RV32IMFFiveStageCoreScenarioTest": [
       "rv32imf-core"
+    ],
+    "GpuIntegerLaneScenarioTest": [
+      "gpu-lane-integer"
+    ],
+    "GpuFloatLaneScenarioTest": [
+      "gpu-lane-fp32"
+    ],
+    "GpuSlowUnitScenarioTest": [
+      "gpu-unit-slow"
     ]
   },
   "components": {
@@ -2295,6 +2308,27 @@
       "root": "RV32IMF_FIVE_STAGE_CORE_ROOT",
       "order": 32,
       "fidelity": "compact"
+    },
+    "GpuIntegerLaneScenarioTest": {
+      "title": "GpuIntegerLane",
+      "group": "gpu",
+      "root": "GPU_INTEGER_LANE_ROOT",
+      "order": 0,
+      "fidelity": "gate"
+    },
+    "GpuFloatLaneScenarioTest": {
+      "title": "GpuFloatLane",
+      "group": "gpu",
+      "root": "GPU_FLOAT_LANE_ROOT",
+      "order": 1,
+      "fidelity": "gate"
+    },
+    "GpuSlowUnitScenarioTest": {
+      "title": "GpuSlowUnit",
+      "group": "gpu",
+      "root": "GPU_SLOW_UNIT_ROOT",
+      "order": 2,
+      "fidelity": "gate"
     }
   },
   "programs": [

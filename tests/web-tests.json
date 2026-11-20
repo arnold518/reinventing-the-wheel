@@ -620,6 +620,20 @@
         "parity"
       ],
       "timeout": 1800
+    },
+    {
+      "name": "GpuWasmParityTest",
+      "file": "GpuWasmParityTest.mjs",
+      "kind": "parity",
+      "args": [
+        "{js}",
+        "{wasm}",
+        "{probe}"
+      ],
+      "suites": [
+        "parity"
+      ],
+      "timeout": 1800
     }
   ]
 }

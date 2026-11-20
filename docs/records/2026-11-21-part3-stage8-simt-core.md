@@ -16,8 +16,10 @@ unit. 8c–8f are built and pass (2026-11-22): `GpuSimtCore` at (W 4, L 2,
 R 16) and (W 8, L 4, R 32) runs the seven stage 8 kernels with GPU memory
 and every warp's retirement sequence equal to the reference simulator's,
 in compact form at both sizes and at gate level (W 4, SAXPY and Collatz).
-Remaining for stage 8: delay tables for the new parts, scenarios and
-saved layouts, the site page, the WebAssembly check.
+Delay tables, the warp state view, lane scenarios and layouts, the site
+chapter (§ 8) and the WebAssembly check followed (2026-11-22). Open: two
+owner questions (the compact instance is W 8, the decision said W 32; the
+core's scenario waits for the Block preset).
 
 ## 2026-11-21 — Plan (proposal)
 
@@ -382,4 +384,67 @@ pass. A GPU menu group (`gpu-lane-integer`, `gpu-lane-fp32`,
   is W 8, L 4, R 32; this record did not say why. It is a deviation from
   the owner's decision, to be confirmed or changed (a W 32 instance needs
   only a new family instance; its run time is not measured).
+
+## 2026-11-22 — Layouts, the site chapter, the WebAssembly check
+
+**Layouts.** `recalculate_layouts.py --fill-missing gpu-lane-integer
+gpu-lane-fp32 gpu-unit-slow` (run with `build-accel`'s module first on the
+path: the script's own directory holds an older deployed module that
+lacks today's tests and stops on a retired scenario name). Only additions:
+19 GPU step types, three scenario roots and six types in the gate
+profile; no existing layout changed (11,168 added lines by the histogram
+diff; the default diff shows a misleading 51,080/39,912). Gate-fidelity
+sizes: integer lane 31,691 parts, FP32 lane 47,167, slow unit 35,568.
+`check-static-layouts.py` on the three: 0 problems.
+
+**Site.** New chapter § 8 (`site-docs/gpu/`): index, 8.1 (from CUDA to the
+binary), 8.2 (the three lane units, each with pins, a C++ example,
+structure, compact facts and its recorded rows), 8.3 (the core: pins,
+behaviour, the reconvergence rule as the C++ example, structure, the
+kernel runs). Compact facts generated with `documentation_part_facts` for
+the three lanes. `DocumentationStyleTest`, `DocumentationExamplesTest`,
+`DocumentationPartFactsTest` and `DocumentationDiagramsTest` pass; the
+page's C++ models were also run on sample inputs (LOP3 `0x96`, IADD3
+with negations, the FP32 lane's four-edge result, the slow unit's DONE at
+edge 27). `tools/build-pages.sh` (strict MkDocs, WebAssembly, example
+rows) passed; the GPU pages have their generated rows.
+
+**WebAssembly check.** New `GpuWasmParityTest` (the float one's method
+for the `gpu` menu group). First run: the integer and FP32 lanes equal to
+the native probe; the slow unit's part names differed. Cause: a call in
+the slow unit's `OPERANDS` step with two gate-making arguments, which GCC
+and Clang evaluate in opposite orders. Fixed by one statement per
+argument; the gates are the same (`part_delay_tables --check
+gpu.unit.slow`: 0 differ; `GpuSlowUnitTest` and its scenario pass), only
+three gate names inside `OPERANDS` changed, and its saved layout was
+reflowed (`--reflow-types GpuSlowOperands`; 0 static-layout problems).
+The core tests were not rerun after this rename (same gates, same table).
+
+The rebuilt module then differed in two more places, found one after the
+other: a second call in the slow unit (`choose(isNaN32(...), ...,
+constantBits(...))`: three gate names at its top level, layout reflowed),
+and the saturation limits of `F2I` in `CONVERT` (nested calls making
+constants in two arguments: the same values on wires created in a
+different order, seen as a different final state). Each part-making
+expression is now its own statement. After each fix: `--check
+gpu.unit.slow` 0 differ, `GpuSlowUnitTest` and its scenario pass, static
+layouts 0 problems. Final run of the rebuilt site (`build-pages.sh`, strict,
+passed) with `run-web-tests.py --test GpuWasmParityTest --test
+FloatWasmParityTest --test VisualizerScenarioWasmParityTest --test
+VisualizerScenarioBrowserTest` (browser Python `/usr/bin/python3`, which
+has Playwright): 4/4 pass; the three GPU scenarios equal the native probe
+in part names, pins, example rows and final state. Rerun afterwards:
+`VisualizerScenarioCatalogTest`, the catalog and registry tests and the
+three documentation tests pass. One call of the same shape in the FP32
+lane's `SETP_MNMX` step already builds identically under both compilers
+(the FP32 lane's parity passes); it was left as it is.
+The core (`GpuCore.cpp`) was not audited for this; it is not in the
+browser.
+
+**Stage 8 state.** Every part of the plan is built and checked (lanes,
+operand storage, front end with the stack, load/store, the core, delay
+tables, scenarios, layouts, the site chapter, the WebAssembly check).
+Two owner questions remain before the record closes: the compact
+instance's size (W 8 built, W 32 decided) and the core's scenario (waits
+for the Block preset). The full suite was not run.
 

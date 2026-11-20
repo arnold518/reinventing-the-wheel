@@ -4,7 +4,7 @@ CircuitSim is a digital logic simulator that builds a computer from the
 bottom up: gates first, then adders and an ALU, memories from single cells
 to complete devices, RV32I processors that run real programs, a computer with buses and devices
 that runs small games, an AI accelerator, and floating-point hardware up to
-a tensor core.
+a tensor core, and the beginning of a GPU.
 Every larger part is built from smaller ones, and most parts also have a fast
 behavioral form that is checked against its gates and runs on the delays
 proven on them.
@@ -18,6 +18,7 @@ proven on them.
 | [§ 5 Computer System](system/index.md) | Multiply and divide, buses and bridges, a memory subsystem, devices built from register tables, machines described in JSON, and C games running on them |
 | [§ 6 AI Accelerator](accelerator/index.md) | An array multiplier, a weight-stationary systolic array and a TPU-style matrix unit on the computer's bus, running small MNIST networks in int8 |
 | [§ 7 Floating Point](float/index.md) | IEEE FP16 and FP32 units from gates (adder, multiplier, fused multiply-add, conversions, divide and square root), RISC-V's F extension in the processor, and Volta's tensor core |
+| [§ 8 The GPU](gpu/index.md) | CUDA kernels translated to a Volta-shaped instruction set, GPU lane units, and a SIMT core that runs one warp with branch reconvergence (in progress) |
 
 Each component page gives its pins, behavior, structure, timing and a
 recorded example you can replay in the embedded simulator. The

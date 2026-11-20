@@ -323,6 +323,11 @@ nav:
       - 7.7. RV32F on the CPU: float/7.7.md
       - 7.8. The Tensor Core: float/7.8.md
       - 7.9. Experiments: float/7.9.md
+  - The GPU:
+      - gpu/index.md
+      - 8.1. From CUDA to the Binary: gpu/8.1.md
+      - 8.2. Lane Units: gpu/8.2.md
+      - 8.3. The SIMT Core: gpu/8.3.md
   - Blog:
       - blog/index.md
   - Simulator: visualizer.md

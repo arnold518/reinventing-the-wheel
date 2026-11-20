@@ -20,7 +20,7 @@ class VisualizerScenarioCatalogTest(unittest.TestCase):
             'ff', 'sram', 'dram', 'rom', 'flash', 'memory-interface', 'memory-cache',
             'registers', 'rv32i-alu', 'rv32i-blocks', 'single', 'baseline',
             'prediction', 'advanced', 'memory-systems', 'examples', 'faults',
-            'performance', 'rv32im', 'rv32im-programs', 'system', 'games', 'accelerator', 'float', 'developer',
+            'performance', 'rv32im', 'rv32im-programs', 'system', 'games', 'accelerator', 'float', 'gpu', 'developer',
             # The game replay opens from a recording only (hidden from the menu).
             'replays'])
         def aliases(group):
@@ -61,6 +61,7 @@ class VisualizerScenarioCatalogTest(unittest.TestCase):
             'float-convert-fp16-to-fp32', 'float-convert-fp32-to-fp16', 'dot-product-2', 'dot-product-4',
             'dot-product-pipelined-2', 'dot-product-pipelined-4', 'tensor-core-2', 'tensor-core-4', 'float-execute-unit',
             'float-register-file', 'rv32imf-core'])
+        self.assertEqual(aliases('gpu'), ['gpu-lane-integer', 'gpu-lane-fp32', 'gpu-unit-slow'])
 
     def test_explicit_ranks_are_complete_and_registry_order_independent(self):
         groups = [group['id'] for group in catalog.CATALOG['groups']]
