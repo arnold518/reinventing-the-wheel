@@ -444,13 +444,40 @@ void dotProducts(size_t randoms) {
     }
 }
 
+// DotProductUnitPipelined<K>, gates and compact: a new dot product at every
+// rising edge, each D exactly one edge after its operands (the model's).
+void pipelinedDotProducts(size_t vectors) {
+    for (size_t k : {2u, 4u})
+        for (bool compact : {false, true}) {
+            circuit::accelerator::test::Rig rig(families::dotProductUnitPipelined(k), compact);
+            std::mt19937_64 rng(0xD0B + k);
+            rig.drive({{"RST", 1}}); rig.cycle(); rig.drive({{"RST", 0}});
+            uint32_t previous = 0;
+            for (size_t v = 0; v <= vectors; ++v) {
+                std::vector<uint16_t> a(k), b(k);
+                for (size_t r = 0; r < k; ++r) { a[r] = half(rng); b[r] = half(rng); }
+                uint32_t c = single(rng);
+                if (v % 4 == 0) c = uint32_t(fp::voltaDotProduct(a.data(), b.data(), k, 0) ^ 0x80000000u ^ (rng() & 0xff));   // cancellation
+                std::map<std::string, uint64_t> in{{"C", c}};
+                for (size_t i = 0; i < k; ++i) { in["A_" + std::to_string(i)] = a[i]; in["B_" + std::to_string(i)] = b[i]; }
+                rig.drive(in);
+                if (v > 0)
+                    require(rig.out("D") == previous, "DotProductUnitPipelined<" + std::to_string(k) + "> " + (compact ? "compact" : "gates") +
+                                                          " D = " + fp::describe(fp::FP32, rig.out("D")) + ", model " + fp::describe(fp::FP32, previous));
+                rig.cycle();
+                previous = fp::voltaDotProduct(a.data(), b.data(), k, c);
+            }
+            std::cout << "DotProductUnitPipelined<" << k << "> " << (compact ? "compact" : "gates") << ": " << vectors << " dot products, one per edge\n";
+        }
+}
+
 void tensorCores(size_t tiles) {
     for (const auto& [n, compact] : std::vector<std::pair<size_t, bool>>{{2, false}, {2, true}, {4, true}}) {
         circuit::accelerator::test::Rig rig(families::tensorCore(n), compact);
         std::mt19937_64 rng(0x7C0 + n);
         struct Tile { std::vector<uint16_t> a, b; std::vector<uint32_t> c; bool valid; };
         std::vector<Tile> issued;
-        for (size_t t = 0; t < tiles + 2; ++t) {
+        for (size_t t = 0; t < tiles + 3; ++t) {
             Tile tile{std::vector<uint16_t>(n * n), std::vector<uint16_t>(n * n), std::vector<uint32_t>(n * n), t < tiles};
             std::map<std::string, uint64_t> in{{"VALID_IN", tile.valid}};
             for (auto& v : tile.a) v = half(rng);
@@ -466,8 +493,10 @@ void tensorCores(size_t tiles) {
             rig.drive(in);
             rig.cycle();
             issued.push_back(tile);
-            if (issued.size() < 2) continue;
-            const auto& done = issued[issued.size() - 2];
+            // D three edges after its operands: operand registers, the
+            // pipelined dot products' middle register, D's register.
+            if (issued.size() < 3) continue;
+            const auto& done = issued[issued.size() - 3];
             require(rig.out("VALID_OUT") == done.valid, "TensorCore VALID_OUT out of step");
             for (size_t i = 0; i < n; ++i)
                 for (size_t j = 0; j < n; ++j) {
@@ -750,12 +779,13 @@ circuit::test::ComponentTestSpec divSqrtScenario(fp::Format f) {
 
 // The V100 probes of Fasi et al. on the gate-level unit (the same probes as
 // FloatReferenceTest's), one row each, then two ordinary sums.
-circuit::test::ComponentTestSpec dotScenario(size_t k) {
-    Rows s("DotProductUnit" + std::to_string(k) + "ScenarioTest", std::string(families::dotProductUnit(k).id()),
-           "DOT_PRODUCT_" + std::to_string(k) + "_ROOT");
+// The tensor-core paper's probes (Fasi et al.): each case's operands for a
+// K-term unit, D from fp::voltaDotProduct, and the exactly rounded value.
+struct DotProbe { std::string id; std::map<std::string, uint64_t> in; uint64_t d; std::string detail; };
+std::vector<DotProbe> dotProbes(size_t k) {
     const auto h = [](double v) { return encode(fp::FP16, v); };
     const auto f = [](double v) { return encode(fp::FP32, v); };
-    const double u24 = std::ldexp(1.0, -24), u23 = std::ldexp(1.0, -23), u22 = std::ldexp(1.0, -22);
+    const double u24 = std::ldexp(1.0, -24), u22 = std::ldexp(1.0, -22);
     struct Case { const char* id; std::vector<double> a, b; double c; const char* why; };
     std::vector<Case> cases{
         {"plain", {1, 2, 3, 4}, {0.5, 0.25, 2, -1}, 10, "0.5 + 0.5 + 6 - 4 + 10 = 13"},
@@ -768,7 +798,8 @@ circuit::test::ComponentTestSpec dotScenario(size_t k) {
         {"subnormal-cut", {1, 1, 0, 0}, {3 * u24, 2, 0, 0}, 0, "a subnormal product below the cut is lost"},
         {"inf-times-0", {INFINITY, 0, 0, 0}, {0, 0, 0, 0}, 1, "inf x 0 = NaN"},
     };
-    for (auto c : cases) {
+    std::vector<DotProbe> probes;
+    for (const auto& c : cases) {
         std::vector<uint16_t> a(k), b(k);
         std::map<std::string, uint64_t> in;
         for (size_t i = 0; i < k; ++i) {
@@ -779,9 +810,38 @@ circuit::test::ComponentTestSpec dotScenario(size_t k) {
         in["C"] = f(c.c);
         const auto d = fp::voltaDotProduct(a.data(), b.data(), k, uint32_t(in["C"]));
         const auto exact = fp::exactDotProduct(a.data(), b.data(), k, uint32_t(in["C"]));
-        s.row(c.id, in, {{"D", d}}, std::string(c.why) + ": D = " + decimal(fp::FP32, d) + " (one rounding: " + decimal(fp::FP32, exact) + ")");
+        probes.push_back({c.id, in, d, std::string(c.why) + ": D = " + decimal(fp::FP32, d) + " (one rounding: " + decimal(fp::FP32, exact) + ")"});
     }
-    (void)u23;
+    return probes;
+}
+circuit::test::ComponentTestSpec dotScenario(size_t k) {
+    Rows s("DotProductUnit" + std::to_string(k) + "ScenarioTest", std::string(families::dotProductUnit(k).id()),
+           "DOT_PRODUCT_" + std::to_string(k) + "_ROOT");
+    for (const auto& p : dotProbes(k)) s.row(p.id, p.in, {{"D", p.d}}, p.detail);
+    return s.spec;
+}
+// The same probes through the two-stage unit, one per rising edge: after an
+// edge D is the probe taken at that edge. Before the second edge the next
+// probe already waits on the inputs, and D still shows the first.
+circuit::test::ComponentTestSpec pipelinedDotScenario(size_t k) {
+    const auto n = std::to_string(k);
+    Rows s("DotProductUnitPipelined" + n + "ScenarioTest", std::string(families::dotProductUnitPipelined(k).id()),
+           "DOT_PRODUCT_PIPELINED_" + n + "_ROOT");
+    const auto probes = dotProbes(k);
+    std::map<std::string, uint64_t> in{{"CLK", 0}, {"RST", 1}, {"C", 0}};
+    for (size_t i = 0; i < k; ++i) { in["A_" + std::to_string(i)] = 0; in["B_" + std::to_string(i)] = 0; }
+    s.hidden(in); in["CLK"] = 1; s.hidden(in); in["CLK"] = 0; in["RST"] = 0; s.hidden(in);
+    for (size_t i = 0; i < probes.size(); ++i) {
+        for (const auto& [pin, v] : probes[i].in) in[pin] = v;
+        if (i == 1)
+            s.row(probes[i].id + "-waiting", in, {{"D", probes[0].d}},
+                  "the next operands wait for the edge; D still holds " + decimal(fp::FP32, probes[0].d));
+        else s.hidden(in);
+        in["CLK"] = 1;
+        s.row(probes[i].id, in, {{"D", probes[i].d}}, probes[i].detail);
+        in["CLK"] = 0;
+        s.hidden(in);
+    }
     return s.spec;
 }
 circuit::test::ComponentTestSpec tensorScenario(size_t n) {
@@ -800,7 +860,7 @@ circuit::test::ComponentTestSpec tensorScenario(size_t n) {
             tiles_a[1].push_back(double(i + j) - 1.5); tiles_b[1].push_back(0.5 * (i == j)); tiles_c[1].push_back(0.25);
         }
     std::vector<std::map<std::string, uint64_t>> results;
-    for (size_t edge = 0; edge < 4; ++edge) {
+    for (size_t edge = 0; edge < 5; ++edge) {
         const bool issuing = edge < 2;
         in["VALID_IN"] = issuing;
         std::map<std::string, uint64_t> result;
@@ -822,11 +882,13 @@ circuit::test::ComponentTestSpec tensorScenario(size_t n) {
         if (issuing) results.push_back(result);
         s.hidden(in);
         in["CLK"] = 1;
-        std::map<std::string, uint64_t> out{{"VALID_OUT", edge >= 1 && edge <= 2}};
-        if (edge >= 1 && edge <= 2) for (const auto& [k2, v] : results[edge - 1]) out[k2] = v;
+        // D three edges after its operands: tile 1 at edge 3, tile 2 at edge 4.
+        const bool out_now = edge >= 2 && edge <= 3;
+        std::map<std::string, uint64_t> out{{"VALID_OUT", out_now}};
+        if (out_now) for (const auto& [k2, v] : results[edge - 2]) out[k2] = v;
         s.row("edge-" + std::to_string(edge + 1), in, out,
               std::string(issuing ? (edge == 0 ? "issue (2I) x B + 1" : "issue A x (I/2) + 0.25") : "idle") +
-                  (edge >= 1 && edge <= 2 ? "; D of tile " + std::to_string(edge) + " out" : ""));
+                  (out_now ? "; D of tile " + std::to_string(edge - 1) + " out" : ""));
         in["CLK"] = 0;
         s.hidden(in);
     }
@@ -1047,7 +1109,7 @@ void appendFloatTests(std::vector<TestRegistryEntry>& entries) {
     add("FloatCompareTest", [] { compares(2000); });
     add("DotProductUnitTest", [] { dotProducts(300); });
     add("FloatExecuteUnitTest", [] { executeUnit(300); });
-    add("TensorCoreTest", [] { tensorCores(40); });
+    add("TensorCoreTest", [] { pipelinedDotProducts(300); tensorCores(40); });
     add("FloatClassifyTest", [] {
         for (const auto f : {fp::FP16, fp::FP32}) {
             FidelitySweep classify(families::floatClassify(f));
@@ -1087,6 +1149,8 @@ void appendFloatTests(std::vector<TestRegistryEntry>& entries) {
              {"FloatExecuteUnitScenarioTest", "FloatExecuteUnitTest", "float.execute-unit.fp32", executeUnitScenario},
              {"DotProductUnit2ScenarioTest", "DotProductUnitTest", "tensor.dot-product.2", [] { return dotScenario(2); }},
              {"DotProductUnit4ScenarioTest", "DotProductUnitTest", "tensor.dot-product.4", [] { return dotScenario(4); }},
+             {"DotProductUnitPipelined2ScenarioTest", "TensorCoreTest", "tensor.dot-product-pipelined.2", [] { return pipelinedDotScenario(2); }},
+             {"DotProductUnitPipelined4ScenarioTest", "TensorCoreTest", "tensor.dot-product-pipelined.4", [] { return pipelinedDotScenario(4); }},
              {"TensorCore2ScenarioTest", "TensorCoreTest", "tensor.core.2", [] { return tensorScenario(2); }},
              {"TensorCore4ScenarioTest", "TensorCoreTest", "tensor.core.4", [] { return tensorScenario(4); }},
              {"FloatConvertWidenScenarioTest", "FloatConvertTest", "float.convert.fp16-to-fp32", [] { return convertScenario(true); }},

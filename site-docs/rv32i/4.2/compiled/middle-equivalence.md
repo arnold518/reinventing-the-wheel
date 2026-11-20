@@ -21,13 +21,13 @@ Run real compiled algorithms completely in both structural-reference and behavio
 
 The three ELF names are distinct from the full suite. For example, the common run record identifies CRC32 as `elf/embench-middle-crc32.elf`, not `elf/crc32.elf`.
 
-| Source | Complete work retained | ELF | Executed instructions¹ |
+| Source | Complete work retained | ELF | Executed instructions[^preflight] |
 | --- | --- | --- | ---: |
 | `crc32` | CRC over 1,024 deterministic pseudo-random bytes, including generator initialization | `embench-middle-crc32.elf` | 35,907 |
 | `nettle-sha256` | SHA-256 initialization, message processing, digest generation and comparison | `embench-middle-nettle-sha256.elf` | 8,767 |
 | `sglib-combined` | Array quicksort, linked-list sorting, hash table, queue, heap and red-black tree operations | `embench-middle-sglib-combined.elf` | 105,470 |
 
-¹ Instruction-reference preflight counts for this pinned build, including startup and verification. They are not structural run results or simulated cycle counts.
+[^preflight]: Instruction-reference preflight counts for this pinned build, including startup and verification. They are not structural run results or simulated cycle counts.
 
 ## Implementation
 

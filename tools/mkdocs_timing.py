@@ -24,6 +24,9 @@ MARKER = re.compile(r"<!-- timing-table: ([A-Za-z0-9_.@=-]+) -->")
 LATENCY_MARKER = re.compile(r"<!-- latency-table: ([a-z,-]+) -->")
 PROFILE_MARKER = re.compile(r"<!-- profile-table: (gates|flip-flop|sram-cell|clocks|memory-sram|memory-rom|memory-dram|memory-nor) -->")
 LATENCIES = REPOSITORY / "tools/timing/documentation-timing.generated.json"
+FACTS_MARKER = re.compile(r"<!-- compact-facts: ([A-Za-z0-9_.@=,-]+) -->")
+GATE_FORM_MARKER = re.compile(r"<!-- gate-form: ([A-Za-z0-9_.@=,-]+) -->")
+FACTS = REPOSITORY / "tools/timing/part-facts.generated.json"
 MEMORY_NAMES = {
     "ff": "Flip-flop", "sram": "SRAM (asynchronous chip)", "sram-clocked": "SRAM (clocked on-chip macro)",
     "rom": "ROM", "dram": "DRAM", "nor": "NOR flash",
@@ -165,6 +168,47 @@ def render(key):
         html.append("</tr>")
     html.append("</tbody></table></div></div>")
     return "".join(html)
+
+
+def part_facts(key):
+    facts = json.loads(FACTS.read_text(encoding="utf-8"))
+    if key not in facts:
+        raise ValueError(f"No part facts for {key!r}; run documentation_part_facts --write {FACTS.name} {key}")
+    return facts[key]
+
+
+def render_gate_form(key):
+    """The size of a part's gate-level form alone, for a page whose compact
+    form is a hand-written rule."""
+    f = part_facts(key)
+    stored = f" and {f['storage_bits']:,} flip-flops" if f["storage_bits"] else ""
+    return f"**Gate form of `{key}`:** {f['parts']:,} parts, of them {f['gates']:,} one-bit gates{stored}."
+
+
+def render_facts(key):
+    """One paragraph on what a compiled-gate-list compact form replaces: the
+    size of the part's gate-level form (documentation_part_facts) and its
+    slowest proven path in the unit profile, where every gate is one tick."""
+    f = part_facts(key)
+    contract, _, parameters = key.partition("@")
+    stored = f" and {f['storage_bits']:,} flip-flops" if f["storage_bits"] else ""
+    text = (f"**Gate form:** {f['parts']:,} parts, of them {f['gates']:,} one-bit gates{stored}. "
+            f"**Compact form:** one part that evaluates the same {f['gates']:,} gates as a list")
+    text += ", with the flip-flops as stored bits." if f["storage_bits"] else "."
+    table = profiles()["unit"][0].get(contract + ".behavioral" + (f"@{parameters}" if parameters else ""))
+    if table:
+        rows = rows_of(table)
+        paths = [r for r in rows if r[0] == "path"]
+        launches = [r for r in rows if r[0] == "launch"]
+        if paths:
+            _, label, _, high = max(paths, key=lambda r: r[3])
+            text += f" **Slowest proven path:** {label}, {high:,} gate delays."
+        if launches:
+            _, label, _, high = max(launches, key=lambda r: r[3])
+            text += f" **Clock edge to output:** at most {high:,} gate delays ({label})."
+        if table["internal_period"]:
+            text += f" **Shortest clock period inside:** {table['internal_period']:,} gate delays."
+    return text
 
 
 def duration(ticks, tick_picoseconds):
@@ -342,5 +386,9 @@ ROWS_MARKER = re.compile(r"<!-- timing-rows\n(.*?)\n-->", re.DOTALL)
 def on_page_markdown(markdown, page, config, files):
     markdown = ROWS_MARKER.sub(lambda match: render_rows(match.group(1)), markdown)
     markdown = MARKER.sub(lambda match: render(match.group(1)), markdown)
+    markdown = FACTS_MARKER.sub(lambda match: render_facts(match.group(1)), markdown)
+    markdown = GATE_FORM_MARKER.sub(lambda match: render_gate_form(match.group(1)), markdown)
+    # Instructions for DocumentationStyleTest, not for readers.
+    markdown = re.sub(r"<!-- cpp-example-(?:rows|uses): [^\n]*? -->\n?", "", markdown)
     markdown = PROFILE_MARKER.sub(lambda match: render_profile_table(match.group(1)), markdown)
     return LATENCY_MARKER.sub(lambda match: render_latency(match.group(1)), markdown)

@@ -40,7 +40,7 @@ struct WritebackInputs {
 };
 struct WritebackOutputs { uint32_t WB_VALUE; };
 WritebackOutputs writeback(const WritebackInputs& i) {
-    const uint32_t sources[]{0,i.ALU_RESULT,i.READ_DATA,i.PC_PLUS_4};
+    const uint32_t sources[]{0, i.ALU_RESULT, i.READ_DATA, i.PC_PLUS_4};
     return {sources[i.WRITEBACK_SEL]}; // Selector must fit its two-bit pin.
 }
 }
@@ -58,7 +58,7 @@ For a known selector, the behavioral model copies the selected bit vector (or em
 
 #### Behavioral implementation
 
-`BehavioralStage`'s Writeback branch selects the same input vector directly. The family is `rv32i.single-cycle.writeback`.
+`BehavioralStage`'s Writeback branch selects the same input vector directly. The family is `rv32i.single-cycle.writeback`. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 

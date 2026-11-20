@@ -35,7 +35,7 @@ waits. All three registers are read-only: a write answers ReadOnly. A zero
 `FREQUENCY_HZ` means the machine was built without declaring its clock; it
 is never guessed from the host's speed.
 
-The counter wraps modulo 2^32; reset clears both count and divider phase.
+The counter wraps modulo $2^{32}$; reset clears both count and divider phase.
 It runs independently of CPU `ENABLE`: pausing the processor does not pause
 this device. `FREQUENCY_HZ` describes the input clock, so when it is declared,
 the intended count rate is `frequency_hz / divisor`, not `frequency_hz`
@@ -47,18 +47,50 @@ subtraction, `uint32_t elapsed = now - before`; it must sample often enough
 that it does not miss a whole counter wrap. There is no compare register,
 alarm, interrupt output or host wall-clock synchronization.
 
+### C++ example
+
+<!-- cpp-example-uses: registers.md -->
+<!-- cpp-example-uses: state.md -->
+
+```cpp
+struct TimerRef {
+    uint32_t divisor, frequency_hz;  // fixed when the machine is built
+    CounterRef<32> counter;
+
+    void edge(bool rst) { counter.edge(rst, true, divisor); }  // never paused
+
+    unsigned read(uint32_t offset, uint32_t& value) const {
+        static const std::vector<RegisterEntry> table{
+            {0x0, Access::ReadOnly, 32}, {0x4, Access::Setting, 32}, {0x8, Access::Setting, 32}};
+        const unsigned status = register_status_ref(table, offset, false, 0);
+        value = status ? 0 : offset == 0x0 ? counter.count : offset == 0x4 ? divisor : frequency_hz;
+        return status;
+    }
+    // Every write answers ReadOnly (3), or Range (2) off the table.
+};
+```
+
+This model describes the registers after each edge. It is not a
+registered behavioral implementation.
+
 ## Implementation
 
-The structural form shows the grouped circuit. The compact form runs
-compiled versions of the same groups with characterized storage, register and
-queue models; control delays come from the structural groups. Contract tests
-compare both forms; the `visual` preset selects the compact form.
+### Structural implementation
 
 | Part | Contents |
 | --- | --- |
 | `PORT` | `DeviceRegisterPort<32>` |
 | `REGISTERS` | The front end; `DIVISOR` and `FREQUENCY_HZ` are constants inside it |
 | `COUNTER` | `ClockedCounter<32>` with the divisor, always enabled |
+
+### Behavioral implementation
+
+No hand-written device rule. The compact device keeps the same groups,
+each a [compiled gate list](../../basic/1.2.md#compact-parts) of its own gates, with its register port,
+queues and counters in their compact forms ([§ 5.4.1](registers.md),
+[§ 5.4.2](state.md)); control delays come from the structural groups.
+Contract tests compare both forms; the `visual` preset selects the compact
+form.
 
 **Timing.** COUNT is sampled at the register execution edge; a stalled
 response holds that sample even while the counter continues. The default

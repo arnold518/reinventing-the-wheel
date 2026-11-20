@@ -54,7 +54,7 @@ The surrounding EX/MEM and MEM/WB registers do not by themselves add memory-wait
 
 ### Behavioral implementation
 
-`memoryPacket` computes the same binary lane mappings, permission signals, and status. The registered family is `rv32i.baseline.memory`. The complete core connects to an external FF endpoint: an FF controller plus a native FF device, or their fused behavioral implementation. It shares the CPU clock and adds no wait cycle.
+`memoryPacket` computes the same binary lane mappings, permission signals, and status. The registered family is `rv32i.baseline.memory`. The complete core connects to an external FF endpoint: an FF controller plus a native FF device, or their fused behavioral implementation. It shares the CPU clock and adds no wait cycle. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ## Examples
 

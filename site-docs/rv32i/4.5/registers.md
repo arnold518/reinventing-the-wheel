@@ -52,16 +52,16 @@ The clock continues running during a pipeline stall. The controller can hold one
 #include <array>
 #include <cstdint>
 template<unsigned N> struct PipelineRegister {
-    bool valid=false, previous_clock=false;
-    std::array<uint32_t,N> payload{};
+    bool valid = false, previous_clock = false;
+    std::array<uint32_t, N> payload{};
     void evaluate(bool clk, bool reset, bool enable, bool flush,
-                  bool incoming_valid, const std::array<uint32_t,N>& incoming) {
-        if(reset) { valid=false; payload.fill(0); }
-        else if(!previous_clock && clk && enable) {
-            payload=incoming;
-            valid=incoming_valid && !flush;
+                  bool incoming_valid, const std::array<uint32_t, N>& incoming) {
+        if (reset) { valid = false; payload.fill(0); }
+        else if (!previous_clock && clk && enable) {
+            payload = incoming;
+            valid = incoming_valid && !flush;
         }
-        previous_clock=clk;
+        previous_clock = clk;
     }
 };
 ```
@@ -96,7 +96,7 @@ Full-width payloads use `Register<32>`. In core instances, `FETCH_STATUS` and `M
 
 ### Behavioral implementation
 
-`RV32IPipelineRegisterBehavioral` models known clock edges, hold, flush, reset, and four-state capture. When a write control is uncertain, a stored bit stays zero only if both its held and incoming values are zero; every other pair becomes `X`, including two ones. With the compact core schema, it zeros unstored bits at capture and preserves the same 32-bit observable packet as the structural implementation. Standalone instances retain arbitrary input bits.
+`RV32IPipelineRegisterBehavioral` models known clock edges, hold, flush, reset, and four-state capture. When a write control is uncertain, a stored bit stays zero only if both its held and incoming values are zero; every other pair becomes `X`, including two ones. With the compact core schema, it zeros unstored bits at capture and preserves the same 32-bit observable packet as the structural implementation. Standalone instances retain arbitrary input bits. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ## Examples
 

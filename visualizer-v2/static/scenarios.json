@@ -582,6 +582,9 @@
     "RequantizerScenarioTest": [
       "requantizer"
     ],
+    "RequantizerPipelinedScenarioTest": [
+      "requantizer-pipelined"
+    ],
     "SystolicArrayWidth2ScenarioTest": [
       "systolic-array-2"
     ],
@@ -669,6 +672,12 @@
     "DotProductUnit4ScenarioTest": [
       "dot-product-4"
     ],
+    "DotProductUnitPipelined2ScenarioTest": [
+      "dot-product-pipelined-2"
+    ],
+    "DotProductUnitPipelined4ScenarioTest": [
+      "dot-product-pipelined-4"
+    ],
     "TensorCore2ScenarioTest": [
       "tensor-core-2"
     ],
@@ -677,6 +686,12 @@
     ],
     "FloatExecuteUnitScenarioTest": [
       "float-execute-unit"
+    ],
+    "FloatRegisterFileScenarioTest": [
+      "float-register-file"
+    ],
+    "RV32IMFFiveStageCoreScenarioTest": [
+      "rv32imf-core"
     ]
   },
   "components": {
@@ -1733,35 +1748,35 @@
       "title": "RV32IMDecodeControl",
       "group": "rv32im",
       "root": "RV32IM_DECODE_CONTROL_ROOT",
-      "order": 5,
+      "order": 7,
       "fidelity": "gate"
     },
     "RV32IMDecodeStageScenarioTest": {
       "title": "RV32IMDecodeStage",
       "group": "rv32im",
       "root": "RV32IM_DECODE_STAGE_ROOT",
-      "order": 6,
+      "order": 8,
       "fidelity": "logic"
     },
     "RV32IMExecuteStageScenarioTest": {
       "title": "RV32IMExecuteStage",
       "group": "rv32im",
       "root": "RV32IM_EXECUTE_STAGE_ROOT",
-      "order": 7,
+      "order": 9,
       "fidelity": "logic"
     },
     "RV32IMPipelineCoordinatorScenarioTest": {
       "title": "RV32IMPipelineCoordinator",
       "group": "rv32im",
       "root": "RV32IM_PIPELINE_COORDINATOR_ROOT",
-      "order": 8,
+      "order": 10,
       "fidelity": "gate"
     },
     "RV32IMFiveStageCoreScenarioTest": {
       "title": "RV32IMFiveStageCore",
       "group": "rv32im",
       "root": "RV32IM_FIVE_STAGE_CORE_ROOT",
-      "order": 9,
+      "order": 11,
       "fidelity": "logic"
     },
     "RV32IMArithmeticProgramTest": {
@@ -1996,51 +2011,58 @@
     },
     "ArrayMultiplierWidth4ScenarioTest": {
       "title": "ArrayMultiplier<4>",
-      "group": "accelerator",
+      "group": "rv32im",
       "root": "ARRAY_MULTIPLIER_W4_ROOT",
-      "order": 0,
+      "order": 5,
       "fidelity": "gate"
     },
     "ArrayMulDivUnitWidth4ScenarioTest": {
       "title": "ArrayMulDivUnit<4>",
-      "group": "accelerator",
+      "group": "rv32im",
       "root": "ARRAY_MULDIV_W4_ROOT",
-      "order": 1,
+      "order": 6,
       "fidelity": "gate"
     },
     "MacCellScenarioTest": {
       "title": "MacCell",
       "group": "accelerator",
       "root": "MAC_CELL_ROOT",
-      "order": 2,
+      "order": 0,
       "fidelity": "gate"
     },
     "RequantizerScenarioTest": {
       "title": "Requantizer",
       "group": "accelerator",
       "root": "REQUANTIZER_ROOT",
-      "order": 3,
+      "order": 1,
+      "fidelity": "gate"
+    },
+    "RequantizerPipelinedScenarioTest": {
+      "title": "RequantizerPipelined",
+      "group": "accelerator",
+      "root": "REQUANTIZER_PIPELINED_ROOT",
+      "order": 2,
       "fidelity": "gate"
     },
     "SystolicArrayWidth2ScenarioTest": {
       "title": "SystolicArray<2>",
       "group": "accelerator",
       "root": "SYSTOLIC_ARRAY_2_ROOT",
-      "order": 4,
+      "order": 3,
       "fidelity": "gate"
     },
     "MatrixUnitScenarioTest": {
       "title": "MatrixUnit<4>: a 2 × 4 → 3 layer",
       "group": "accelerator",
       "root": "MATRIX_UNIT_4_ROOT",
-      "order": 5,
+      "order": 4,
       "fidelity": "logic"
     },
     "AcceleratorMachineScenarioTest": {
       "title": "Accelerator machine: one layer on the CPU and the unit",
       "group": "accelerator",
       "root": "ACCELERATOR_MACHINE_ROOT",
-      "order": 6,
+      "order": 5,
       "fidelity": "compact"
     },
     "LeadingZeroCounterScenarioTest": {
@@ -2225,26 +2247,54 @@
       "order": 25,
       "fidelity": "gate"
     },
+    "DotProductUnitPipelined2ScenarioTest": {
+      "title": "DotProductUnitPipelined<2>",
+      "group": "float",
+      "root": "DOT_PRODUCT_PIPELINED_2_ROOT",
+      "order": 26,
+      "fidelity": "gate"
+    },
+    "DotProductUnitPipelined4ScenarioTest": {
+      "title": "DotProductUnitPipelined<4>",
+      "group": "float",
+      "root": "DOT_PRODUCT_PIPELINED_4_ROOT",
+      "order": 27,
+      "fidelity": "gate"
+    },
     "TensorCore2ScenarioTest": {
       "title": "TensorCore<2,2,2>",
       "group": "float",
       "root": "TENSOR_CORE_2_ROOT",
-      "order": 26,
+      "order": 28,
       "fidelity": "gate"
     },
     "TensorCore4ScenarioTest": {
       "title": "TensorCore<4,4,4>",
       "group": "float",
       "root": "TENSOR_CORE_4_ROOT",
-      "order": 27,
+      "order": 29,
       "fidelity": "compact"
     },
     "FloatExecuteUnitScenarioTest": {
       "title": "FloatExecuteUnit",
       "group": "float",
       "root": "FLOAT_EXECUTE_UNIT_ROOT",
-      "order": 28,
+      "order": 30,
       "fidelity": "logic"
+    },
+    "FloatRegisterFileScenarioTest": {
+      "title": "FloatRegisterFile",
+      "group": "float",
+      "root": "FLOAT_REGISTER_FILE_ROOT",
+      "order": 31,
+      "fidelity": "gate"
+    },
+    "RV32IMFFiveStageCoreScenarioTest": {
+      "title": "RV32IMFFiveStageCore",
+      "group": "float",
+      "root": "RV32IMF_FIVE_STAGE_CORE_ROOT",
+      "order": 32,
+      "fidelity": "compact"
     }
   },
   "programs": [

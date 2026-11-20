@@ -39,7 +39,8 @@ class VisualizerScenarioCatalogTest(unittest.TestCase):
         self.assertEqual(classes('baseline')[-1], 'RV32IBaselinePipelineCoreTest')
         self.assertEqual(classes('advanced')[-1], 'RV32IFiveStageCoreTest')
         self.assertEqual(aliases('rv32im'), ['multiply-step', 'divide-step', 'multiplier-w32',
-            'divider-w32', 'muldiv-w32', 'rv32im-decode-control', 'rv32im-decode-stage',
+            'divider-w32', 'muldiv-w32', 'array-multiplier-w4', 'array-muldiv-w4',
+            'rv32im-decode-control', 'rv32im-decode-stage',
             'rv32im-execute-stage', 'rv32im-coordinator', 'rv32im-core'])
         self.assertEqual(aliases('rv32im-programs'), ['rv32im-program-arithmetic',
             'rv32im-program-dependencies', 'rv32im-program-divide-edges', 'rv32im-program26', 'rv32im-program27'])
@@ -50,15 +51,16 @@ class VisualizerScenarioCatalogTest(unittest.TestCase):
             'computer-system-checked'])
         self.assertEqual(aliases('games'), ['game-2048', 'game-sokoban', 'game-snake', 'game-pong',
             'game-tetris', 'game-snake-leds'])
-        self.assertEqual(aliases('accelerator'), ['array-multiplier-w4', 'array-muldiv-w4', 'mac-cell',
-            'requantizer', 'systolic-array-2', 'matrix-unit-4', 'accelerator-machine'])
+        self.assertEqual(aliases('accelerator'), ['mac-cell',
+            'requantizer', 'requantizer-pipelined', 'systolic-array-2', 'matrix-unit-4', 'accelerator-machine'])
         self.assertEqual(aliases('float'), ['leading-zeros-14', 'align-shift-13', 'normalize-shift-14', 'rounder-11',
             'float-add-fp16', 'float-add-fp32', 'float-multiply-fp16', 'float-multiply-fp32',
             'float-fma-fp16', 'float-fma-fp32', 'float-fma-pipelined-fp16', 'float-fma-pipelined-fp32',
             'float-div-sqrt-fp16', 'float-div-sqrt-fp32', 'float-compare-fp16', 'float-compare-fp32', 'float-classify-fp16',
             'float-classify-fp32', 'float-to-int-fp16', 'float-to-int-fp32', 'int-to-float-fp16', 'int-to-float-fp32',
             'float-convert-fp16-to-fp32', 'float-convert-fp32-to-fp16', 'dot-product-2', 'dot-product-4',
-            'tensor-core-2', 'tensor-core-4', 'float-execute-unit'])
+            'dot-product-pipelined-2', 'dot-product-pipelined-4', 'tensor-core-2', 'tensor-core-4', 'float-execute-unit',
+            'float-register-file', 'rv32imf-core'])
 
     def test_explicit_ranks_are_complete_and_registry_order_independent(self):
         groups = [group['id'] for group in catalog.CATALOG['groups']]

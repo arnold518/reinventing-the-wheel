@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-11-15.
+Updated: 2026-11-17.
 
 This is the living project-wide view. Rewrite it when the implementation or
 work state changes. Keep dated decisions and validation results in
@@ -258,40 +258,8 @@ work state changes. Keep dated decisions and validation results in
   Its [catalog follow-up](records/2026-10-29-computer-system-compact-availability.md)
   corrects explicit compact step/decode/coordinator availability.
 
-## In progress
-
-- [GPU and AI accelerator roadmap](records/2026-11-09-gpu-and-ai-accelerator-roadmap.md):
-  Parts I and II built (next entries). Goal: a Volta-shaped GPU (compute,
-  then graphics) at reduced, parameterized size with every real component,
-  running CUDA kernels through PTX and our own translator into a SASS-like
-  instruction set. Order in 14 stages: Part I, an integer TPU-style
-  accelerator on the chapter-5 computer; Part II, floating point, RV32F and
-  the tensor core (site chapter 7); Part III, the GPU from software
-  foundation to several SMs, then per-thread program counters and graphics
-  (site chapter 8). Three experiment campaigns, at the end of each part,
-  compared with published Volta figures. Next: Part III.
-
-- [Part I implementation](records/2026-11-10-part1-accelerator-implementation.md):
-  the integer accelerator is built, tested and measured (site § 6).
-  Campaign 1, 16 × 16 unit against the CPU alone (SRAM, cycles): matrix
-  multiply 107×, CNN 57×, MLP 14×; the array is busy only 4–17 % of each
-  layer, so data movement limits the unit. Follow-up jobs done 2026-11-13:
-  the pipelined bus and array multiplier are the machines' default (the
-  parts keep the one-request default, so § 3–4.8 are unchanged); DRAM
-  retention is 64 ms in every profile; the compact systolic array keeps X
-  where its gates do; clock certificates for the games and accelerator
-  machines (`ComputerSystemTimingTest`, `AcceleratorMachineTimingTest`):
-  4,254 ps on SRAM and DRAM after three changes to the core's requesters.
-  Not certified: FF memory and the two-bus machine on the pipelined bus,
-  and the unit machines on it (a state-dependent combinational cycle). FF
-  without caches also does not keep 4.5 ns in simulation (setup violations
-  up to 5.4 ns; § 5.7's FF runs use 5.5 ns). The § 5.6–5.7 short-game
-  results were rerun on the new default (26–32 % fewer cycles on SRAM,
-  4.1–4.4 cycles per instruction); the long games were not re-recorded
-  and replay on the chapter-5 machine. Open: a two-deep router (to hide
-  SRAM's wait).
-
-- [Part II implementation](records/2026-11-13-part2-floating-point.md):
+- [Part II implementation](records/2026-11-13-part2-floating-point.md)
+  (closed 2026-11-16):
   floating point is built, tested and measured (site § 7). A bit-exact
   reference (0 differences in 123 million results against the host);
   FP16/FP32 blocks and units generated from the format (adder,
@@ -309,11 +277,149 @@ work state changes. Keep dated decisions and validation results in
   floats 29.5× on divide/square root, 13.4× on the MLP (RV32F's MLP 1.2×
   slower than the int8 one), 16.8× on matrix multiply; campaign 2 is
   complete. The units were rebuilt on 2026-11-15 (owner)
-  from word gates and named step parts (same delays, gates within 1 %);
-  three now exceed the delay twin's node limit (open: count only gate
-  nodes). Full suite 2026-11-14: 674/681, the six failures fixed and
+  from word gates and named step parts (same delays, gates within 1 %).
+  Since 2026-11-16 the delay twin counts only the nodes a change walks
+  (zero-delay wiring is read through), so all float and tensor units, the
+  array multiplier/divider and the 4 × 4 systolic array are timed from
+  their gates; whole cores stay on their tables by rule. Full suite 2026-11-14: 674/681, the six failures fixed and
   rerun; float, table, layout and timing checks rerun after the rebuild;
   the browser and parity checks pass (`FloatWasmParityTest`).
+
+## In progress
+
+- [Part III stage 7: software foundation](records/2026-11-20-part3-stage7-software-foundation.md)
+  (open, 2026-11-20): the starting kernel list is agreed (ten kernels from
+  vector add to MLP/CNN inference; it can and will grow). The instruction
+  set follows Volta's real rules (128-bit instructions with compiler-set
+  stalls and dependency barriers); two binaries, Pascal-style for stage 8
+  and Volta-style for stage 13 (replaces D6), in one format. Facts checked
+  against Jia et al. 2018 and the Volta Tuning Guide. The ten kernels are
+  in `tools/gpu/kernels/` and compile with `clang-18` to 67 PTX forms
+  (results not yet checked); the instruction set is drafted in
+  `docs/reference/gpu-instruction-set.md` (not implemented). Next: owner
+  review of the draft, then the assembler and reference simulator.
+- [Documentation revision](records/2026-11-18-documentation-revision.md)
+  (open, 2026-11-18): every component page has LaTeX formulas, one
+  self-contained C++ example and a real behavioral section, checked by
+  `DocumentationStyleTest` and `DocumentationPartFactsTest`. Waiting for
+  the owner's review.
+
+- [GPU and AI accelerator roadmap](records/2026-11-09-gpu-and-ai-accelerator-roadmap.md):
+  Parts I and II built (Part I below; Part II, closed, above). Goal: a
+  Volta-shaped GPU (compute, then graphics) at reduced, parameterized size with every real component,
+  running CUDA kernels through PTX and our own translator into a SASS-like
+  instruction set. Order in 14 stages: Part I, an integer TPU-style
+  accelerator on the chapter-5 computer; Part II, floating point, RV32F and
+  the tensor core (site chapter 7); Part III, the GPU from software
+  foundation to several SMs, then per-thread program counters and graphics
+  (site chapter 8). Three experiment campaigns, at the end of each part,
+  compared with published Volta figures. Part III decisions D1–D9
+  agreed 2026-11-18 (32-bit pointers, separate GPU memory, stage 7 split
+  into 7a/7b/7c, a memory-protocol stage before stage 10). Next: the
+  compact SM parts on host values (measured on a warp's FMA lanes), then
+  stage 7a.
+
+- [Part I implementation](records/2026-11-10-part1-accelerator-implementation.md):
+  the integer accelerator is built, tested and measured (site § 6).
+  Campaign 1 (unit runs rerun 2026-11-17 after the fixes below), 16 × 16
+  unit against the CPU alone (SRAM, cycles): matrix multiply 168×, CNN
+  88×, MLP 20×; the array is busy only 5–20 % of each layer, so data
+  movement limits the unit. Follow-up jobs done 2026-11-13:
+  the pipelined bus and array multiplier are the machines' default (the
+  parts keep the one-request default, so § 3–4.8 are unchanged); DRAM
+  retention is 64 ms in every profile; the compact systolic array keeps X
+  where its gates do; clock certificates for the games and accelerator
+  machines (`ComputerSystemTimingTest`, `AcceleratorMachineTimingTest`):
+  4,254 ps on SRAM and DRAM after three changes to the core's requesters.
+  Not certified: FF memory and the two-bus machine on the pipelined bus
+  (a state-dependent combinational cycle); the unit machines are
+  certified since 2026-11-17 (below). FF
+  without caches also does not keep 4.5 ns in simulation (setup violations
+  up to 5.4 ns; § 5.7's FF runs use 5.5 ns). The § 5.6–5.7 short-game
+  results were rerun on the new default (26–32 % fewer cycles on SRAM,
+  4.1–4.4 cycles per instruction); the long games were not re-recorded
+  and replay on the chapter-5 machine. Open: a two-deep router (to hide
+  SRAM's wait).
+
+- [Visualizing the GPU in depth](records/2026-11-19-gpu-visualization.md)
+  (open, 2026-11-19; analysis, nothing built): owner chose a behaviour view
+  (warps, masks, scoreboard, memory queue) as the main view, linked to the
+  circuit; no tiny gate-level GPU for now. The long games' method (saves,
+  recompute in the page) carries over; to add: a native behaviour trace for
+  the whole kernel, saves in a shared runner (now only in the games
+  runner), and a unit replay that opens one unit at gates driven by its
+  recorded pins. Awaiting owner answers.
+- [Part III simulation budget](records/2026-11-17-part3-simulation-budget.md)
+  (open, 2026-11-17): the parts of an SM measured one at a time
+  (`gpu_cost_probe`). With today's compact float units (compiled gate
+  lists) a Volta-shaped SM would run about 1–2 cycles per second; the
+  smallest gate-level SM would be about 250,000 parts, 2.5 times what a
+  browser opens. GPU kernels will need recordings, and the SM's compact
+  blocks must compute on host values once per edge first (estimate:
+  50–150 cycles per second, not measured). A middle level, Block (each
+  unit's named steps as single parts), is prototyped: equal to gates on
+  every unit tried, 30–600 times fewer parts, Compact's speed; adopted as
+  a level by the owner (2026-11-20; which parts are single parts is chosen
+  per GPU unit), not yet a visualizer preset. 2026-11-18: the speed step measured on FMA lanes
+  (`gpu_lanes_probe`): a host-value lane equals the gates cycle for cycle
+  (1,005 cycles each, FP32 and FP16, special operands) and runs about 750
+  times faster than today's compact FMA; the SM estimate becomes about 43
+  cycles per second (95 without the ALU's timing twin), limited next by
+  register files and ALUs. One part per warp is slower than one per lane
+  (engine cost grows with the square of a part's pins). Not checked:
+  unknown inputs, mid-run reset, saving. 2026-11-19: the compact register
+  file (about 44,000 cycles per second, was 6,800) and the engine's delay
+  bookkeeping (now only the changed inputs; a 32-lane part 437 → 3,984)
+  were fixed, and a host-value tensor core equals the gates (2 × 2 × 2) and
+  the compact list (4 × 4 × 4) at 48,947 and 14,845 cycles per second
+  (today 63.5 and 8.9). PartDelayTablesTest and 19 quick timing tests pass;
+  after the engine change DelayRuleTest and DelayRuleStrictSettlingTest
+  passed; SettlingBoundTest hit its 2.5 GB memory cap and **has not
+  completed**; the full suite was **not run**. Compact speed work is paused: the owner wants the
+  GPU's components visualized in depth first (how, still to decide).
+  2026-11-19 audit of the behavioral models: delay tables, twins, host
+  values, gate lists, Block steps and declared state all serve the GPU
+  unchanged; owner kept the `known-binary` domain (no X fix), and GPU
+  host-value parts will be declared the same way. 2026-11-20: on the ALU, FP16
+  FMA and FP32 add, table-only outputs arrive about twice as late as the
+  gates settle (twin: 12–20% late), same final values, 0 rule breaks
+  (DelayRuleTest per part). Owner deferred the behavioral
+  decisions; GPU parts are built as parts are today.
+- [Fixes after the evaluation](records/2026-11-17-part1-part2-fixes.md)
+  (open, 2026-11-17): the four "must fix" items are built. M2: compiled
+  and random programs for the RV32IMF core and the machines' RV32IM core,
+  a gate-level run and a cancelled divide; they found and fixed a deadlock
+  (a float reader directly behind its load). M3: the tensor core in two
+  stages, 152 ticks within the CPU's 160. M1: every SRAM/DRAM accelerator
+  machine certified at 4,254 ps (pipelined requantizers; a plain arbiter
+  where the core and the DMA share the memory). M4: the copy engine moves
+  up to a word per step. Campaign 1's unit runs were rerun (§ 6.6): all
+  reference outputs, 16 × 16 speedups 168× / 88× / 20×. Saved layouts,
+  the Pages build and the affected browser checks pass. Not yet run: the
+  full suite, `TensorCore4ScenarioTest` (needs over 2.7 GB) and
+  `PartDelayTablesCompleteTest` (over 2.3 GB); `VisualizerScenarioCatalogTest`
+  passes but needed 247 s against its 240 s limit on a loaded host. Five
+  scenarios added for components that had none (`requantizer-pipelined`,
+  `dot-product-pipelined-2`/`-4`, `float-register-file`, `rv32imf-core`),
+  with layouts, pages and browser checks. The
+  "should fix" items (S1–S9, H1–H3) follow.
+- [Evaluation of Parts I and II, and review of the Part III plan](records/2026-11-16-part1-part2-evaluation.md)
+  (audit, no code changed): both built parts do what their records say and
+  no published number is wrong. Four items to fix before the GPU builds on
+  them: the accelerator machine has no clock certificate on its default
+  bus and needs 5,518 ps on the chapter-5 bus; the RV32IMF core is
+  verified by one 30-instruction program without a branch, on compact
+  children; the tensor core's 262-tick period exceeds the CPU's 160; the
+  matrix unit's copy engine (one byte per cycle, one byte per write
+  request) sets every campaign 1 result. Nine smaller items and three
+  record or page items. Part III plan: the order is sound and `clang-18`
+  emits 32-bit PTX (tensor-core instructions included) with no NVIDIA
+  file; five things are unsettled: a simulation budget (one Volta-shaped
+  SM estimated at 10–40 cycles per second), stage 7's instruction-set
+  decisions and kernel list, an oracle with no GPU, a memory protocol
+  with more requests in flight, and one binary across the change to
+  per-thread program counters. Awaiting the owner's choice of what to do
+  before stage 7.
 
 - [Replayable recordings](records/2026-11-06-replayable-recordings.md): a
   whole machine saves and restores exactly (`circuit::state`); the six long

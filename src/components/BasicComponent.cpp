@@ -38,6 +38,10 @@ struct BasicComponent::TimedOutputs {
     std::vector<PackedLogic> last_packed;
     std::vector<std::vector<LogicValue>> last;
     std::vector<bool> changed;
+    // The inputs that changed at this evaluation, in input order: the delay
+    // bookkeeping visits these only, so its cost follows the change, not the
+    // part's pin count.
+    std::vector<size_t> changed_inputs;
     std::unordered_map<std::string, size_t> output_index;
     Matrix arcs;
     std::map<uint64_t, Matrix> arcs_by_control;
@@ -207,6 +211,7 @@ void BasicComponent::evaluateAt(SimulationTime current_time, Simulator& simulato
                 && std::all_of(timed_->worst.begin(), timed_->worst.end(),
                                [room](SimulationTime delay) { return delay <= room; });
         }
+        timed_->changed_inputs.clear();
         for (size_t i = 0; i < timed_->inputs.size(); ++i) {
             const auto& pin = *timed_->inputs[i];
             const PackedLogic now = pin.packed();
@@ -214,6 +219,7 @@ void BasicComponent::evaluateAt(SimulationTime current_time, Simulator& simulato
             const bool changed = timed_->first || now != before;
             timed_->changed[i] = changed;
             if (!changed) continue;
+            timed_->changed_inputs.push_back(i);
             const size_t width = pin.getWidth();
             if (timed_->twin && twin_time_fits) {
                 uint64_t moved = timed_->first ? PackedLogic::mask(width)
@@ -258,8 +264,8 @@ void BasicComponent::evaluateAt(SimulationTime current_time, Simulator& simulato
             // A new control value selects other delays for inputs that may
             // still be on their way; only the worst case covers them all.
             if (control_changed) ticks = timed_->worst[out];
-            else for (size_t in = 0; in < timed_->changed.size(); ++in)
-                if (timed_->changed[in] && static_cast<int>(in) != idle_clock && arcs[out][in] != NO_ARC) ticks = ticks == NO_ARC ? arcs[out][in] : std::max(ticks, arcs[out][in]);
+            else for (const size_t in : timed_->changed_inputs)
+                if (static_cast<int>(in) != idle_clock && arcs[out][in] != NO_ARC) ticks = ticks == NO_ARC ? arcs[out][in] : std::max(ticks, arcs[out][in]);
             timed_->explained[out] = ticks != NO_ARC;
             if (ticks != NO_ARC) timed_->pending[out] = std::max(timed_->pending[out], checkedTimeAdd(current_time, ticks));
         }
@@ -276,8 +282,8 @@ void BasicComponent::evaluateAt(SimulationTime current_time, Simulator& simulato
                 timed_->disturbed[out] = timed_->published_now[out] = false;
                 if (timed_->settled[out] <= static_cast<long long>(current_time)) continue;
                 SimulationTime start = NO_ARC;
-                for (size_t in = 0; in < timed_->changed.size(); ++in)
-                    if (timed_->changed[in] && timed_->soonest[out][in] != NO_ARC) start = std::min(start, timed_->soonest[out][in]);
+                for (const size_t in : timed_->changed_inputs)
+                    if (timed_->soonest[out][in] != NO_ARC) start = std::min(start, timed_->soonest[out][in]);
                 if (start == NO_ARC) continue;
                 // Final when the gates are, whatever the table says.
                 timed_->pending[out] = std::max(static_cast<SimulationTime>(timed_->settled[out]), timed_->released[out]);

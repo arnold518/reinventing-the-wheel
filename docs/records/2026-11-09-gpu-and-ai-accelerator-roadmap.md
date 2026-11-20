@@ -38,6 +38,15 @@ general (units, RV32F on the CPU as stage 5e, the tensor core), campaign
 2 in four parts (cost, accuracy, tensor-core numerics, CPU floats), and
 the page-template and rich-scenario rules for every new component. Next:
 Part II, after the owner's decisions listed in the Part I record.
+The Part III decisions D1–D9 were agreed on 2026-11-18 (that day's
+section): stage 7 split into 7a/7b/7c with the kernel list first, 32-bit
+pointers, GPU memory separate from the CPU's, two correctness checks, one
+binary for both branching schemes (replaced 2026-11-20: two binaries, as
+real compilers emit), a memory-protocol stage before stage 10, Part II's
+divide/square-root unit, and checks per stage. D1's speed step was
+measured; Block was adopted as a level and the behavioral decisions
+deferred (2026-11-20). Stage 7 has started with the kernel list
+([stage 7 record](2026-11-20-part3-stage7-software-foundation.md)).
 
 ## 2026-11-09 — Starting point
 
@@ -751,3 +760,59 @@ measured; part D (software floats against RV32F on the CPU) runs long on
 this host (the F core is built from compact parts and simulates at about
 130 cycles per second). Details, deviations and checks are in the
 [Part II record](2026-11-13-part2-floating-point.md). Next: Part III.
+
+## 2026-11-17 — Compiler check, and a review of the Part III plan
+
+Closes the "not yet checked" item of 2026-11-10 and 2026-11-12: the
+installed `clang-18` emits PTX from CUDA kernels with no CUDA SDK, as
+32-bit PTX with a 32-bit host triple (`-target i386-pc-linux-gnu`), and
+emits the tensor-core instructions (`wmma.*.m16n16k16`) from clang's
+built-ins. Five small kernels use 44 instruction forms, `div.rn.f32`,
+`sqrt.rn.f32` and `div.s32` among them. The command, the kernels' kinds
+and the instruction list are in the
+[evaluation record](2026-11-16-part1-part2-evaluation.md), which also
+reviews this plan's stages 7–14: five things to settle before building
+(a simulation budget, stage 7's decisions and kernel list, an oracle with
+no GPU, the GPU's memory protocol, one binary across stage 13) and five
+smaller ones. No decision of this record is changed by it; they await
+the owner.
+
+## 2026-11-18 — Owner: Part III decisions (agreed)
+
+The owner agreed to every recommendation on the nine questions raised by
+the 2026-11-17 review (items P1–P9 of the
+[evaluation](2026-11-16-part1-part2-evaluation.md)):
+
+| # | Question | Decision |
+|---|---|---|
+| D1 | Measure simulation speed before building GPU hardware (P1) | Yes. Measured in the [simulation budget](2026-11-17-part3-simulation-budget.md): about 1–2 SM cycles per second with today's compact parts, so kernels need recordings. Still to do first: the SM's compact parts compute on host values once per clock edge (estimate 50–150 cycles per second, not measured), then the size rules (lanes and warps at gate level, what the browser shows at Block, which kernels are recorded). |
+| D2 | Split stage 7 (P2) | Yes: 7a the instruction set, assembler and reference simulator; 7b the PTX translator; 7c the CUDA-to-kernel build script. The kernel list is chosen first, and stage 7 supports exactly what those kernels use. |
+| D3 | Pointer size | 32-bit, as the RV32 host; clang emits 32-bit PTX (2026-11-17). |
+| D4 | GPU memory | Separate from the CPU's, filled by the copy engine (`cudaMemcpy`), as on a discrete Volta. |
+| D5 | Correctness with no real GPU (P3) | Two checks: a one-thread PTX interpreter against the translated program, and the kernel compiled for the host as a loop over threads against the interpreter. |
+| D6 | Branching (P4) | One binary for both schemes: the translator marks where threads split and rejoin; stage 8's mask stack and stage 13's per-thread program counters read the same marks. |
+| D7 | Memory protocol (P5) | Its own stage between stages 9 and 10: numbered requests, several in flight, and a clock certificate where two pipelined arbiters meet. The copy engine's overlapped transfers (deferred in M4) come from the same work. |
+| D8 | Divide and square root (P6) | Part II's `FloatDivSqrt` in the special-function unit, exact as CUDA's `div.rn`/`sqrt.rn`; its timing differs from Volta's software sequence, and campaign 3 says so. |
+| D9 | Checks and commits (P9) | Per stage: the stage's focused tests and the documentation checks, then a commit (when the owner asks). The full suite (about 10 hours) once at the end of each part. |
+
+Order from here: the host-value speed step of D1 (a prototype on a warp's
+FMA lanes, measured), then the Block-level decisions still open in the
+budget record, then stage 7a starting with the kernel list.
+
+## 2026-11-20 — Stage 7 started: the kernel list
+
+The owner adopted Block as a level (the
+[budget record](2026-11-17-part3-simulation-budget.md); which parts are
+single parts is chosen per GPU unit), deferred the behavioral decisions
+(GPU parts are built as parts are today), and accepted a starting kernel
+list for stage 7 that can and will grow. Stage 7's work continues in its
+[own record](2026-11-20-part3-stage7-software-foundation.md).
+
+## 2026-11-20 — D6 replaced: two binaries
+
+The owner chose the real-world rule over D6's one binary: the translator
+emits Pascal-style code (`SSY`/`SYNC`, mask stack) for stage 8 and Volta
+code (`BSSY`/`BSYNC`, per-thread program counters) for stage 13, as
+`ptxas` does for `sm_60` and `sm_70`. The instruction set follows Volta's
+real rules. Details in the
+[stage 7 record](2026-11-20-part3-stage7-software-foundation.md).

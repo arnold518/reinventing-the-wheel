@@ -76,6 +76,29 @@ decide the result. A valid nonzero-mask write waits for `BACK_READY`; reads,
 errors and zero-mask writes do not. A zero-mask write can still report a
 register access error: side-effect-free does not mean every address is OK.
 
+#### C++ example
+
+The status of an access with known bits, in the priority above:
+
+```cpp
+#include <cstdint>
+
+unsigned port_status_ref(unsigned op, uint32_t addr, unsigned mask, unsigned back_status) {
+    const bool read = op == 0, write = op == 1;
+    if (!read && !write)
+        return 4;  // Unsupported
+    if (write && mask != 0 && mask != 0xf)
+        return 6;  // a partial mask: Invalid
+    if (addr & 3)
+        return 1;  // Alignment
+    return back_status;  // the device's answer (the front end below)
+}
+```
+
+This binary function describes `RSP_STATUS`. It is not a registered
+behavioral implementation. The strobe that makes the access happen rises
+only when this status is OK, and a write with a zero mask strobes nothing.
+
 Reset drops a pending access and held answer. It suppresses admission and
 execution while asserted; it cannot undo a strobe the device already acted
 on. The response buffer samples a read once, so later changes in a counter
@@ -84,12 +107,20 @@ enables around the execute edge, not extra clocks.
 
 ### Implementation
 
+#### Structural implementation
+
 `REQUEST` validates and captures operation, offset, payload, mask and the
 shared status. `CONTROL` tracks pending/executed state and backend readiness.
 `EXECUTE` selects the final status, gates strobes and returns zero for a
 write or failed read. `RESPONSE` is the structural memory response buffer
-that holds sampled data/status until consumption. At W = 32 the compact
-port compiles these same gates with characterized storage.
+that holds sampled data/status until consumption.
+
+#### Behavioral implementation
+
+At W = 32, a [compiled gate list](../../basic/1.2.md#compact-parts) of these same gates, its registers kept
+as stored bits.
+
+<!-- compact-facts: device.word.register-port.32 -->
 
 **Timing.** Request fields must meet the capture edge; backend data/status
 must settle for execution. The buffer retains the sampled answer independently
@@ -126,7 +157,50 @@ Backend readiness to write enable | device.word.register-port.32.behavioral | BA
 | `<NAME>_WRITE` | Output | 1 | Per writable register: the write strobe (a command's only with value 1) |
 | `<NAME>` | Output | the register's bits | Per read-write register: its stored value |
 
+### Behavior
+
+`BACK_STATUS` follows the access rules of the table at the top of this
+page; `BACK_READ_DATA` is the selected register's value (0 for anything
+else); a writable register's strobe rises with an OK write.
+
+#### C++ example
+
+```cpp
+#include <vector>
+
+enum class Access { ReadOnly, Setting, ReadWrite, WriteOnlyData, Command };
+struct RegisterEntry {
+    uint32_t offset;  // a multiple of 4, below 0x80
+    Access access;
+    unsigned bits;  // 1-32
+};
+
+// BACK_STATUS for an access the register port has already checked.
+unsigned register_status_ref(const std::vector<RegisterEntry>& table, uint32_t offset, bool write,
+                             uint32_t value) {
+    const RegisterEntry* r = nullptr;
+    for (const RegisterEntry& e : table)
+        if (e.offset == offset)
+            r = &e;
+    if (!r)
+        return 2;  // Range: no register
+    if (write && (r->access == Access::ReadOnly || r->access == Access::Setting))
+        return 3;  // ReadOnly
+    if (!write && (r->access == Access::WriteOnlyData || r->access == Access::Command))
+        return 4;  // Unsupported
+    if (write && (r->access == Access::Command ? value > 1 : r->bits < 32 && (value >> r->bits) != 0))
+        return 6;  // Invalid: the value does not fit
+    return 0;
+}
+```
+
+This binary function describes `BACK_STATUS`. It is not a registered
+behavioral implementation. The devices' examples below use it with their
+own tables.
+
 ### Implementation
+
+#### Structural implementation
 
 Four groups, in the order an access flows through them:
 
@@ -139,8 +213,10 @@ Four groups, in the order an access flows through them:
 
 `BACK_READY` is `READY` passed straight through.
 
-In a compact device the front end is compiled into a gate list with the
-rest of the device's groups.
+#### Behavioral implementation
+
+No compact form of its own: in a compact device the front end is a
+[compiled gate list](../../basic/1.2.md#compact-parts) with the rest of the device's groups.
 
 The front end is a private group, not an independently selectable catalog
 family. Writable strobes rely on the register port's already-qualified

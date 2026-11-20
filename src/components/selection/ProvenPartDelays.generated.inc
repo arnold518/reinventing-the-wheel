@@ -25,6 +25,18 @@
     };
     return t;
 }()},
+{"accelerator.requantize-pipelined.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on accelerator.requantize-pipelined.structural";
+    t.clock = "CLK";
+    t.launches["OUT"] = {6, 46};
+    t.setup["ACC"] = 37;
+    t.setup["RELU"] = 8;
+    t.setup["SCALE"] = 37;
+    t.setup["SHIFT"] = 8;
+    t.fixed_inputs["RST"] = 0;
+    return t;
+}()},
 {"accelerator.systolic-array.16.behavioral", [] {
     PartDelays t;
     t.evidence = "proven on accelerator.systolic-array.16.structural";
@@ -30082,6 +30094,36 @@
     t.clock = "CLK";
     t.launches["Q"] = {3, 4};
     t.setup["D"] = 6;
+    t.fixed_inputs["RST"] = 0;
+    return t;
+}()},
+{"tensor.dot-product-pipelined.2.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on tensor.dot-product-pipelined.2.structural";
+    t.clock = "CLK";
+    t.launches["D"] = {7, 123};
+    t.setup["A_0"] = 93;
+    t.setup["A_1"] = 94;
+    t.setup["B_0"] = 91;
+    t.setup["B_1"] = 92;
+    t.setup["C"] = 57;
+    t.fixed_inputs["RST"] = 0;
+    return t;
+}()},
+{"tensor.dot-product-pipelined.4.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on tensor.dot-product-pipelined.4.structural";
+    t.clock = "CLK";
+    t.launches["D"] = {7, 142};
+    t.setup["A_0"] = 119;
+    t.setup["A_1"] = 120;
+    t.setup["A_2"] = 107;
+    t.setup["A_3"] = 94;
+    t.setup["B_0"] = 117;
+    t.setup["B_1"] = 118;
+    t.setup["B_2"] = 105;
+    t.setup["B_3"] = 92;
+    t.setup["C"] = 57;
     t.fixed_inputs["RST"] = 0;
     return t;
 }()},

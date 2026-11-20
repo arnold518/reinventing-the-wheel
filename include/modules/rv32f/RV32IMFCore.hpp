@@ -20,7 +20,9 @@
 //            instructions cancel it first, and branches resolve here).
 //   writeback the float register file is written when an instruction with a
 //            float destination commits (its word travels in MEM/WB).
-// A load-use on a float register (FLW still in memory) waits in execute.
+// A float reader of the register the load in ID/EX writes waits in decode, as
+// an integer reader does (a load's value reaches execute only from MEM/WB);
+// the check sits beside the integer one (FLOAT_LOAD_USE in the decode stage).
 #include "components/IOComponent.hpp"
 #include "components/selection/ComponentFamily.hpp"
 #include "modules/rv32i/RV32IFiveStageCore.hpp"

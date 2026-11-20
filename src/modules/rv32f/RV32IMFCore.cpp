@@ -105,6 +105,41 @@ public:
 };
 
 void controlPins(IOComponent* p) { circuit::families::RV32IDecodeControl.pinInitializer()(p); }
+
+// The float load-use hazard, beside the integer one in decode: the instruction
+// in decode reads a float register (rs1, rs2, rs3, or FSW's data) with the
+// number the load in ID/EX writes. A load's value reaches the execute stage
+// only from MEM/WB (the memory stage never forwards a load), so the reader
+// waits in decode, exactly as an integer reader does. Without it a reader
+// directly behind its FLW waited in execute, and that wait held the memory
+// stage too: the load never finished (found 2026-11-17 by
+// RV32IMFCompiledProgramTest). Any load in ID/EX counts, an integer one
+// included, and register 0 is a real float register: both cost at most a
+// cycle, never a result.
+class FloatLoadUseHazard : public IOComponent {
+public:
+    explicit FloatLoadUseHazard(std::string n) : IOComponent(std::move(n), [](IOComponent* p) {
+        for (auto x : {"ID_VALID", "EX_VALID", "EX_MEM_READ"}) p->addPin(x, PinType::INPUT);
+        p->addPin<32>("INSTRUCTION", PinType::INPUT);
+        p->addPin<5>("EX_RD", PinType::INPUT);
+        p->addPin("HAZARD", PinType::OUTPUT);
+    }) {}
+    const char* getTypeName() const override { return "RV32IMFFloatLoadUseHazard"; }
+    void buildInternals(ComponentBuilder& b) override {
+        Logic l(b);
+        const auto w = l.split(getInputPin<32>("INSTRUCTION"));
+        const auto cls = classify(l, w);
+        const auto ex_rd = l.split(getInputPin<5>("EX_RD"));
+        const auto f_unit = l.lor({cls.op_fp, cls.fused});
+        const auto reads1 = l.land({f_unit, l.inv(cls.int_source)});
+        const auto reads2 = l.lor({f_unit, cls.fsw});
+        const auto dependency = l.any({l.land({reads1, l.equal({slice(w, 15, 5), ex_rd})}),
+                                       l.land({reads2, l.equal({slice(w, 20, 5), ex_rd})}),
+                                       l.land({cls.fused, l.equal({slice(w, 27, 5), ex_rd})})});
+        l.wire(l.all({getInputPin("ID_VALID"), getInputPin("EX_VALID"), getInputPin("EX_MEM_READ"), dependency}), getOutputPin("HAZARD"));
+        l.finish();
+    }
+};
 void decodePins(IOComponent* p) { circuit::families::RV32IDecodeStage.pinInitializer()(p); }
 void executePins(IOComponent* p) {
     circuit::families::RV32IMExecuteStage.pinInitializer()(p);
@@ -198,7 +233,8 @@ void RV32IMFDecodeControlUnit::buildInternals(ComponentBuilder& b) {
 
 RV32IMFDecodeStage::RV32IMFDecodeStage(std::string n) : IOComponent(std::move(n), decodePins) {}
 void RV32IMFDecodeStage::buildInternals(ComponentBuilder& b) {
-    registers_ = rv32i::detail::buildDecodeBlueprint(*this, b, circuit::families::RV32IMFDecodeControl);
+    registers_ = rv32i::detail::buildDecodeBlueprint(*this, b, circuit::families::RV32IMFDecodeControl,
+        [](ComponentBuilder& builder) -> std::shared_ptr<IOComponent> { return builder.addNewComponent<FloatLoadUseHazard>("FLOAT_LOAD_USE"); });
 }
 std::vector<std::vector<LogicValue>> RV32IMFDecodeStage::getRegisterStateAtTime(SimulationTime t) const {
     auto v = std::dynamic_pointer_cast<RegisterStateView>(registers_);

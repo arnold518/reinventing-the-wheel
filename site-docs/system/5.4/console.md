@@ -56,12 +56,47 @@ void console_write(const char *s) {
 }
 ```
 
+### C++ example
+
+<!-- cpp-example-uses: registers.md -->
+<!-- cpp-example-uses: state.md -->
+
+With the register rule of [§ 5.4.1](registers.md#c-example_1) and the queue
+of [§ 5.4.2](state.md#c-example_1):
+
+```cpp
+struct ConsoleRef {
+    FifoRef<8> queue;
+    std::vector<RegisterEntry> table{
+        {0x0, Access::WriteOnlyData, 8}, {0x4, Access::ReadOnly, 1}, {0x8, Access::ReadOnly, 3}};
+
+    explicit ConsoleRef(unsigned fifo_depth = 4) : queue(fifo_depth) {}
+
+    unsigned read(uint32_t offset, uint32_t& value) const {
+        const unsigned status = register_status_ref(table, offset, false, 0);
+        const bool room = queue.words.size() < queue.depth;
+        value = status ? 0 : offset == 0x4 ? uint32_t(room) : uint32_t(queue.words.size());
+        return status;
+    }
+    bool TX_VALID() const { return !queue.words.empty(); }
+    uint32_t TX_DATA() const { return queue.data(); }
+
+    // One edge: a write of `value` to TX, and the host taking the offered
+    // byte. Returns whether the write was taken: a full queue makes it wait.
+    bool edge(bool rst, bool write_tx, uint32_t value, bool tx_ready) {
+        const bool room = queue.words.size() < queue.depth;
+        queue.edge(rst, write_tx && room, value & 0xff, tx_ready && TX_VALID(), false);
+        return room;
+    }
+};
+```
+
+This model describes the registers and the host side after each edge. It
+is not a registered behavioral implementation.
+
 ## Implementation
 
-The structural form shows the grouped circuit. The compact form runs
-compiled versions of the same groups with characterized storage, register and
-queue models; control delays come from the structural groups. Contract tests
-compare both forms; the `visual` preset selects the compact form.
+### Structural implementation
 
 | Part | Contents |
 | --- | --- |
@@ -69,6 +104,15 @@ compare both forms; the `visual` preset selects the compact form.
 | `REGISTERS` | The front end of the table above |
 | `TX_FIFO` | `SynchronousFifo` of bytes; `TX_WRITE` pushes, `TX_READY` pops |
 | `TX_BYTE` | The low byte of the write data |
+
+### Behavioral implementation
+
+No hand-written device rule. The compact device keeps the same groups,
+each a [compiled gate list](../../basic/1.2.md#compact-parts) of its own gates, with its register port,
+queues and counters in their compact forms ([§ 5.4.1](registers.md),
+[§ 5.4.2](state.md)); control delays come from the structural groups.
+Contract tests compare both forms; the `visual` preset selects the compact
+form.
 
 **Timing.** The port captures a request, then the FIFO accepts its qualified
 write on an execution edge. Its response is held independently of later

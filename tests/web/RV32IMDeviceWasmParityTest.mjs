@@ -15,7 +15,7 @@ for (const file of (await readdir(base, {recursive: true})).filter(f => f.endsWi
   for (const [, alias, test] of source.matchAll(/<!-- simulator-examples: (\S+) (\S+) -->/g))
     cases.push({alias, test});
 }
-assert.equal(cases.length, 24);
+assert.equal(cases.length, 26);
 // Two scenarios that run a guest program (no example table): the bring-up
 // program on the one-bus machine and the Pong short version.
 cases.push({alias: 'computer-system', test: 'ComputerSystemScenarioTest', guest: true},

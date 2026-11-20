@@ -16,7 +16,7 @@ serves a fetch master). Parameters:
 | --- | --- |
 | `access` | `fetch` (reads only) or `data` (reads and writes) |
 | `routes` | Comma-separated `PREFIX@0xBASE+0xBYTES`; a trailing `!` passes the whole address instead of the offset |
-| `pipelined` | Optional, and only `1` is accepted: take the next request at the edge the previous answer is taken, instead of one edge later. A bus description sets it with `"pipelined": true` ([§ 6.3.2](../../accelerator/6.3.md#632-the-pipelined-bus)) |
+| `pipelined` | Optional, and only `1` is accepted: take the next request at the edge the previous answer is taken, instead of one edge later. A bus description sets it with `"pipelined": true` ([5.2.4](pipelined.md)) |
 
 For example `MEMORY_@0x00000000+0x1000,DEVICE_@0x10000000+0x100` gives two
 routes whose ports are named `MEMORY_*` and `DEVICE_*`.
@@ -61,9 +61,47 @@ write that a target has already executed.
 
 Window sizes are aligned powers of two of at least 4 bytes. Duplicate
 prefixes and overlapping windows are rejected at construction. For a local
-window, the output address is the low log2(size) bits, zero-extended to 32;
-there is no run-time subtractor. Write payload validity is the target's
-responsibility; the router validates the operation, address and write mask.
+window, the output address is the low $\log_2(\text{size})$ bits,
+zero-extended to 32; there is no run-time subtractor. Write payload validity
+is the target's responsibility; the router validates the operation, address
+and write mask.
+
+### C++ example
+
+`DECODE` for a request with known bits (unknown bits, or a write with an
+unknown mask, answer Invalid):
+
+```cpp
+#include <cstdint>
+#include <vector>
+
+struct Route {
+    uint32_t base, size;  // an aligned power of two, at least 4 bytes
+    bool local;           // pass the offset instead of the whole address
+};
+struct RouteDecision {
+    int route;  // -1: the router answers the request itself, with STATUS
+    unsigned STATUS;
+    uint32_t ADDR;  // the address the route sees
+};
+
+template <unsigned W>  // 8, 16 or 32
+RouteDecision route_ref(const std::vector<Route>& routes, bool fetch_router, unsigned op, uint32_t addr) {
+    const bool read = op == 0, write = op == 1;
+    if (!(read || (write && !fetch_router)))
+        return {-1, 4, 0};  // Unsupported
+    if (addr & (W / 8 - 1))
+        return {-1, 1, 0};  // Alignment
+    for (size_t i = 0; i < routes.size(); ++i)
+        if ((addr & ~(routes[i].size - 1)) == routes[i].base)
+            return {int(i), 0, routes[i].local ? addr & (routes[i].size - 1) : addr};
+    return {-1, 2, 0};  // Range
+}
+```
+
+This binary function describes the decision the router registers when it
+takes a request. It is not a registered behavioral implementation. The
+request reaches the route one edge later, as the table above says.
 
 ## Implementation
 
@@ -79,8 +117,9 @@ responsibility; the router validates the operation, address and write mask.
 
 ### Behavioral implementation
 
-The compact router runs its own gates as a compiled gate list, with delays
-proven on the same circuit for each parameter set at build time.
+The compact router is a [compiled gate list](../../basic/1.2.md#compact-parts) of its own gates, its
+registers kept as stored bits, with delays proven on the same circuit for
+each parameter set at build time.
 `BusInterconnectTest` drives the gate-level and compiled routers with the
 same random traffic and requires identical outputs at every settle.
 

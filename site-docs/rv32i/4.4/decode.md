@@ -41,6 +41,8 @@ There is no WB-to-read bypass. If the destination is also a source, reads show o
 
 #### C++ example
 
+<!-- cpp-example-uses: ../4.3/instruction-decoder.md -->
+
 Reuse `decode_example::Decoded` and `decode_example::decode` from [4.3.4](../4.3/instruction-decoder.md). Inheritance below forwards **every** decoder output; only the two register-value fields are added. This is the binary, post-reset model of the [register-file contract](../4.3/register-file.md), not a redefinition of instruction decoding.
 
 ```cpp
@@ -53,29 +55,29 @@ struct DecodeInputs {
     uint32_t WB_VALUE;
 };
 struct DecodeOutputs : decode_example::Decoded {
-    uint32_t RS1_VALUE=0, RS2_VALUE=0;
+    uint32_t RS1_VALUE = 0, RS2_VALUE = 0;
 };
 class Decode {
-    std::array<uint32_t,32> registers{};
-    bool previous_clock=false;
+    std::array<uint32_t, 32> registers{};
+    bool previous_clock = false;
 public:
     DecodeOutputs observe(const DecodeInputs& i) const {
-        const auto d=decode_example::decode(i.INSTRUCTION);
+        const auto d = decode_example::decode(i.INSTRUCTION);
         DecodeOutputs out;
-        static_cast<decode_example::Decoded&>(out)=d;
-        out.RS1_VALUE=registers[d.RS1_ADDR];
-        out.RS2_VALUE=registers[d.RS2_ADDR];
+        static_cast<decode_example::Decoded&>(out) = d;
+        out.RS1_VALUE = registers[d.RS1_ADDR];
+        out.RS2_VALUE = registers[d.RS2_ADDR];
         return out;
     }
     DecodeOutputs evaluate(const DecodeInputs& i) {
-        const unsigned rd=(i.INSTRUCTION>>7)&31;
+        const unsigned rd = (i.INSTRUCTION>>7)&31;
         if (i.RST) registers.fill(0);
-        else if (!previous_clock && i.CLK && i.REGISTER_WRITE && rd!=0)
-            registers[rd]=i.WB_VALUE;
-        previous_clock=i.CLK;
+        else if (!previous_clock && i.CLK && i.REGISTER_WRITE && rd != 0)
+            registers[rd] = i.WB_VALUE;
+        previous_clock = i.CLK;
         return observe(i);
     }
-    const std::array<uint32_t,32>& state() const { return registers; }
+    const std::array<uint32_t, 32>& state() const { return registers; }
 };
 }
 ```
@@ -92,7 +94,7 @@ Real simulator x1–x31 start unknown until reset; the simplified array is only 
 
 #### Behavioral implementation
 
-`BehavioralDecodeStage` uses the direct stage evaluator, a 32-word four-state register vector, and timestamped register snapshots. It computes controls through `RV32IDecoder`/`RV32IControl` and implements writes on known rising edges. Both implementations expose `register-state-view` so the visualizer can inspect registers without depending on the internal hierarchy. The family is `rv32i.single-cycle.decode`.
+`BehavioralDecodeStage` uses the direct stage evaluator, a 32-word four-state register vector, and timestamped register snapshots. It computes controls through `RV32IDecoder`/`RV32IControl` and implements writes on known rising edges. Both implementations expose `register-state-view` so the visualizer can inspect registers without depending on the internal hierarchy. The family is `rv32i.single-cycle.decode`. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 

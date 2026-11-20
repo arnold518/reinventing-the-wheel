@@ -19,8 +19,8 @@ Width W, capacity N, and words-per-row K follow [3.1](../architecture.md#width-c
 | Parameter | Default | Meaning / constraints |
 | --- | ---: | --- |
 | `block_words` (B) | 2 | Erase granularity; whole rows, divides N, B ≤ N |
-| `program_ticks` | From the profile | Program pulse; at least `phase_ticks`, at most 10¹² |
-| `erase_ticks` | From the profile | Erase pulse; at least `program_ticks`, at most 10¹³ |
+| `program_ticks` | From the profile | Program pulse; at least `phase_ticks`, at most $10^{12}$ |
+| `erase_ticks` | From the profile | Erase pulse; at least `program_ticks`, at most $10^{13}$ |
 | `phase_ticks` | 32 | Accepted (32…10,000) for compatibility; it no longer sets any timing |
 
 The default simulation starts with every bit erased to one. This is an explicit initial-image assumption; it is not a claim that an arbitrary physical flash chip always contains ones when powered up. No per-cell refresh is required. Persistence across simulator recreation/file storage, wear, disturb, power-loss behavior, and erase/program voltage generation are outside this model.
@@ -78,6 +78,10 @@ Unknown program data cannot undo Q=0; it makes Q=1 unknown. An unknown erase los
 Terminal digital nonvolatile-charge primitive. Program and erase transitions represent storage rules, not floating-gate voltage, tunneling, wear, or disturb. A second behavioral-fidelity copy is not registered.
 
 The visualizer shows the recorded stored bit Q and WL/PROGRAM/ERASE indicators. These are cell signals, not the device controller's busy state, and update when scrubbing backward or forward.
+
+#### Behavioral implementation
+
+No compact form of its own: the compact `NORFlashRow<C>`, `NORFlashStorageBank<W>` and `NORFlash<W>` replace cells together with their rows, keeping the same charge rules.
 
 ### Examples
 
@@ -362,6 +366,10 @@ Only 0→1 CLK is an edge. An unknown CMD is rejected; the address must be binar
 #### Structural implementation
 
 Flip-flops hold the command, address, payload, WEL and status bits; gates decide legality and the next state. The READ chain is a `MemoryDelayLine` with the NOR read interval and a replica of the row decoder; PROGRAM and ERASE chains are the pulse and two recovery delay lines. A one-stage `Synchronizer` samples each chain's end, and a `PowerOnReset` starts the device idle. A gate-level block decoder drives `ERASE_r` for the rows of block `WORD_ADDR / block_words`; because it exposes one erase pin per row, this standalone control keeps the expanded geometry limit. The compact device keeps the same state without those pins (`NORSyncControl`, edge for edge).
+
+#### Behavioral implementation
+
+No compact form of its own: the compact `NORFlash<W>` applies the same command timing, edge for edge, in its own rule.
 
 ### Examples
 

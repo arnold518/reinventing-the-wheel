@@ -15,7 +15,7 @@ Three ideas carry the chapter.
 1. **Do many multiplications at once.** A multiply that takes one bit per
    clock edge ([§ 5.1.1](../system/5.1/arithmetic.md)) is far too slow when a
    layer needs fifty thousand of them. An array multiplier finishes in one
-   combinational pass ([6.1](6.1.md)), and a grid of N × N cells starts N²
+   combinational pass ([§ 5.1.1.6](../system/5.1/arithmetic.md#5116-arraymultiplierw)), and a grid of N × N cells starts $N^2$
    multiply-adds every edge ([6.2](6.2.md)).
 2. **Reuse every number that was fetched.** A weight is loaded into a cell
    once and meets every input that streams past it (*weight-stationary*);
@@ -30,9 +30,9 @@ Three ideas carry the chapter.
 
 | Section | What it covers |
 | --- | --- |
-| [6.1. Arithmetic](6.1.md) | The array multiplier beside the iterative one, the RV32IM core's fast multiplier option, the int8 multiply-add cell, the requantizer |
+| [6.1. Arithmetic](6.1.md) | The int8 multiply-add cell and the requantizer, built on the array multiplier of § 5.1.1 |
 | [6.2. Systolic Array](6.2.md) | N × N weight-stationary cells with input skew and output de-skew |
-| [6.3. Data Movement](6.3.md) | The unit's copy engine (its DMA), and the pipelined bus option |
+| [6.3. Data Movement](6.3.md) | The unit's copy engine (its DMA) |
 | [6.4. Matrix Unit](6.4.md) | The device: registers, commands, buffers, how a layer is computed |
 | [6.5. Networks](6.5.md) | MNIST: a small MLP and CNN, int8 quantization, the guest programs and the machine |
 | [6.6. Experiments](6.6.md) | The CPU alone against the CPU with the unit |
@@ -67,10 +67,8 @@ browser handles:
 
 | Scenario | Section | Opens in |
 | --- | --- | --- |
-| `ArrayMultiplier<4>` | [6.1.1](6.1.md#examples) | Gate |
-| `ArrayMulDivUnit<4>` | [6.1.2](6.1.md#examples_1) | Gate |
-| `MacCell` | [6.1.3](6.1.md#examples_2) | Gate |
-| `Requantizer` | [6.1.4](6.1.md#examples_3) | Gate |
+| `MacCell` | [6.1.1](6.1.md#examples) | Gate |
+| `Requantizer` | [6.1.2](6.1.md#examples_1) | Gate |
 | `SystolicArray<2>` | [6.2](6.2.md#examples) | Gate |
 | `MatrixUnit<4>`: a 2 × 4 → 3 layer | [6.4](6.4.md#examples) | Logic (Gate does not fit a browser) |
 | Accelerator machine: one layer on the CPU and the unit | [6.5](6.5.md#examples) | Compact (a finer unit does not fit 69,671 cycles) |

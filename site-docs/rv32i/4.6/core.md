@@ -46,7 +46,7 @@ The existing family API defaults to `not-taken` and 16 entries. All five policie
 
 Native construction without a build profile can use `Component::create<RV32IFiveStageCore>(name, rv32i::PredictionConfig{...})`. In either path, configure before reset/run. The visualizer's registered program scenarios expose the five policies through the scenario selector; structural/behavioral selection remains a separate control.
 
-## Behavior and grouping
+## Behavior
 
 | Group | Responsibility |
 | --- | --- |
@@ -66,9 +66,15 @@ At every edge, next packets are computed from **old** packets. Explicit bypass p
 
 Reset clears PC, packets, registers, prediction state and execution status; it cancels requester state without erasing endpoint storage. Pausing ENABLE holds architectural progress. Endpoints may finish already accepted transactions while paused; responses remain owned until the core consumes them.
 
-### C++ behavior reference
+### C++ example
 
-The exact binary examples for the added units are compiled from `examples.hpp`: [forwarding](forwarding.md), [load-use](hazards.md), [prediction](prediction.md), [recovery](recovery.md), and [coordination](memory-waits.md). The inherited ALU, packet and writeback examples remain in §4.5. The compact complete-core implementation is `RV32IFiveStageCoreBehavioral.cpp`; it composes those contracts with the one-outstanding requester model. It is not an instruction-at-a-time oracle and cannot advance two stage boundaries on one clock edge.
+How the whole core moves in one cycle is the coordinator's decision, shown here from [memory waits](memory-waits.md): which packet registers capture, which take a bubble, and when fetch and commit may proceed.
+
+```cpp
+--8<-- "site-docs/rv32i/4.6/examples.hpp:coordinator"
+```
+
+The exact binary examples for the other added units are compiled from `examples.hpp`: [forwarding](forwarding.md), [load-use](hazards.md), [prediction](prediction.md) and [recovery](recovery.md). The inherited ALU, packet and writeback examples remain in §4.5. The compact complete-core implementation is `RV32IFiveStageCoreBehavioral.cpp`; it composes those contracts with the one-outstanding requester model. It is not an instruction-at-a-time oracle and cannot advance two stage boundaries on one clock edge.
 
 ## Implementation
 

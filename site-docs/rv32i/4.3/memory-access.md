@@ -43,14 +43,14 @@ A halfword at an odd address, word at a nonzero offset, or `SIZE=3` must **not**
 namespace memory_access_example {
 struct Lanes { uint32_t WORD_ADDR, WORD_WRITE_DATA, READ_DATA; unsigned WRITE_MASK; };
 Lanes lanes(uint32_t address, uint32_t write, uint32_t word, unsigned size, bool sign) {
-    const unsigned offset=address&3;
-    const bool bad=size==3 || (size==1 && (offset&1)) || (size==2 && offset!=0);
-    const uint32_t shifted=word>>(8*offset);
-    uint32_t read=size==0 ? shifted&255 : size==1 ? shifted&65535 : size==2 ? shifted : 0;
-    if (sign && size==0 && (read&128)) read|=0xffffff00U;
-    if (sign && size==1 && (read&32768)) read|=0xffff0000U;
-    const unsigned mask=size==0 ? 1U<<offset : size==1 ? 3U<<(offset&2) : size==2 ? 15 : 0;
-    return {(address&~uint32_t{3})|uint32_t(bad),write<<(8*offset),read,mask};
+    const unsigned offset = address&3;
+    const bool bad = size == 3 || (size == 1 && (offset&1)) || (size == 2 && offset != 0);
+    const uint32_t shifted = word>>(8*offset);
+    uint32_t read = size == 0 ? shifted&255 : size == 1 ? shifted&65535 : size == 2 ? shifted : 0;
+    if (sign && size == 0 && (read&128)) read |= 0xffffff00U;
+    if (sign && size == 1 && (read&32768)) read |= 0xffff0000U;
+    const unsigned mask = size == 0 ? 1U<<offset : size == 1 ? 3U<<(offset&2) : size == 2 ? 15 : 0;
+    return {(address&~uint32_t{3})|uint32_t(bad), write<<(8*offset), read, mask};
 }
 }
 ```
@@ -79,7 +79,7 @@ The internal helpers are fixed structural parts with no state and no behavioral 
 
 #### Behavioral implementation
 
-[`RV32IMemoryLanesBehavioral`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/rv32i/RV32IMemoryLanes.cpp) computes the four outputs with the same lane functions the behavioral cores call (`memoryWordAddress`, `memoryLoadData`, `memoryWriteMask`, and the store shift), with gate-derived output timing when selected through the catalog. It is defined for known binary inputs: if any input bit is `X` or `Z`, every output is unknown. Partial-unknown behavior is specified by the structural gates only.
+[`RV32IMemoryLanesBehavioral`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/rv32i/RV32IMemoryLanes.cpp) computes the four outputs with the same lane functions the behavioral cores call (`memoryWordAddress`, `memoryLoadData`, `memoryWriteMask`, and the store shift), with gate-derived output timing when selected through the catalog. It is defined for known binary inputs: if any input bit is `X` or `Z`, every output is unknown. Partial-unknown behavior is specified by the structural gates only. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 
@@ -133,7 +133,7 @@ Two splitters, two AND gates, and two OR gates evaluate the predicate. It is reg
 
 #### Behavioral implementation
 
-`RV32IMemoryAlignmentBehavioral` evaluates the same four-state gate expression without internal components. It does not coerce unknown bits into a binary integer.
+`RV32IMemoryAlignmentBehavioral` evaluates the same four-state gate expression without internal components. It does not coerce unknown bits into a binary integer. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 
@@ -213,35 +213,35 @@ struct RequestOutputs {
     unsigned BUS_REQ_WRITE_MASK;
 };
 class Request {
-    bool busy=false, sent=false, abandoned=false, previous_clock=false;
-    uint32_t tag=0, address=0, data=0;
-    unsigned op=0, mask=0;
-    bool discard(const RequestInputs& i) const { return busy && (abandoned || tag!=i.TAG); }
+    bool busy = false, sent = false, abandoned = false, previous_clock = false;
+    uint32_t tag = 0, address = 0, data = 0;
+    unsigned op = 0, mask = 0;
+    bool discard(const RequestInputs& i) const { return busy && (abandoned || tag != i.TAG); }
     RequestOutputs outputs(const RequestInputs& i) const {
-        const bool sending=(busy||i.ISSUE)&&!sent&&!i.RST;
-        const bool accepted=sending&&i.BUS_REQ_READY;
-        return {(sent||accepted)&&i.BUS_RSP_VALID&&!discard(i)&&!i.RST,
-                i.BUS_RSP_STATUS!=0,i.BUS_RSP_READ_DATA,
-                sending,(sent||sending)&&(i.TAKE||discard(i))&&!i.RST,
-                busy?op:i.OP,busy?address:i.ADDR,busy?data:i.WRITE_DATA,busy?mask:i.WRITE_MASK};
+        const bool sending = (busy || i.ISSUE) && !sent && !i.RST;
+        const bool accepted = sending && i.BUS_REQ_READY;
+        return {(sent || accepted) && i.BUS_RSP_VALID && !discard(i) && !i.RST,
+                i.BUS_RSP_STATUS != 0, i.BUS_RSP_READ_DATA,
+                sending, (sent || sending) && (i.TAKE || discard(i)) && !i.RST,
+                busy?op:i.OP, busy?address:i.ADDR, busy?data:i.WRITE_DATA, busy?mask:i.WRITE_MASK};
     }
 public:
     RequestOutputs observe(const RequestInputs& i) const { return outputs(i); }
     RequestOutputs evaluate(const RequestInputs& i) {
         if (i.RST) {
-            busy=sent=abandoned=false; tag=address=data=0; op=mask=0;
+            busy = sent = abandoned = false; tag = address = data = 0; op = mask = 0;
         } else if (!previous_clock && i.CLK) {
-            const auto before=outputs(i);
-            if (before.BUS_RSP_READY && i.BUS_RSP_VALID) busy=sent=abandoned=false;
+            const auto before = outputs(i);
+            if (before.BUS_RSP_READY && i.BUS_RSP_VALID) busy = sent = abandoned = false;
             else if (!busy && i.ISSUE) {
-                busy=true; sent=before.BUS_REQ_VALID&&i.BUS_REQ_READY; abandoned=false;
-                tag=i.TAG; address=i.ADDR; data=i.WRITE_DATA; op=i.OP; mask=i.WRITE_MASK;
+                busy = true; sent = before.BUS_REQ_VALID && i.BUS_REQ_READY; abandoned = false;
+                tag = i.TAG; address = i.ADDR; data = i.WRITE_DATA; op = i.OP; mask = i.WRITE_MASK;
             } else if (busy) {
-                abandoned=discard(i);
-                if (before.BUS_REQ_VALID && i.BUS_REQ_READY) sent=true;
+                abandoned = discard(i);
+                if (before.BUS_REQ_VALID && i.BUS_REQ_READY) sent = true;
             }
         }
-        previous_clock=i.CLK;
+        previous_clock = i.CLK;
         return outputs(i);
     }
 };
@@ -281,7 +281,7 @@ Response data is wired straight from `BUS_RSP_READ_DATA` to `READ_DATA`; there i
 
 #### Behavioral implementation
 
-[`RV32IMemoryRequestBehavioral`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/rv32i/RV32IMemoryRequest.cpp) holds its own four-state `BUSY`, `SENT`, and `ABANDONED` bits and saved request fields. It evaluates the request, response, tag-comparison, and register rules used by the structural requester, including uncertain inputs. The compact cores use the separate binary [`MemoryRequestState`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/rv32i/RV32IMemoryRequestModel.hpp) for their instruction and data requests. Catalog-selected outputs follow the requester’s characterized combinational or clock-to-output delays. Fault is still the OR of the status bits and response data is passed through unchanged.
+[`RV32IMemoryRequestBehavioral`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/rv32i/RV32IMemoryRequest.cpp) holds its own four-state `BUSY`, `SENT`, and `ABANDONED` bits and saved request fields. It evaluates the request, response, tag-comparison, and register rules used by the structural requester, including uncertain inputs. The compact cores use the separate binary [`MemoryRequestState`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/rv32i/RV32IMemoryRequestModel.hpp) for their instruction and data requests. Catalog-selected outputs follow the requester’s characterized combinational or clock-to-output delays. Fault is still the OR of the status bits and response data is passed through unchanged. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 Request presence, reset qualification and response validity are prepared before the late `TAKE`/discard decision. This shortens the combinational completion path without adding a cycle or changing when either handshake is accepted.
 

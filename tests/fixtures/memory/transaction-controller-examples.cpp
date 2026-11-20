@@ -1,9 +1,12 @@
 // Executed after the exact transaction-port excerpt of site-docs/memory/transactions.md.
+#include "MemoryEndpointEngine.hpp"
 #include <cassert>
 #include <iostream>
 
 namespace {
-using namespace circuit::memory;
+// The excerpt's own four-state types; the operation codes from the project.
+using namespace memory_example;
+using circuit::memory::Operation;
 
 template<std::size_t W>
 Request request(Operation op, std::uint32_t address, std::uint32_t value = 0) {

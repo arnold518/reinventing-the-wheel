@@ -495,7 +495,7 @@ void BuiltinComponentCatalogInventoryTest::verifyResults() {
         expected_types.insert("Decoder<"+std::to_string(bits)+(suppress?",zero-disabled>":">"));
     // Chapter 6: the accelerator parts.
     for(const std::string w:{"4","8","16","32"}){expected_types.insert("ArrayMultiplier<"+w+">");expected_types.insert("ArrayMulDivUnit<"+w+">");}
-    expected_types.insert("MacCell");expected_types.insert("Requantizer");
+    expected_types.insert("MacCell");expected_types.insert("Requantizer");expected_types.insert("RequantizerPipelined");
     for(const std::string n:{"2","4","8","16"})expected_types.insert("SystolicArray<"+n+">");
     for(const std::string n:{"4","8","16"})expected_types.insert("MatrixUnit<"+n+">");
     // Chapter 7: the float blocks at the sizes the FP16/FP32 units use, and the units.
@@ -507,6 +507,7 @@ void BuiltinComponentCatalogInventoryTest::verifyResults() {
     for(const std::string t:{"FloatRegisterFile","RV32IMFDecodeControlUnit","RV32IMFDecodeStage","RV32IMFExecuteStage","RV32IMFFiveStageCore"})
         expected_types.insert(t);
     expected_types.insert("DotProductUnit<2>");expected_types.insert("DotProductUnit<4>");
+    expected_types.insert("DotProductUnitPipelined<2>");expected_types.insert("DotProductUnitPipelined<4>");
     expected_types.insert("TensorCore<2,2,2>");expected_types.insert("TensorCore<4,4,4>");
     expected_types.insert("FloatConvert<FP16,FP32>");expected_types.insert("FloatConvert<FP32,FP16>");
     for(const std::string unit:{"FloatAdder","FloatMultiplier","FloatFma","FloatFmaPipelined","FloatDivSqrt","FloatCompare","FloatClassify","FloatToInt","IntToFloat"})

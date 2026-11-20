@@ -20,8 +20,11 @@ using namespace detail::timing;
 // work out because it comes from a leaf that is not a gate. Such a bit is
 // timed by that leaf's own delays; only its value is left open.
 constexpr uint8_t UNKNOWN = 2, OPAQUE = 3;
-// Every change of an input walks the whole list; whole cores stay on their tables.
+// Every change of an input walks the whole list; whole cores stay on their
+// tables. Counted are the nodes walked: zero-delay wiring is passed through.
 constexpr size_t LARGEST_TWIN = 60000;
+// The graph is first built whole; a part far beyond the limit is refused before that.
+constexpr size_t LARGEST_GRAPH = 4 * LARGEST_TWIN;
 // How many of a leaf's latest input bits have every value tried (2^n evaluations).
 constexpr size_t LEAF_BITS_TRIED = 6;
 
@@ -185,6 +188,9 @@ public:
         auto& m = dynamic_cast<Memory&>(*state);
         m.dirty_words.assign(in.size(), 0);
         for (auto& word : m.dirty_words) word = in.u64();
+        // Saved between changes, so no gate is waiting; a save from before
+        // wiring was passed through has more words.
+        if (incremental_ready_) m.dirty_words.assign((order.size() + 63) / 64, 0);
         m.value = in.bytes();
         m.held = in.bytes();
         in.expectSize(m.held, flops.size(), "gate-list flip-flops");
@@ -372,7 +378,7 @@ std::shared_ptr<const circuit::DelayTwin> buildDelayTwin(const std::shared_ptr<C
     if (!graph.parts.empty()) return no("a memory endpoint inside");
     for (const auto& hub : graph.hubs) if (hub.launch != NEVER) return no("a leaf with a clock that is not a flip-flop");
     if (graph.self_timed || graph.clock_inputs.size() > 1) return no("more than one clock, or a part that times itself");
-    if (graph.nodes.size() > LARGEST_TWIN) return no(std::to_string(graph.nodes.size()) + " gate nodes");
+    if (graph.nodes.size() > LARGEST_GRAPH) return no(std::to_string(graph.nodes.size()) + " graph nodes");
     auto twin = std::make_shared<GateTwin>();
     const auto flops_of = [&](size_t index) -> GateTwin::Flop& {
         if (twin->flops.size() <= index) twin->flops.resize(index + 1);
@@ -480,6 +486,36 @@ std::shared_ptr<const circuit::DelayTwin> buildDelayTwin(const std::shared_ptr<C
     // An input the graph treats as a constant would hide its changes.
     for (const auto& bits : twin->input_nodes) for (const int node : bits)
         if (node >= 0 && graph.nodes[node].kind != Kind::Source && twin->flops.empty()) return no("an input the graph holds constant");
+    // A zero-delay buffer (a Rewire, or a word gate's split and join) gives
+    // its input's value at its input's time, so a gate may read that input
+    // directly. Such a buffer stays in the list only where something other
+    // than a gate reads it: an output, a flip-flop or a leaf.
+    {
+        std::vector<uint8_t> root_input(twin->gates.size(), 0);
+        for (const auto& bits : twin->input_nodes) for (const int node : bits) if (node >= 0) root_input[node] = 1;
+        const auto passes = [&](int node) {
+            return node >= 0 && !root_input[node] && twin->gates[node].kind == Kind::Buf && twin->gates[node].delay == 0;
+        };
+        const auto through = [&](int node) {
+            while (passes(node)) node = twin->gates[node].a;
+            return node;
+        };
+        std::vector<uint8_t> read(twin->gates.size(), 0);
+        const auto keep = [&](int node) { if (node >= 0) read[node] = 1; };
+        for (const auto& bits : twin->output_nodes) for (const int node : bits) keep(node);
+        for (const auto& f : twin->flops) { keep(f.d); keep(f.reset); }
+        for (const auto& leaf : twin->leaves) for (const auto& input : leaf.inputs)
+            for (unsigned bit = 0; bit < input.width; ++bit) keep(input.first + int(bit));
+        for (const int node : twin->order) {
+            auto& gate = twin->gates[node];
+            if (gate.kind == Kind::Hub) continue;
+            gate.a = through(gate.a);
+            if (gate.b >= 0) gate.b = through(gate.b);
+        }
+        std::erase_if(twin->order, [&](int node) { return passes(node) && !read[node]; });
+    }
+    if (twin->order.size() > LARGEST_TWIN) return no(std::to_string(twin->order.size()) + " gate nodes");
+    if (why) *why = std::to_string(twin->order.size()) + " gate nodes";
     twin->prepareIncremental();
     // Values are exact for plain gates only: no flip-flops, and no leaf (a
     // memory primitive may hold state the list does not see).

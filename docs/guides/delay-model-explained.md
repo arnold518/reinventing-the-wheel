@@ -395,12 +395,18 @@ Details:
 
 A part gets **no** gate list if its gate-level form has a loop, a stored state
 that is not a plain flip-flop, more than one clock, a part that times itself,
-or more than 60,000 gate nodes. Those are listed with the reason in
+or more than 60,000 nodes for a change to walk. Zero-delay wiring (a Rewire,
+a word gate's split and join) gives its input's value at its input's time,
+so gates read straight through it and it is not counted; the limit is about
+60,000 gates. Those are listed with the reason in
 `NoGateList.generated.inc` so that no run pays for building their gates just
 to find that out:
 
-- the three cores and the single-cycle system (82,765 to 121,327 nodes);
-- 41 memory parts that time themselves or contain cells that do;
+- the four whole RV32I cores, kept off by rule (their 21,000 to 40,000 nodes
+  would be walked at every change, and their flip-flops would join every
+  saved machine), and the single-cycle system;
+- the 8 × 8 and 16 × 16 systolic arrays (too large);
+- the memory parts that time themselves or contain cells that do;
 - the register file, by measurement: it gained nothing from its list, and
   because gate-level cores keep the register file compact, the large list made
   every such run 21% slower.
@@ -689,7 +695,7 @@ each with its measured share and the reason:
 
 | Parts | Share | Reason |
 | --- | ---: | --- |
-| Single-cycle and baseline cores as whole parts | 54%, 59% | Too large for a gate list |
+| Single-cycle and baseline cores as whole parts | 54%, 59% | Whole cores stay on their tables |
 | DRAM and NOR-flash banks | 56% to 69% | Their cells are not gates |
 | 16 SRAM, ROM and NOR-flash controllers and endpoints | 57% to 67% | They time themselves, so no gate list; after a clock edge they answer at the latest time their table allows |
 

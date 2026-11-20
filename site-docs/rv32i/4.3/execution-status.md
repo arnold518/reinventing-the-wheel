@@ -81,40 +81,40 @@ struct Outputs {
     unsigned TRAP_CAUSE;
 };
 class Status {
-    bool halted=false, trapped=false, previous_clock=false;
-    unsigned cause=0;
+    bool halted = false, trapped = false, previous_clock = false;
+    unsigned cause = 0;
     struct Decision { Outputs pins; bool halt, trap; unsigned next_cause; };
     Decision decide(const Inputs& i) const {
-        const bool mis=i.MEM_SIZE==3 || (i.MEM_SIZE==1 && (i.ALU_ADDRESS&1))
-                       || (i.MEM_SIZE==2 && (i.ALU_ADDRESS&3));
-        const bool active=!i.RST && i.ENABLE && !halted && !trapped;
-        const bool request=active && i.IMEM_READY && i.LEGAL && !i.PC_MISALIGNED
+        const bool mis = i.MEM_SIZE == 3 || (i.MEM_SIZE == 1 && (i.ALU_ADDRESS&1))
+                       || (i.MEM_SIZE == 2 && (i.ALU_ADDRESS&3));
+        const bool active = !i.RST && i.ENABLE && !halted && !trapped;
+        const bool request = active && i.IMEM_READY && i.LEGAL && !i.PC_MISALIGNED
             && !i.IMEM_FAULT && !i.TRAP_REQUEST && !i.HALT_REQUEST && (i.MEM_READ || i.MEM_WRITE);
-        const bool attempt=active && i.IMEM_READY && (!request || i.DMEM_READY);
-        bool halt=false, trap=false;
-        unsigned next=0;
+        const bool attempt = active && i.IMEM_READY && (!request || i.DMEM_READY);
+        bool halt = false, trap = false;
+        unsigned next = 0;
         if (attempt) {
-            if (i.PC_MISALIGNED) { trap=true; next=3; }
-            else if (i.IMEM_FAULT) { trap=true; next=4; }
-            else if (!i.LEGAL || i.TRAP_REQUEST) { trap=true; next=!i.LEGAL ? 1 : i.DECODE_TRAP_CAUSE; }
-            else if (i.HALT_REQUEST) halt=true;
-            else if (request && mis) { trap=true; next=i.MEM_WRITE ? 7 : 5; }
-            else if (request && i.DMEM_FAULT) { trap=true; next=i.MEM_WRITE ? 8 : 6; }
-            else if (i.TARGET_MISALIGNED) { trap=true; next=3; }
+            if (i.PC_MISALIGNED) { trap = true; next = 3; }
+            else if (i.IMEM_FAULT) { trap = true; next = 4; }
+            else if (!i.LEGAL || i.TRAP_REQUEST) { trap = true; next = !i.LEGAL ? 1 : i.DECODE_TRAP_CAUSE; }
+            else if (i.HALT_REQUEST) halt = true;
+            else if (request && mis) { trap = true; next = i.MEM_WRITE ? 7 : 5; }
+            else if (request && i.DMEM_FAULT) { trap = true; next = i.MEM_WRITE ? 8 : 6; }
+            else if (i.TARGET_MISALIGNED) { trap = true; next = 3; }
         }
-        const bool normal=attempt && !halt && !trap;
-        return {{normal,normal && i.REG_WRITE,request,halted,trapped,mis,attempt,active,cause},halt,trap,next};
+        const bool normal = attempt && !halt && !trap;
+        return {{normal, normal && i.REG_WRITE, request, halted, trapped, mis, attempt, active, cause}, halt, trap, next};
     }
 public:
     Outputs observe(const Inputs& i) const { return decide(i).pins; }
     Outputs evaluate(const Inputs& i) {
-        if (i.RST) { halted=trapped=false; cause=0; }
+        if (i.RST) { halted = trapped = false; cause = 0; }
         else if (!previous_clock && i.CLK) {
-            const auto event=decide(i);
-            if (event.trap) { trapped=true; cause=event.next_cause; }
-            else if (event.halt) halted=true;
+            const auto event = decide(i);
+            if (event.trap) { trapped = true; cause = event.next_cause; }
+            else if (event.halt) halted = true;
         }
-        previous_clock=i.CLK;
+        previous_clock = i.CLK;
         return decide(i).pins;
     }
 };
@@ -135,7 +135,7 @@ Each `PRIORITY_*` child is a fixed structural `RV32IStatusPriority` with one-bit
 
 #### Behavioral implementation
 
-`RV32IExecutionStatusBehavioral` computes the same priority decision, updates four-state stored status at reset/edges, and recomputes outputs. Both forms are registered as `rv32i.execution-status`.
+`RV32IExecutionStatusBehavioral` computes the same priority decision, updates four-state stored status at reset/edges, and recomputes outputs. Both forms are registered as `rv32i.execution-status`. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 

@@ -28,7 +28,7 @@ OUT_PC is the current PC; OUT_INSTRUCTION directly follows IMEM_READ_DATA. FETCH
 
 ### C++ example
 
-The examples use the [shared Packet definition](core.md#binary-example-types). Fetch writes only the three IF/ID fields and validity. This model contains no instruction storage or pending request.
+The examples use the [shared Packet definition](core.md#c-example). Fetch writes only the three IF/ID fields and validity. This model contains no instruction storage or pending request.
 
 ```cpp
 --8<-- "site-docs/rv32i/4.5/examples.hpp:fetch"

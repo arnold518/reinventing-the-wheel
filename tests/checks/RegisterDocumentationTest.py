@@ -48,7 +48,8 @@ pages += [ROOT / "README.md", ROOT / "mkdocs.yml"]
 for page in pages:
     match = retired.search(page.read_text())
     assert match is None, (page, match.group() if match else None)
-snippet, = re.findall(r"```cpp\n(.*?)\n```", source, re.S)
+# The Register<W> example and the ClockedStateBit example that builds on it.
+snippet = "\n".join(re.findall(r"```cpp\n(.*?)\n```", source, re.S))
 harness = r'''
 #include "tests/MemoryComponentTests.hpp"
 #include <iostream>

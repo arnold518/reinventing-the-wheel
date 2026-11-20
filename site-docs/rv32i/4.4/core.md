@@ -70,6 +70,14 @@ The core retains its existing EBREAK-as-halt and terminal-trap conventions. Ther
 
 #### C++ example
 
+<!-- cpp-example-uses: ../4.3/execution-status.md -->
+<!-- cpp-example-uses: fetch.md -->
+<!-- cpp-example-uses: decode.md -->
+<!-- cpp-example-uses: execute.md -->
+<!-- cpp-example-uses: memory.md -->
+<!-- cpp-example-uses: writeback.md -->
+<!-- cpp-example-uses: next-pc.md -->
+
 This binary composition uses all six examples in 4.4 plus `status_example::Status` from [4.3.6](../4.3/execution-status.md). Their 4.3 dependencies are unchanged. `observe` only evaluates combinational outputs; `evaluate` applies reset or a clock transition. Call evaluate after inputs change, starting with reset asserted. External zero-wait endpoints supply the current read words/status and own their storage. Capture an authorized store using the same pre-edge outputs as the core.
 
 The important ordering is **observe every input from old state, then update all state owners, then observe the new outputs**. The C++ call order therefore cannot feed a newly written register into the same instruction's PC calculation. This is a binary reference composition, not the production core's event-driven implementation.
@@ -80,7 +88,7 @@ struct CoreInputs {
     bool CLK, RST, ENABLE;
     uint32_t IMEM_RSP_READ_DATA, DMEM_RSP_READ_DATA;
     unsigned IMEM_RSP_STATUS, DMEM_RSP_STATUS;
-    bool IMEM_REQ_READY=true, DMEM_REQ_READY=true, IMEM_RSP_VALID=true, DMEM_RSP_VALID=true;
+    bool IMEM_REQ_READY = true, DMEM_REQ_READY = true, IMEM_RSP_VALID = true, DMEM_RSP_VALID = true;
 };
 struct CoreOutputs {
     uint32_t PC;
@@ -91,8 +99,8 @@ struct CoreOutputs {
     unsigned DMEM_REQ_WRITE_MASK;
     bool IMEM_REQ_VALID, DMEM_REQ_VALID;
     unsigned DMEM_REQ_OP;
-    unsigned IMEM_REQ_OP=0, IMEM_REQ_WRITE_DATA=0, IMEM_REQ_WRITE_MASK=0;
-    bool IMEM_RSP_READY=true, DMEM_RSP_READY=true;
+    unsigned IMEM_REQ_OP = 0, IMEM_REQ_WRITE_DATA = 0, IMEM_REQ_WRITE_MASK = 0;
+    bool IMEM_RSP_READY = true, DMEM_RSP_READY = true;
 };
 class Core {
     Fetch fetch;
@@ -108,47 +116,47 @@ class Core {
     };
     Signals settle(const CoreInputs& i) const {
         Signals s{};
-        s.fi={i.CLK,i.RST,false,false,0,i.IMEM_RSP_READ_DATA,i.IMEM_RSP_STATUS!=0};
-        auto f=fetch.observe(s.fi);
-        s.di={f.INSTRUCTION,i.CLK,i.RST,false,0};
-        const auto d=decode.observe(s.di);
-        const auto e=execute({f.PC,d.RS1_VALUE,d.RS2_VALUE,d.IMM,
-            d.ALU_OP,d.ALU_A_SEL,d.ALU_B_SEL,d.BRANCH_TYPE,d.JUMP_TYPE});
-        s.mi={false,false,d.MEM_WRITE,d.LOAD_SIGN_EXTEND,
-              e.ALU_RESULT,d.RS2_VALUE,d.MEM_SIZE,i.DMEM_RSP_READ_DATA,i.DMEM_RSP_STATUS!=0};
-        auto m=memory.observe(s.mi);
-        const auto w=writeback({e.ALU_RESULT,m.READ_DATA,f.PC_PLUS_4,d.WRITEBACK_SEL});
-        const auto n=next_pc({f.PC_PLUS_4,e.CONTROL_TARGET,e.BRANCH_TAKEN,d.JUMP_TYPE});
-        s.si={i.CLK,i.RST,i.ENABLE,d.LEGAL,d.REG_WRITE,d.MEM_READ,d.MEM_WRITE,
-              d.HALT_REQUEST,d.TRAP_REQUEST,d.DECODE_TRAP_CAUSE,e.ALU_RESULT,d.MEM_SIZE,
-              f.PC_MISALIGNED,n.TARGET_MISALIGNED,f.DONE,f.FAULT,m.DONE,m.FAULT};
-        const auto c=status.observe(s.si);
-        s.fi.ISSUE=c.FETCH_REQUEST_ACTIVE;
-        s.fi.PC_WRITE=c.PC_WRITE;
-        s.fi.NEXT_PC=n.NEXT_PC;
-        s.di.REGISTER_WRITE=c.REGISTER_WRITE;
-        s.di.WB_VALUE=w.WB_VALUE;
-        s.mi.ISSUE=c.MEMORY_REQUEST_ACTIVE;
-        s.mi.COMMIT=true; // Endpoint validation suppresses invalid writes.
+        s.fi = {i.CLK, i.RST, false, false, 0, i.IMEM_RSP_READ_DATA, i.IMEM_RSP_STATUS != 0};
+        auto f = fetch.observe(s.fi);
+        s.di = {f.INSTRUCTION, i.CLK, i.RST, false, 0};
+        const auto d = decode.observe(s.di);
+        const auto e = execute({f.PC, d.RS1_VALUE, d.RS2_VALUE, d.IMM,
+            d.ALU_OP, d.ALU_A_SEL, d.ALU_B_SEL, d.BRANCH_TYPE, d.JUMP_TYPE});
+        s.mi = {false, false, d.MEM_WRITE, d.LOAD_SIGN_EXTEND,
+              e.ALU_RESULT, d.RS2_VALUE, d.MEM_SIZE, i.DMEM_RSP_READ_DATA, i.DMEM_RSP_STATUS != 0};
+        auto m = memory.observe(s.mi);
+        const auto w = writeback({e.ALU_RESULT, m.READ_DATA, f.PC_PLUS_4, d.WRITEBACK_SEL});
+        const auto n = next_pc({f.PC_PLUS_4, e.CONTROL_TARGET, e.BRANCH_TAKEN, d.JUMP_TYPE});
+        s.si = {i.CLK, i.RST, i.ENABLE, d.LEGAL, d.REG_WRITE, d.MEM_READ, d.MEM_WRITE,
+              d.HALT_REQUEST, d.TRAP_REQUEST, d.DECODE_TRAP_CAUSE, e.ALU_RESULT, d.MEM_SIZE,
+              f.PC_MISALIGNED, n.TARGET_MISALIGNED, f.DONE, f.FAULT, m.DONE, m.FAULT};
+        const auto c = status.observe(s.si);
+        s.fi.ISSUE = c.FETCH_REQUEST_ACTIVE;
+        s.fi.PC_WRITE = c.PC_WRITE;
+        s.fi.NEXT_PC = n.NEXT_PC;
+        s.di.REGISTER_WRITE = c.REGISTER_WRITE;
+        s.di.WB_VALUE = w.WB_VALUE;
+        s.mi.ISSUE = c.MEMORY_REQUEST_ACTIVE;
+        s.mi.COMMIT = true; // Endpoint validation suppresses invalid writes.
         // Enables do not alter the old-state data candidates.
-        f=fetch.observe(s.fi);
-        m=memory.observe(s.mi);
-        s.out={f.PC,c.HALTED,c.TRAPPED,c.TRAP_CAUSE,c.INSTRUCTION_ATTEMPT,
-               f.IMEM_WORD_ADDR*4,m.DMEM_WORD_ADDR*4,m.DMEM_WRITE_DATA,m.DMEM_WRITE_MASK,
-               f.IMEM_READ_EN,m.DMEM_READ_EN||m.DMEM_WE,unsigned(m.DMEM_WE)};
+        f = fetch.observe(s.fi);
+        m = memory.observe(s.mi);
+        s.out = {f.PC, c.HALTED, c.TRAPPED, c.TRAP_CAUSE, c.INSTRUCTION_ATTEMPT,
+               f.IMEM_WORD_ADDR*4, m.DMEM_WORD_ADDR*4, m.DMEM_WRITE_DATA, m.DMEM_WRITE_MASK,
+               f.IMEM_READ_EN, m.DMEM_READ_EN || m.DMEM_WE, unsigned(m.DMEM_WE)};
         return s;
     }
 public:
     CoreOutputs observe(const CoreInputs& i) const { return settle(i).out; }
     CoreOutputs evaluate(const CoreInputs& i) {
-        const auto before=settle(i); // Freeze ALL capture inputs before any update.
+        const auto before = settle(i); // Freeze ALL capture inputs before any update.
         fetch.evaluate(before.fi);
         decode.evaluate(before.di);
         memory.evaluate(before.mi);
         status.evaluate(before.si);
         return observe(i);
     }
-    const std::array<uint32_t,32>& registers() const { return decode.state(); }
+    const std::array<uint32_t, 32>& registers() const { return decode.state(); }
 };
 }
 ```

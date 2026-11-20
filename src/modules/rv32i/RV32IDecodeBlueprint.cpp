@@ -16,7 +16,8 @@ using namespace rv32i::pipeline_stages;
 
 #include "RV32IExtensionAssembly.hpp"
 namespace rv32i::detail {
-std::shared_ptr<IOComponent> buildDecodeBlueprint(IOComponent& root,ComponentBuilder& builder,const circuit::ComponentFamily& control) {
+std::shared_ptr<IOComponent> buildDecodeBlueprint(IOComponent& root,ComponentBuilder& builder,const circuit::ComponentFamily& control,
+    const std::function<std::shared_ptr<IOComponent>(ComponentBuilder&)>& extra_hazard) {
     std::shared_ptr<IOComponent> register_file;
 
     circuit::detail::StructuralWiring w(builder);
@@ -26,6 +27,7 @@ std::shared_ptr<IOComponent> buildDecodeBlueprint(IOComponent& root,ComponentBui
         circuit::storage::registerFile(32,32), "REGISTER_FILE");
     const auto hazard = builder.add(
         circuit::families::RV32IHazardDetectionUnit, "HAZARD");
+    const auto extra = extra_hazard ? extra_hazard(builder) : nullptr;
     const auto bypass = builder.addNewComponent<RV32IWritebackBypass>("WB_BYPASS");
     builder.addNewComponent<Mux<2,32>>("RS1_MUX");
     builder.addNewComponent<Mux<2,32>>("RS2_MUX");
@@ -133,7 +135,17 @@ std::shared_ptr<IOComponent> buildDecodeBlueprint(IOComponent& root,ComponentBui
         {root.getOutputPin<32>("OUT_RS1_VALUE")});
     w.connect(builder.getOutputPin<Mux<2,32>, 32>("RS2_MUX", "OUT"),
         {root.getOutputPin<32>("OUT_RS2_VALUE")});
-    w.connect(hazard->getOutputPin("LOAD_USE_HAZARD"), {root.getOutputPin("LOAD_USE_HAZARD")});
+    if (extra) {
+        w.connect(root.getInputPin("IN_VALID"), {extra->getInputPin("ID_VALID")});
+        w.connect(root.getInputPin<32>("IN_INSTRUCTION"), {extra->getInputPin<32>("INSTRUCTION")});
+        w.connect(root.getInputPin("EX_VALID"), {extra->getInputPin("EX_VALID")});
+        w.connect(builder.getOutputPin<Rewire, 5>("EX_ADDRESSES_UNPACK", "RD"), {extra->getInputPin<5>("EX_RD")});
+        w.connect(builder.getOutputPin<Rewire>("EX_CONTROL_UNPACK", "MEM_READ"), {extra->getInputPin("EX_MEM_READ")});
+        w.connect(w.binary<ORGate>("LOAD_USE_HAZARD_ANY", hazard->getOutputPin("LOAD_USE_HAZARD"), extra->getOutputPin("HAZARD")),
+            {root.getOutputPin("LOAD_USE_HAZARD")});
+    } else {
+        w.connect(hazard->getOutputPin("LOAD_USE_HAZARD"), {root.getOutputPin("LOAD_USE_HAZARD")});
+    }
 
     w.connect(builder.getOutputPin<Rewire>("FETCH_STATUS_UNPACK", "PC_MISALIGNED"),
         {builder.getInputPin<ORGate>("TERMINAL_REASON_1", "A")});

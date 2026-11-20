@@ -52,16 +52,16 @@ struct FetchOutputs {
     bool IMEM_READ_EN;
 };
 class Fetch {
-    uint32_t pc=0;
-    bool previous_clock=false;
+    uint32_t pc = 0;
+    bool previous_clock = false;
 public:
     FetchOutputs observe(const FetchInputs& i) const {
-        return {pc,pc+4,i.IMEM_READ_DATA,true,i.IMEM_FAULT,bool(pc&3),pc>>2,i.ISSUE};
+        return {pc, pc+4, i.IMEM_READ_DATA, true, i.IMEM_FAULT, bool(pc&3), pc>>2, i.ISSUE};
     }
     FetchOutputs evaluate(const FetchInputs& i) {
-        if(i.RST) pc=0;
-        else if(!previous_clock&&i.CLK&&i.PC_WRITE) pc=i.NEXT_PC;
-        previous_clock=i.CLK;
+        if (i.RST) pc = 0;
+        else if (!previous_clock && i.CLK && i.PC_WRITE) pc = i.NEXT_PC;
+        previous_clock = i.CLK;
         return observe(i);
     }
 };
@@ -80,7 +80,7 @@ Equivalence checks cover binary operation after reset. Instruction/fault bits ar
 
 #### Behavioral implementation
 
-The Fetch branch of BehavioralStage stores PC and previous clock, then publishes the same direct outputs. Both forms are registered as `rv32i.single-cycle.fetch`.
+The Fetch branch of BehavioralStage stores PC and previous clock, then publishes the same direct outputs. Both forms are registered as `rv32i.single-cycle.fetch`. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 

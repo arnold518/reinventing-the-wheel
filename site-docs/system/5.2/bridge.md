@@ -59,6 +59,69 @@ the transaction wires. It forwards `X`/`Z` too. In registered mode, legal
 binary handshake traffic after reset is the system operating boundary;
 there is no timeout or conversion of unknown controls into an error status.
 
+### C++ example
+
+The registered form, as the table above:
+
+```cpp
+#include <cstdint>
+
+struct Request {
+    unsigned op;
+    uint32_t addr, data, mask;
+};
+struct Answer {
+    uint32_t data;
+    unsigned status;
+};
+
+struct BridgeRef {
+    enum State { Idle, HoldingRequest, Waiting, HoldingAnswer } state = Idle;
+    Request request{};  // M_REQ_* while HoldingRequest
+    Answer answer{};    // S_RSP_* while HoldingAnswer
+
+    bool S_REQ_READY() const { return state == Idle; }
+    bool M_REQ_VALID() const { return state == HoldingRequest; }
+    bool M_RSP_READY() const { return state == Waiting; }
+    bool S_RSP_VALID() const { return state == HoldingAnswer; }
+
+    // One rising edge of CLK.
+    void edge(bool rst, bool s_req_valid, const Request& s_req, bool m_req_ready,
+              bool m_rsp_valid, const Answer& m_rsp, bool s_rsp_ready) {
+        if (rst) {
+            state = Idle;  // an unfinished transfer is dropped
+            return;
+        }
+        switch (state) {
+        case Idle:
+            if (s_req_valid) {
+                request = s_req;
+                state = HoldingRequest;
+            }
+            break;
+        case HoldingRequest:
+            if (m_req_ready)
+                state = Waiting;
+            break;
+        case Waiting:
+            if (m_rsp_valid) {
+                answer = m_rsp;
+                state = HoldingAnswer;
+            }
+            break;
+        case HoldingAnswer:
+            if (s_rsp_ready)
+                state = Idle;
+            break;
+        }
+    }
+};
+```
+
+This model describes the outputs after each edge. It is not a registered
+behavioral implementation. The pass-through form is a wire for every
+signal.
+
 ### Why the address is not changed
 
 The system bus passes the whole peripheral window (`"local": false`) to
@@ -78,8 +141,8 @@ arrives).
 
 ### Behavioral implementation
 
-Both forms compile the bridge's own gates to a gate list with delays proven
-on them.
+Both forms are a [compiled gate list](../../basic/1.2.md#compact-parts) of the bridge's own gates, the
+registered form's registers kept as stored bits, on delays proven on them.
 
 **Timing.** Pass-through links are zero-delay rewires. In registered mode,
 the fields and state must meet their register setup/hold constraints; the

@@ -323,6 +323,10 @@ The pair starts `(X,X)`. The example covers all binary control combinations, inc
 
 A **memory primitive**: the explicit abstraction boundary for shared bitline behavior, with state recording through ordinary output wires. There is no multi-driver net resolver, capacitance, voltage, transistor strength, or leakage model. No separate compact implementation is registered because this primitive already performs direct evaluation.
 
+#### Behavioral implementation
+
+No compact form of its own: it is a digital primitive already, and the compact `SRAMStorageBank<W>` and `SRAM<W>` replace the columns together with the rows.
+
 ### Examples
 
 <!-- simulator-examples: sram-bitline-pair SRAMBitlinePairTest -->
@@ -676,6 +680,10 @@ X/Z or a noncomplementary pair cannot produce a known bit. This model does not c
 
 A memory primitive. It provides the sensing boundary used by the structural device; there is no separate behavioral replacement.
 
+#### Behavioral implementation
+
+No compact form of its own: it is a digital primitive already, and the compact `SRAM<W>` senses with its own rule.
+
 ### Examples
 
 <!-- simulator-examples: sram-sense-amplifier SRAMSenseAmplifierTest -->
@@ -876,6 +884,10 @@ delay line with a replica of the sense path; and the output path. A few
 gates turn the stages into the six controls in the table above. The settle
 copies of the inputs drive `ADDRESS`, `DATA` and `MASK`.
 
+#### Behavioral implementation
+
+No compact form of its own: the compact `SRAM<W>` sequences the access and raises `READY` in its own rule, on the same delays.
+
 ### Examples
 
 <!-- simulator-examples: sram-access-control SRAMAccessControlTest -->
@@ -939,6 +951,10 @@ An unknown/Z enable produces X rather than choosing between driving and disconne
 #### Structural implementation
 
 A compatibility wrapper inheriting the common [MemoryOutputBuffer implementation](../building-blocks.md#325-memoryoutputbufferw). It retains the SRAM catalog ID, display name, pins and delay without adding a child component. It is a memory primitive because ordinary Boolean gates cannot produce the required Z output. There is no separate behavioral replacement.
+
+#### Behavioral implementation
+
+No compact form of its own: it wraps the common output-enable primitive, and the compact `SRAM<W>` drives its outputs with its own rule.
 
 ### Examples
 

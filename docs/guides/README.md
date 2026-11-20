@@ -10,5 +10,6 @@ version-specific guidance against the current source before applying it.
 | [Local preview](local-preview.md) | Serve and recover the bounded documentation and visualizer preview |
 | [Selective layout refresh](automatic-layout-refresh.md) | Refresh saved visualizer layouts |
 | [Delay model explained](delay-model-explained.md) | Understand the delay model and its dated results |
+| [Behavioral implementations](behavioral-implementations.md) | The kinds of compact form, their timing and domain, how they were chosen, and which component uses which |
 
 [Internal documentation index](../README.md)

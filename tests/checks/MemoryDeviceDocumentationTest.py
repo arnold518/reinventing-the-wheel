@@ -80,10 +80,13 @@ class MemoryDeviceDocumentationTest(unittest.TestCase):
                 topology = self.topologies[scenario]
                 root = next(c for c in topology["components"] if c["id"] == topology["rootId"])
                 implementation = section.split("### Implementation\n")[1].split("### Examples\n")[0]
-                expected = ["Structural implementation"]
-                if "behavioral" in root["availableFidelities"]:
-                    expected.append("Behavioral implementation")
-                self.assertEqual(re.findall(r"(?m)^#### (.+)$", implementation), expected)
+                # Every component has both sections (docs/guides/adding-a-component.md);
+                # one without a compact form says so.
+                self.assertEqual(re.findall(r"(?m)^#### (.+)$", implementation),
+                                 ["Structural implementation", "Behavioral implementation"])
+                behavioral_text = implementation.split("#### Behavioral implementation\n", 1)[1].strip()
+                self.assertEqual(behavioral_text.startswith("No compact form"),
+                                 "behavioral" not in root["availableFidelities"])
                 pins = {p["name"]: p for p in topology["pins"] if p["componentId"] == topology["rootId"]}
                 documented = set()
                 io = section.split("### IO pins\n")[1].split("### Behavior\n")[0]

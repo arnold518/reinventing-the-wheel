@@ -143,7 +143,7 @@ The behavioral implementation detects only known `CLK = 0 → 1` transitions. Am
 
 #### Structural implementation
 
-The 32×32 hardwired-zero configuration uses the bank/decoder/read-mux recipe below. Other supported geometries compose `Register<W>` cells with address decoding and read-selection gates; inspection uses `RegisterStateView`. Address pins have log₂(Count) bits and data pins have W bits.
+The 32×32 hardwired-zero configuration uses the bank/decoder/read-mux recipe below. Other supported geometries compose `Register<W>` cells with address decoding and read-selection gates; inspection uses `RegisterStateView`. Address pins have $\log_2 \text{Count}$ bits and data pins have W bits.
 
 <!-- diagram: register-file -->
 
@@ -160,7 +160,7 @@ The bank contains **992 writable bits**, not 1,024: x0 does not need flip-flops.
 
 #### Behavioral implementation
 
-[`RegisterFile32x32Behavioral`](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/storage/RegisterFileBehavioral.cpp) stores 32 logic-vector words, keeps x0 zero, and implements the same decoder/write/read rules without child gates. Catalog-selected read outputs use the register file’s gate-derived per-path delay table. The register file uses that table without a delay twin because its large gate list added simulation cost without improving its measured timing shares. Register snapshots support the visualizer's register table and timeline scrubbing.
+[`RegisterFile32x32Behavioral`](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/storage/RegisterFileBehavioral.cpp) stores 32 logic-vector words, keeps x0 zero, and implements the same decoder/write/read rules without child gates. Catalog-selected read outputs use the register file’s gate-derived per-path delay table. The register file uses that table without a delay twin because its large gate list added simulation cost without improving its measured timing shares. Register snapshots support the visualizer's register table and timeline scrubbing. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 The structural register file can select behavioral `Register<32>` words or their `FlipFlopCell` children. The external pins and register numbering do not change. Its register-state inspector reads the bank's WORD outputs after the simulator restores the requested time.
 
@@ -214,7 +214,7 @@ chooses whether register zero is hardwired to zero; the default is true.
 | Pin | Direction | Width |
 | --- | --- | --- |
 | `CLK`, `RST`, `REG_WRITE` | Input | 1 each |
-| `RS1_ADDR`, `RS2_ADDR`, `RD_ADDR` | Input | log₂(Count) each |
+| `RS1_ADDR`, `RS2_ADDR`, `RD_ADDR` | Input | $\log_2 \text{Count}$ each |
 | `WRITE_DATA` | Input | W |
 | `RS1_DATA`, `RS2_DATA` | Output | W each |
 

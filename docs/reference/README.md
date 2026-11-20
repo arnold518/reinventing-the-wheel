@@ -11,6 +11,7 @@ component and simulator reference for readers of CircuitSim.
 | Tests and benchmarks | [Test organization](test-organization.md), [benchmark system](benchmark-system.md) |
 | Computer system (RV32IM machine, buses, devices) | [Computer system contracts](computer-system.md) |
 | RV32I | [Memory integration](rv32i-memory-integration.md), [single-cycle stages](rv32i-single-cycle-stages.md), [supporting core notes](rv32i-single-cycle-documentation-notes.md) |
+| GPU (Part III) | [Instruction set](gpu-instruction-set.md) (draft for stage 7a, not implemented) |
 | Visualizer | [Profile explorer](visualizer-v2-profile-explorer.md), [recorded circuit checkpoints](recorded-circuit-checkpoints.md) |
 
 [Internal documentation index](../README.md)

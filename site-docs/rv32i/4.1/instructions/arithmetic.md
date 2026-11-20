@@ -117,7 +117,7 @@ pc = u32(pc + 4)
 
 ### Exceptions and special cases
 
-Underflow wraps modulo 2^32. Operand order matters: this is rs1 minus rs2. The alias `neg rd, rs` expands to `sub rd, x0, rs`.
+Underflow wraps modulo $2^{32}$. Operand order matters: this is rs1 minus rs2. The alias `neg rd, rs` expands to `sub rd, x0, rs`.
 
 This instruction has no instruction-specific execution trap. Writes to x0 are discarded, and source/destination overlap is permitted; source values are read before the write.
 

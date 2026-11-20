@@ -131,7 +131,7 @@ AND/OR/NOT gates form execution permission, dependency wait, branch resolution, 
 
 #### Behavioral implementation
 
-`control` evaluates the same combinational Boolean equations. It has no clock or pending state. The family is `rv32i.baseline.control`.
+`control` evaluates the same combinational Boolean equations. It has no clock or pending state. The family is `rv32i.baseline.control`. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 

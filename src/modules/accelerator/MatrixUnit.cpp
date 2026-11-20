@@ -161,8 +161,30 @@ void copyEngine(IOComponent& self, ComponentBuilder& gates, size_t lg) {
     const auto filled = r.lor(fill, cache_valid.q[0]);
     r.d(cache_valid, r.land(not_start, filled));
 
+    // How many bytes this step moves (1–4): as many as remain in the row,
+    // within one memory word and within one aligned group of four local
+    // bytes (four buffer banks, or one bias word), so a step reads or writes
+    // one memory word and one row of the buffer.
+    const auto geq = [&](const V& a, const V& b) {   // a >= b, unsigned
+        V nb;
+        for (const auto& bit : b) nb.push_back(l.inv(bit));
+        return l.add({a, nb, l.bit(true)}).second;
+    };
+    const auto ram_lane = r.slice(ram.q, 0, 2), local_lane = r.slice(local.q, 0, 2);
+    const auto room = [&](const V& lane) {   // 4 − lane, 3 bits
+        V inverted{l.inv(lane[0]), l.inv(lane[1]), l.bit(false)};
+        return r.inc(inverted);
+    };
+    const auto room_ram = room(ram_lane), room_local = room(local_lane);
+    V negated_c;
+    for (const auto& bit : c.q) negated_c.push_back(l.inv(bit));
+    const auto left = l.add({bytes.q, negated_c, l.bit(true)}).first;   // bytes − c ≥ 1 while running
+    const auto many = l.any(r.slice(left, 2, 6));
+    const auto left4 = r.mux(many, r.slice(left, 0, 3), r.constant(3, 4));
+    const auto smaller = [&](const V& a, const V& b) { return r.mux(geq(b, a), b, a); };
+    const auto k = smaller(smaller(room_ram, room_local), left4);
     // Address and counter updates.
-    const auto c1 = r.inc(c.q), r1 = r.inc(rr.q), p1 = r.inc(p.q);
+    const auto c1 = r.add(c.q, r.zext(k, 8)), r1 = r.inc(rr.q), p1 = r.inc(p.q);
     const auto c_last = r.eq(c1, bytes.q), r_last = r.eq(r1, rows.q), p_last = r.eq(p1, patches.q);
     const auto last = l.all({c_last, r_last, p_last});
     const auto next_patch = r.land(c_last, r_last);
@@ -171,12 +193,12 @@ void copyEngine(IOComponent& self, ComponentBuilder& gates, size_t lg) {
     V shifted_rows(lg, l.bit(false));
     shifted_rows.insert(shifted_rows.end(), patch_rows.q.begin(), patch_rows.q.end());
     const auto local_patch_plus = r.add(local_patch.q, r.zext(shifted_rows, 16));
-    const auto ram_plus = r.inc(ram.q);
+    const auto ram_plus = r.add(ram.q, r.zext(k, 32));
     const auto ram_jump = r.mux(r_last, row_plus, patch_plus);
     const auto ram_next = r.mux(c_last, ram_plus, ram_jump);
     const auto ram_row_next = r.mux(c_last, ram_row.q, r.mux(r_last, row_plus, patch_plus));
     const auto ram_patch_next = r.mux(next_patch, ram_patch.q, patch_plus);
-    const auto local_next = r.mux(next_patch, r.inc(local.q), local_patch_plus);
+    const auto local_next = r.mux(next_patch, r.add(local.q, r.zext(k, 16)), local_patch_plus);
     const auto local_patch_next = r.mux(next_patch, local_patch.q, local_patch_plus);
     const auto c_next = r.mux(c_last, c1, r.constant(8, 0));
     const auto r_next = r.mux(c_last, rr.q, r.mux(r_last, r1, r.constant(8, 0)));
@@ -195,19 +217,37 @@ void copyEngine(IOComponent& self, ComponentBuilder& gates, size_t lg) {
     const auto finish = r.land(active.q[0], l.any({empty.q[0], r.land(step, last), failed}));
     r.d(active, r.lor(start, r.land(active.q[0], r.inv(finish))));
 
-    // The bus request: a word read, or a byte write with its lane's mask.
-    const auto lane = r.slice(ram.q, 0, 2);
-    const auto byte = r.bits(input(self, "LOCAL_READ"));
-    V data;
-    for (int k = 0; k < 4; ++k) data.insert(data.end(), byte.begin(), byte.end());
-    V mask;
-    for (uint64_t k = 0; k < 4; ++k) mask.push_back(r.eqConst(lane, k));
+    // Lanes: memory lane L and local lane m carry the same byte when
+    // L = m + delta (mod 4), delta = ram lane − local lane. The step's bytes
+    // are memory lanes [ram lane, ram lane + k) and local lanes [local lane,
+    // local lane + k).
+    const auto delta = r.slice(l.add({ram_lane, V{l.inv(local_lane[0]), l.inv(local_lane[1])}, l.bit(true)}).first, 0, 2);
+    const auto pick4 = [&](const V& word, const V& lane) {   // byte `lane` of a word
+        const auto low = r.mux(lane[0], r.slice(word, 0, 8), r.slice(word, 8, 8));
+        const auto high = r.mux(lane[0], r.slice(word, 16, 8), r.slice(word, 24, 8));
+        return r.mux(lane[1], low, high);
+    };
+    const auto lanes = [&](const V& start) {   // lanes [start, start + k)
+        const auto end = r.add(r.zext(start, 3), k);
+        V mask;
+        for (uint64_t m = 0; m < 4; ++m) mask.push_back(r.land(geq(r.constant(2, m), start), geq(end, r.constant(3, m + 1))));
+        return mask;
+    };
+    // The bus request: a word read, or a write of the step's bytes with
+    // their lanes' mask.
+    const auto local_bytes = r.bits(input(self, "LOCAL_READ"));
+    V data, loaded;
+    for (uint64_t m = 0; m < 4; ++m) {
+        const auto to_local = r.slice(r.add(delta, r.constant(2, m)), 0, 2);           // memory lane of local lane m
+        const auto from_local = r.slice(l.add({r.constant(2, m), V{l.inv(delta[0]), l.inv(delta[1])}, l.bit(true)}).first, 0, 2);   // local lane of memory lane m
+        const auto chosen = pick4(cache_data.q, to_local);
+        loaded.insert(loaded.end(), chosen.begin(), chosen.end());
+        const auto stored = pick4(local_bytes, from_local);
+        data.insert(data.end(), stored.begin(), stored.end());
+    }
+    const auto mask = lanes(ram_lane);
     V word_address = ram.q;
     word_address[0] = word_address[1] = l.bit(false);
-    const auto cached = cache_data.q;
-    const auto low = r.mux(lane[0], r.slice(cached, 0, 8), r.slice(cached, 8, 8));
-    const auto high = r.mux(lane[0], r.slice(cached, 16, 8), r.slice(cached, 24, 8));
-    const auto loaded = r.mux(lane[1], low, high);
     l.wire(request, output(self, "REQ_VALID"));
     l.wire(store_q, output(self, "REQ_WRITE"));
     l.drive(word_address, output(self, "REQ_ADDR"));
@@ -217,6 +257,7 @@ void copyEngine(IOComponent& self, ComponentBuilder& gates, size_t lg) {
     l.drive(local.q, output(self, "LOCAL_ADDR"));
     l.wire(l.all({running, load_q, hit}), output(self, "LOCAL_WRITE"));
     l.drive(loaded, output(self, "LOCAL_DATA"));
+    l.drive(lanes(local_lane), output(self, "LOCAL_MASK"));
     l.drive(target.q, output(self, "TARGET"));
     l.wire(store_q, output(self, "STORING"));
     l.wire(finish, output(self, "DONE"));
@@ -292,7 +333,10 @@ void matmulEngine(IOComponent& self, ComponentBuilder& gates, size_t n) {
 }
 
 // ACTIVATE: P rows; ARG0 = P << 16 | accumulator row, ARG1 = activation row,
-// ARG2 = RELU << 24 | SHIFT << 16 | SCALE. One row per edge.
+// ARG2 = RELU << 24 | SHIFT << 16 | SCALE. One row per edge. The pipelined
+// requantizers hold each row's products for one edge, so the activation
+// write follows its accumulator read by one edge (WRITE_RUN, WRITE_ROW), and
+// DONE waits for the last write.
 void activateEngine(IOComponent& self, ComponentBuilder& gates) {
     Logic l(gates);
     Rtl r{l, input(self, "CLK"), input(self, "RST")};
@@ -316,13 +360,17 @@ void activateEngine(IOComponent& self, ComponentBuilder& gates) {
     r.d(count, r.mux(start, count_next, count_first));
     r.d(src, r.mux(start, r.inc(src.q), r.slice(a0, 0, 16)));
     r.d(dst, r.mux(start, r.inc(dst.q), r.slice(a1, 0, 16)));
+    auto write_run = r.reg("WRITE_RUN", 1, one), write_row = r.reg("WRITE_ROW", 16, one);
+    r.d(write_run, running.q[0]);
+    r.d(write_row, dst.q);
     l.wire(running.q[0], output(self, "RUN"));
     l.drive(src.q, output(self, "ACC_ROW"));
-    l.drive(dst.q, output(self, "ACT_ROW"));
+    l.wire(write_run.q[0], output(self, "WRITE_RUN"));
+    l.drive(write_row.q, output(self, "WRITE_ROW"));
     l.drive(scale.q, output(self, "SCALE"));
     l.drive(shift.q, output(self, "SHIFT"));
     l.wire(relu.q[0], output(self, "RELU"));
-    l.wire(r.inv(running.q[0]), output(self, "DONE"));
+    l.wire(r.inv(r.lor(running.q[0], write_run.q[0])), output(self, "DONE"));
     l.finish();
 }
 
@@ -338,16 +386,20 @@ void bufferPorts(IOComponent& self, ComponentBuilder& gates, size_t n, size_t lg
     const auto to_act = r.land(loading, r.eqConst(target, 0));
     const auto to_weight = r.land(loading, r.eqConst(target, 1));
     const auto to_bias = r.land(loading, r.eqConst(target, 2));
+    // A copy step writes the lanes LOCAL_MASK names in one aligned group of
+    // four: banks 4g..4g+3 of one row, or one bias word.
+    const auto mask = r.bits(input(self, "LOCAL_MASK"));
+    const auto group = r.slice(bank, 2, lg - 2);
     V act_we, weight_we, bias_we;
     for (size_t j = 0; j < n; ++j) {
-        const auto here = r.eqConst(bank, j);
+        const auto here = lg > 2 ? r.land(r.eqConst(group, j >> 2), mask[j & 3]) : mask[j & 3];
         act_we.push_back(r.lor(r.land(to_act, here), input(self, "ACTIVATE_RUN")));
         weight_we.push_back(r.land(to_weight, here));
     }
-    const auto column = r.slice(local, 2, lg), byte_lane = r.slice(local, 0, 2);
+    const auto column = r.slice(local, 2, lg);
     for (size_t c = 0; c < n; ++c)
         for (uint64_t k = 0; k < 4; ++k)
-            bias_we.push_back(l.all({to_bias, r.eqConst(column, c), r.eqConst(byte_lane, k)}));
+            bias_we.push_back(l.all({to_bias, r.eqConst(column, c), mask[k]}));
     const auto activate_act_row = r.bits(input(self, "ACTIVATE_ACT_ROW"));
     const auto matmul_row = r.bits(input(self, "MATMUL_ROW"));
     const auto engine_act_row = r.mux(input(self, "MATMUL_ACTIVE"), activate_act_row, matmul_row);
@@ -439,9 +491,10 @@ void MatrixUnit::buildInternals(ComponentBuilder& b) {
     // Engines.
     auto copy = group(b, "COPY_ENGINE", "MatrixCopyEngine<" + std::to_string(n) + ">",
         {{"CLK", 1}, {"RST", 1}, {"START", 1}, {"STORE_OP", 1}, {"ARG0", 32}, {"ARG1", 32}, {"ARG2", 32}, {"ARG3", 32},
-         {"REQ_READY", 1}, {"RSP_VALID", 1}, {"RSP_DATA", 32}, {"RSP_STATUS", 3}, {"LOCAL_READ", 8}},
+         {"REQ_READY", 1}, {"RSP_VALID", 1}, {"RSP_DATA", 32}, {"RSP_STATUS", 3}, {"LOCAL_READ", 32}},
         {{"REQ_VALID", 1}, {"REQ_WRITE", 1}, {"REQ_ADDR", 32}, {"REQ_DATA", 32}, {"REQ_MASK", 4}, {"RSP_READY", 1},
-         {"LOCAL_ADDR", 16}, {"LOCAL_WRITE", 1}, {"LOCAL_DATA", 8}, {"TARGET", 2}, {"STORING", 1}, {"DONE", 1}, {"FAILED", 1}},
+         {"LOCAL_ADDR", 16}, {"LOCAL_WRITE", 1}, {"LOCAL_DATA", 32}, {"LOCAL_MASK", 4}, {"TARGET", 2}, {"STORING", 1},
+         {"DONE", 1}, {"FAILED", 1}},
         [lg](IOComponent& self, ComponentBuilder& gates) { copyEngine(self, gates, lg); });
     auto shift = group(b, "SHIFT_ENGINE", "MatrixShiftEngine<" + std::to_string(n) + ">",
         {{"CLK", 1}, {"RST", 1}, {"START", 1}}, {{"SHIFT", 1}, {"ROW", 16}, {"DONE", 1}},
@@ -452,7 +505,8 @@ void MatrixUnit::buildInternals(ComponentBuilder& b) {
         [n](IOComponent& self, ComponentBuilder& gates) { matmulEngine(self, gates, n); });
     auto act = group(b, "ACTIVATE_ENGINE", "MatrixActivateEngine",
         {{"CLK", 1}, {"RST", 1}, {"START", 1}, {"ARG0", 32}, {"ARG1", 32}, {"ARG2", 32}},
-        {{"RUN", 1}, {"ACC_ROW", 16}, {"ACT_ROW", 16}, {"SCALE", 16}, {"SHIFT", 5}, {"RELU", 1}, {"DONE", 1}},
+        {{"RUN", 1}, {"ACC_ROW", 16}, {"WRITE_RUN", 1}, {"WRITE_ROW", 16}, {"SCALE", 16}, {"SHIFT", 5}, {"RELU", 1},
+         {"DONE", 1}},
         activateEngine);
     for (auto& e : std::vector<std::shared_ptr<IOComponent>>{copy, shift, mm, act}) inputs(l, *this, e, {"CLK", "RST"});
     l.wire(seq->getOutputPin("START_COPY"), copy->getInputPin("START"));
@@ -486,7 +540,7 @@ void MatrixUnit::buildInternals(ComponentBuilder& b) {
 
     // Buffers: one memory per column.
     auto ports = group(b, "BUFFER_PORTS", "MatrixBufferPorts<" + std::to_string(n) + ">",
-        {{"COPY_ACTIVE", 1}, {"STORING", 1}, {"TARGET", 2}, {"LOCAL_ADDR", 16}, {"LOCAL_WRITE", 1},
+        {{"COPY_ACTIVE", 1}, {"STORING", 1}, {"TARGET", 2}, {"LOCAL_ADDR", 16}, {"LOCAL_WRITE", 1}, {"LOCAL_MASK", 4},
          {"MATMUL_ACTIVE", 1}, {"MATMUL_ROW", 16}, {"MATMUL_WRITE_ROW", 16}, {"ACTIVATE_RUN", 1},
          {"ACTIVATE_ACC_ROW", 16}, {"ACTIVATE_ACT_ROW", 16}, {"SHIFT_ACTIVE", 1}, {"SHIFT_ROW", 16}},
         {{"ACT_ADDR", 32}, {"ACC_ADDR", 32}, {"WEIGHT_ADDR", 32}, {"ACT_WE", n}, {"WEIGHT_WE", n}, {"BIAS_WE", 4 * n}},
@@ -496,29 +550,32 @@ void MatrixUnit::buildInternals(ComponentBuilder& b) {
     l.wire(copy->getOutputPin<2>("TARGET"), ports->getInputPin<2>("TARGET"));
     l.wire(copy->getOutputPin<16>("LOCAL_ADDR"), ports->getInputPin<16>("LOCAL_ADDR"));
     l.wire(copy->getOutputPin("LOCAL_WRITE"), ports->getInputPin("LOCAL_WRITE"));
+    l.wire(copy->getOutputPin<4>("LOCAL_MASK"), ports->getInputPin<4>("LOCAL_MASK"));
     l.wire(seq->getOutputPin("MATMUL_ACTIVE"), ports->getInputPin("MATMUL_ACTIVE"));
     l.wire(mm->getOutputPin<16>("ROW"), ports->getInputPin<16>("MATMUL_ROW"));
     l.wire(mm->getOutputPin<16>("WRITE_ROW"), ports->getInputPin<16>("MATMUL_WRITE_ROW"));
-    l.wire(act->getOutputPin("RUN"), ports->getInputPin("ACTIVATE_RUN"));
+    // The activation bank is written one edge after the accumulator read.
+    l.wire(act->getOutputPin("WRITE_RUN"), ports->getInputPin("ACTIVATE_RUN"));
     l.wire(act->getOutputPin<16>("ACC_ROW"), ports->getInputPin<16>("ACTIVATE_ACC_ROW"));
-    l.wire(act->getOutputPin<16>("ACT_ROW"), ports->getInputPin<16>("ACTIVATE_ACT_ROW"));
+    l.wire(act->getOutputPin<16>("WRITE_ROW"), ports->getInputPin<16>("ACTIVATE_ACT_ROW"));
     l.wire(shift->getOutputPin("SHIFT"), ports->getInputPin("SHIFT_ACTIVE"));
     l.wire(shift->getOutputPin<16>("ROW"), ports->getInputPin<16>("SHIFT_ROW"));
     const auto act_we = l.split(ports->getOutputPinDynamic("ACT_WE"));
     const auto weight_we = l.split(ports->getOutputPinDynamic("WEIGHT_WE"));
 
     auto bias = group(b, "BIAS", "MatrixBias<" + std::to_string(n) + ">",
-        [n] { Fields f{{"CLK", 1}, {"RST", 1}, {"BYTE", 8}, {"WE", 4 * n}}; return f; }(),
+        [n] { Fields f{{"CLK", 1}, {"RST", 1}, {"BYTES", 32}, {"WE", 4 * n}}; return f; }(),
         [n] { Fields f; for (size_t j = 0; j < n; ++j) f.emplace_back("BIAS_" + std::to_string(j), 32); return f; }(),
         [n](IOComponent& self, ComponentBuilder& gates) {
             Logic c(gates);
             const auto we = c.split(input(self, "WE"));
+            const auto bytes = c.split(input(self, "BYTES"));
             for (size_t j = 0; j < n; ++j) {
                 V word;
                 for (size_t k = 0; k < 4; ++k) {
                     auto reg = c.reg("BIAS_" + std::to_string(j) + "_BYTE_" + std::to_string(k), 8,
                                      input(self, "CLK"), input(self, "RST"), we[4 * j + k]);
-                    c.wire(input(self, "BYTE"), reg->getInputPinDynamic("D"));
+                    c.drive(V(bytes.begin() + 8 * k, bytes.begin() + 8 * k + 8), reg->getInputPinDynamic("D"));
                     const auto q = c.split(reg->getOutputPinDynamic("Q"));
                     word.insert(word.end(), q.begin(), q.end());
                 }
@@ -527,7 +584,7 @@ void MatrixUnit::buildInternals(ComponentBuilder& b) {
             c.finish();
         });
     inputs(l, *this, bias, {"CLK", "RST"});
-    l.wire(copy->getOutputPin<8>("LOCAL_DATA"), bias->getInputPin<8>("BYTE"));
+    l.wire(copy->getOutputPin<32>("LOCAL_DATA"), bias->getInputPin<32>("BYTES"));
     l.wire(ports->getOutputPinDynamic("BIAS_WE"), bias->getInputPinDynamic("WE"));
 
     auto array = devicePart(*this, b, circuit::families::systolicArray(n), "ARRAY");
@@ -555,10 +612,13 @@ void MatrixUnit::buildInternals(ComponentBuilder& b) {
         l.wire(l.bit(true), act_mem->getInputPin<1>("WRITE_MASK"));
         l.wire(l.bit(true), weight_mem->getInputPin<1>("WRITE_MASK"));
         l.wire(l.constantWord(4, 15), acc_mem->getInputPin<4>("WRITE_MASK"));
-        l.wire(copy->getOutputPin<8>("LOCAL_DATA"), weight_mem->getInputPin<8>("WRITE_DATA"));
+        const auto copy_word = l.split(copy->getOutputPin<32>("LOCAL_DATA"));
+        const V copy_byte(copy_word.begin() + 8 * (j & 3), copy_word.begin() + 8 * (j & 3) + 8);   // this bank's lane
+        l.drive(copy_byte, weight_mem->getInputPin<8>("WRITE_DATA"));
         l.wire(weight_mem->getOutputPin<8>("READ_DATA"), array->getInputPin<8>("W_IN_" + index));
 
-        auto requantize = devicePart(*this, b, circuit::families::Requantizer, "REQUANTIZE_" + index);
+        auto requantize = devicePart(*this, b, circuit::families::RequantizerPipelined, "REQUANTIZE_" + index);
+        inputs(l, *this, requantize, {"CLK", "RST"});
         l.wire(acc_mem->getOutputPin<32>("READ_DATA"), requantize->getInputPin<32>("ACC"));
         l.wire(act->getOutputPin<16>("SCALE"), requantize->getInputPin<16>("SCALE"));
         l.wire(act->getOutputPin<5>("SHIFT"), requantize->getInputPin<5>("SHIFT"));
@@ -575,33 +635,38 @@ void MatrixUnit::buildInternals(ComponentBuilder& b) {
         l.wire(array->getOutputPin<32>("Y_OUT_" + index), column->getInputPin<32>("Y"));
         l.wire(mm->getOutputPin("ACCUMULATE"), column->getInputPin("ACCUMULATE"));
         l.wire(requantize->getOutputPin<8>("OUT"), column->getInputPin<8>("REQUANTIZED"));
-        l.wire(copy->getOutputPin<8>("LOCAL_DATA"), column->getInputPin<8>("COPY_BYTE"));
-        l.wire(act->getOutputPin("RUN"), column->getInputPin("ACTIVATE_RUN"));
+        l.drive(copy_byte, column->getInputPin<8>("COPY_BYTE"));
+        l.wire(act->getOutputPin("WRITE_RUN"), column->getInputPin("ACTIVATE_RUN"));
         l.wire(column->getOutputPin<8>("X"), array->getInputPin<8>("X_IN_" + index));
         l.wire(column->getOutputPin<32>("ACC_WRITE"), acc_mem->getInputPin<32>("WRITE_DATA"));
         l.wire(column->getOutputPin<8>("ACT_WRITE"), act_mem->getInputPin<8>("WRITE_DATA"));
         act_read.push_back(act_mem->getOutputPin<8>("READ_DATA"));
     }
-    // STORE reads one byte: the bank its local address selects.
+    // STORE reads four bytes: the aligned group of four banks its local
+    // address is in (byte m from bank 4g + m).
     auto pick = group(b, "STORE_SELECT", "MatrixStoreSelect<" + std::to_string(n) + ">",
         [n] { Fields f{{"LOCAL_ADDR", 16}}; for (size_t j = 0; j < n; ++j) f.emplace_back("BANK_" + std::to_string(j), 8); return f; }(),
-        {{"BYTE", 8}},
+        {{"BYTES", 32}},
         [n, lg](IOComponent& self, ComponentBuilder& gates) {
             Logic c(gates);
             const auto address = c.split(input(self, "LOCAL_ADDR"));
-            std::vector<V> words;
-            for (size_t j = 0; j < n; ++j) words.push_back(c.split(input(self, "BANK_" + std::to_string(j))));
-            for (size_t s = 0; s < lg; ++s) {
-                std::vector<V> next;
-                for (size_t j = 0; j + 1 < words.size(); j += 2) next.push_back(c.mux({address[s], words[j], words[j + 1]}));
-                words = std::move(next);
+            V out;
+            for (size_t m = 0; m < 4; ++m) {
+                std::vector<V> words;
+                for (size_t j = m; j < n; j += 4) words.push_back(c.split(input(self, "BANK_" + std::to_string(j))));
+                for (size_t s = 2; s < lg; ++s) {
+                    std::vector<V> next;
+                    for (size_t j = 0; j + 1 < words.size(); j += 2) next.push_back(c.mux({address[s], words[j], words[j + 1]}));
+                    words = std::move(next);
+                }
+                out.insert(out.end(), words.front().begin(), words.front().end());
             }
-            c.drive(words.front(), output(self, "BYTE"));
+            c.drive(out, output(self, "BYTES"));
             c.finish();
         });
     l.wire(copy->getOutputPin<16>("LOCAL_ADDR"), pick->getInputPin<16>("LOCAL_ADDR"));
     for (size_t j = 0; j < n; ++j) l.wire(act_read[j], pick->getInputPin<8>("BANK_" + std::to_string(j)));
-    l.wire(pick->getOutputPin<8>("BYTE"), copy->getInputPin<8>("LOCAL_READ"));
+    l.wire(pick->getOutputPin<32>("BYTES"), copy->getInputPin<32>("LOCAL_READ"));
     l.finish();
 }
 

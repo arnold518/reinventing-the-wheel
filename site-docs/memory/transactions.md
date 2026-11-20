@@ -111,13 +111,27 @@ There is one pending bit, not a phase pipeline. `START` accepts a request when t
 
 #### C++ example
 
-This reference shows the response storage and the pending state. No request register is duplicated in the frontend: the sequencer captures the request on `START`. Control flags are binary; payloads use the project's four-state `Bits` and `Request` types. It assumes an initial reset and describes settled values, not gate delays.
+This reference shows the response storage and the pending state. No request register is duplicated in the frontend: the sequencer captures the request on `START`. Control flags are binary; payloads are four-state, with the small `Bits` and `Request` types defined at its top. It assumes an initial reset and describes settled values, not gate delays.
 
 ```cpp
-#include "MemoryEndpointEngine.hpp" // Only value/configuration helpers.
+#include <cstddef>
+#include <cstdint>
+#include <vector>
 
 namespace memory_example {
-using namespace circuit::memory;
+// Four-state bit values, and a word of them, least significant bit first.
+enum Bit : char { L, H, X, Z };
+using Bits = std::vector<Bit>;
+inline Bits bits(std::size_t width, std::uint64_t value) {
+    Bits word(width);
+    for (std::size_t i = 0; i < width; ++i)
+        word[i] = (value >> i) & 1 ? H : L;
+    return word;
+}
+// One request's fields, as on the REQ_ pins.
+struct Request {
+    Bits op, address, data, mask;
+};
 
 template<std::size_t W>
 class ResponseBuffer {
@@ -195,7 +209,7 @@ public:
 
 An empty response buffer bypasses its registers. On a blocked transfer it captures the payload; when an old response is consumed and a new one arrives together, the old one is delivered and the new one retained. The frontend samples `START` and `FINISH` with pre-edge values. Changing request inputs after acceptance changes the live backend pins but not the sequencer's captured request. Reset clears pending and held state, not memory.
 
-`request`, `result`, and `status` must have the pin widths listed above. The excerpt deliberately does not validate addresses or opcodes; a frontend must forward those fields to the controller, including unknown payload bits. Its internal header requires the `include` and `src/modules/memory` include paths and `SimulatorLib`. `MemoryEndpointIntegrationTest` compiles and runs the exact excerpt at W=8/16/32: bypass without an edge, backend stalls, reset, response holding, the registered `REQ_READY` and burst words.
+`request`, `result`, and `status` must have the pin widths listed above. The excerpt deliberately does not validate addresses or opcodes; a frontend must forward those fields to the controller, including unknown payload bits. It is not a registered behavioral implementation. `MemoryEndpointIntegrationTest` compiles and runs the exact excerpt at W=8/16/32: bypass without an edge, backend stalls, reset, response holding, the registered `REQ_READY` and burst words.
 
 #### Unknown inputs
 
@@ -206,6 +220,10 @@ CLK, reset, VALID and READY must be binary and meet the flip-flops' setup and ho
 #### Structural implementation
 
 `PENDING` is one `ClockedStateBit`. `RESPONSE` is a `MemoryResponseBuffer<W>` with an occupancy state bit, data/status registers, and bypass multiplexers; its reused register component is defined in [4.3.1](../rv32i/4.3/register.md). Live request fields cross the scope boundary through zero-delay rewires. The layout separates request forwarding, handshake control and response retention.
+
+#### Behavioral implementation
+
+No compact form of its own: in a compact memory endpoint the fused `BehavioralMemoryEndpoint` ([§ 3.5](controllers.md)) replaces the port together with the rest of the endpoint.
 
 ### Examples
 
@@ -280,6 +298,10 @@ Controls must be known binary values. Payload flip-flops preserve unknown data b
 An empty buffer bypasses this storage; a blocked response needs it to remain
 stable. Selecting compact storage or a behavioral enclosing endpoint changes
 simulation detail, not the number of logical storage bits or the response contract.
+
+#### Behavioral implementation
+
+No compact form of its own, as for the transaction port that contains it.
 
 ### Examples
 

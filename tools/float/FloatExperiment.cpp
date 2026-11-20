@@ -132,8 +132,9 @@ int cost() {
                 f == fp::FP16 ? "6 edges (Volta HFMA2)" : "4 edges (Volta FFMA)");
     }
     costRow(out, first, "DotProductUnit<4>", families::dotProductUnit(4), 4, true, "FP16 x 4 + FP32, Volta numerics");
+    costRow(out, first, "DotProductUnitPipelined<4>", families::dotProductUnitPipelined(4), 4, true, "the same in two stages");
     costRow(out, first, "SystolicArray<4>", families::systolicArray(4), 16, true, "int8, weight-stationary");
-    costRow(out, first, "TensorCore<4,4,4>", families::tensorCore(4), 64, true, "one 4x4x4 step per edge", {}, {"tensor.dot-product.4"});
+    costRow(out, first, "TensorCore<4,4,4>", families::tensorCore(4), 64, true, "one 4x4x4 step per edge", {}, {"tensor.dot-product-pipelined.4"});
     costRow(out, first, "FloatExecuteUnit", families::FloatExecuteUnit, 0, true, "RV32F arithmetic");
     costRow(out, first, "FloatRegisterFile", families::FloatRegisterFile, 0, false, "32 x 32 bits, 3 read ports");
     costRow(out, first, "RV32IMFiveStageCore", families::RV32IMFiveStageCore, 0, false, "array multiplier", {{"multiplier", "array"}});

@@ -70,10 +70,63 @@ recognizes M again from the raw instruction. The verification domain is
 known binary words: uncertain opcode bits are not specified to produce a
 clean illegal-instruction response.
 
+#### C++ example
+
+What `EXTENSION` does to the RV32I decoder's outputs
+([§ 4.3.4](../../rv32i/4.3/instruction-decoder.md)):
+
+```cpp
+#include <cstdint>
+
+struct DecodeControls {  // the RV32I decoder's output pins
+    bool LEGAL, TRAP_REQUEST, HALT_REQUEST;
+    unsigned DECODE_TRAP_CAUSE, RS1_ADDR, RS2_ADDR, RD_ADDR;
+    bool USES_RS1, USES_RS2, REG_WRITE;
+    unsigned ALU_OP, ALU_A_SEL, ALU_B_SEL;
+    uint32_t IMM;
+    unsigned BRANCH_TYPE, JUMP_TYPE;
+    bool MEM_READ, MEM_WRITE;
+    unsigned MEM_SIZE;
+    bool LOAD_SIGN_EXTEND;
+    unsigned WRITEBACK_SEL;
+};
+
+bool is_m_instruction(uint32_t instruction) {
+    return (instruction & 0xfe00007f) == 0x02000033;  // opcode 0x33, funct7 0x01
+}
+
+DecodeControls rv32im_decode_ref(uint32_t instruction, const DecodeControls& rv32i) {
+    if (!is_m_instruction(instruction))
+        return rv32i;  // every other word: exactly the RV32I decoding
+    DecodeControls m{};  // the other control fields cleared
+    m.RS1_ADDR = (instruction >> 15) & 31;
+    m.RS2_ADDR = (instruction >> 20) & 31;
+    m.RD_ADDR = (instruction >> 7) & 31;  // rd = 0 passes through too
+    m.LEGAL = m.USES_RS1 = m.USES_RS2 = m.REG_WRITE = true;
+    m.WRITEBACK_SEL = 1;  // the ALU result, which execute replaces
+    m.MEM_SIZE = 2;
+    return m;
+}
+```
+
+This binary function describes the settled outputs. It is not a registered
+behavioral implementation. The operation itself is funct3,
+`(instruction >> 12) & 7`, read again in execute.
+
 ### Implementation
+
+#### Structural implementation
 
 `INTEGER` is the RV32I decoder; `EXTENSION` recognizes M and overrides the
 control fields. ALU operation numbers and packet fields are unchanged.
+
+#### Behavioral implementation
+
+A [compiled gate list](../../basic/1.2.md#compact-parts) of the unit's gates, the RV32I decoder's included.
+It is chosen only explicitly, by collapsing the part; the compact core has
+these gates inside its own list.
+
+<!-- compact-facts: rv32im.decode-control -->
 
 ### Examples
 
@@ -113,12 +166,38 @@ register file, immediate generator, writeback bypass and hazard fields are
 unchanged. The raw instruction travels in the packet; no extra bit marks an M
 instruction.
 
+#### C++ example
+
+The stage's packet fields come from `rv32im_decode_ref` above and the
+register file. The one rule worth spelling out is the writeback bypass: a
+register written back in this cycle is read with its new value.
+
+```cpp
+uint32_t read_register_ref(const uint32_t (&x)[32], unsigned rs, bool wb_valid,
+                           bool wb_reg_write, unsigned wb_rd, uint32_t wb_value) {
+    if (wb_valid && wb_reg_write && wb_rd != 0 && wb_rd == rs)
+        return wb_value;  // WB_BYPASS selects the value being written
+    return rs == 0 ? 0 : x[rs];
+}
+```
+
+This binary function describes `OUT_RS1_VALUE` and `OUT_RS2_VALUE`. It is
+not a registered behavioral implementation.
+
 ### Implementation
+
+#### Structural implementation
 
 The shared decode blueprint instantiates the M-aware decoder and the same
 `REGISTER_FILE`, immediate, writeback-bypass and hazard paths as RV32I.
 Reset clears stored registers; decode and register reads settle between
 edges. There is no private M register file.
+
+#### Behavioral implementation
+
+No compact form of its own: the stage root stays structural, and its
+children (decoder, register file) can be compact. The compact core holds
+the whole stage in its list.
 
 ### Examples
 
@@ -167,11 +246,45 @@ combinational; only the arithmetic slot adds clocked state. Keep the input
 packet stable while it is held. There is no second M slot or overlap
 between two arithmetic instructions.
 
+#### C++ example
+
+`M_CONTROL`'s two decisions for the packet in execute:
+
+```cpp
+struct MSlot {
+    bool START;            // launch the unit at this edge
+    bool EXECUTION_WAIT;   // hold the pipeline
+};
+
+MSlot m_control_ref(bool in_valid, bool legal, bool terminal, bool cancel, uint32_t instruction,
+                    unsigned rs1, unsigned rs2, bool ex_mem_valid, bool ex_mem_reg_write,
+                    bool ex_mem_result_ready, unsigned ex_mem_rd, bool done) {
+    // A legal M packet that will not trap or halt, and is not being cancelled.
+    const bool eligible = in_valid && is_m_instruction(instruction) && legal && !terminal && !cancel;
+    // An older load whose value does not exist yet writes one of the sources.
+    const bool pending = ex_mem_valid && ex_mem_reg_write && !ex_mem_result_ready &&
+                         ex_mem_rd != 0 && (ex_mem_rd == rs1 || ex_mem_rd == rs2);
+    return {eligible && !pending, eligible && !done};
+}
+```
+
+This binary function describes the two settled decisions. It is not a
+registered behavioral implementation. `OUT_ALU_RESULT` is the unit's
+`muldiv_ref` result ([5.1.1.5](arithmetic.md#5115-muldivunitw)) once it is
+done.
+
 ### Implementation
+
+#### Structural implementation
 
 `INTEGER` is the RV32I execute stage. `M_OPERANDS` reuses its forwarding;
 `M_CONTROL` recognizes the instruction and decides launch and wait;
 `MULDIV` is the unit; `RESULT_SELECTION` overrides only the ALU result.
+
+#### Behavioral implementation
+
+No compact form of its own: the stage root stays structural, and its
+children (the RV32I stage, the M unit) can be compact.
 
 ### Examples
 
@@ -214,10 +327,44 @@ fault overrides the wait (the M operation is canceled). Older packets are
 held too, so writeback never retires twice; a memory access that was already
 accepted completes into its held response.
 
+#### C++ example
+
+`ARITHMETIC_HOLD` on the RV32I coordinator's outputs, for one movement
+signal and the two stall outputs:
+
+```cpp
+struct Hold {
+    bool movement;         // e.g. IF_ID_WRITE, COMMIT_ENABLE, FETCH_PC_WRITE
+    bool PIPELINE_STALL, EXECUTION_STALL;
+};
+
+Hold arithmetic_hold_ref(bool execution_wait, bool memory_fault, bool memory_terminal,
+                         bool wb_terminal, bool halted, bool trapped,
+                         bool rv32i_movement, bool rv32i_pipeline_stall) {
+    const bool older = memory_fault || memory_terminal || wb_terminal || halted || trapped;
+    const bool hold = execution_wait && !older;  // an older fault or stop wins
+    return {rv32i_movement && !hold, rv32i_pipeline_stall || hold, hold};
+}
+```
+
+This binary function describes the settled outputs. It is not a registered
+behavioral implementation. The held movement signals are every packet
+register's write and flush, the fetch advance and redirect,
+`FETCH_RESPONSE_TAKE`, `COMMIT_ENABLE`, `LOAD_USE_STALL` and
+`PIPELINE_FLUSH`; the other outputs pass through.
+
 ### Implementation
+
+#### Structural implementation
 
 `INTEGER` is the RV32I coordinator; `ARITHMETIC_HOLD` adds the hold, the
 override and the movement gates.
+
+#### Behavioral implementation
+
+A [compiled gate list](../../basic/1.2.md#compact-parts) of its gates, chosen as the decode control's is.
+
+<!-- compact-facts: rv32im.pipeline.coordinator -->
 
 ### Examples
 

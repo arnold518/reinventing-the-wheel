@@ -26,7 +26,7 @@ Catalog: `device.counter.W` for W = 4, 8, 16, 32; parameter `divisor`
 ### Behavior
 
 `COUNT` increments on every `divisor`-th enabled rising edge and wraps at
-2^W. `TICK` is a signal, not a second clock: there is one clock in the
+$2^W$. `TICK` is a signal, not a second clock: there is one clock in the
 machine.
 
 With divisor 1, `TICK = ENABLE && !RST` and can stay high between many
@@ -35,7 +35,7 @@ the divider phase advances only on enabled edges. Pausing preserves that
 phase as well as `COUNT`, so resuming does not restart the interval. Reset
 clears both; divisor 0 is rejected at construction.
 
-#### C++ reference
+#### C++ example
 
 ```cpp
 #include <cstdint>
@@ -58,19 +58,26 @@ struct CounterRef {
 };
 ```
 
-This models binary edge transitions with a fixed positive divisor. It does
-not model reset's propagation between edges or uncertain clocks/enables.
+This model describes `COUNT` and `TICK` after each edge, for binary inputs
+and a fixed positive divisor. It is not a registered behavioral
+implementation, and it does not model reset's propagation between edges.
 
 ### Implementation
+
+#### Structural implementation
 
 `TICK_CONTROL` makes the enable (with phase state, a terminal comparison and
 an advance group when `divisor` > 1); `COUNT_STATE` holds the count and
 `INCREMENT` adds one with the adders of § 2.
 
-The compact 4- and 32-bit counters execute their own compiled gates. Other
-widths retain their structural assembly even when compact children are
-preferred. Parameterized divider logic changes the circuit and is timed for
-that configuration.
+#### Behavioral implementation
+
+The compact 4- and 32-bit counters are a [compiled gate list](../../basic/1.2.md#compact-parts) of their
+own gates; other widths keep their structural assembly even when compact
+children are preferred. Parameterized divider logic changes the circuit
+and is timed for that configuration.
+
+<!-- compact-facts: device.counter.32 -->
 
 **Timing.** A count change follows an enabled rising edge after the
 register's propagation; `TICK` can also change combinationally with `ENABLE`.
@@ -128,10 +135,9 @@ the sticky flag. Empty `POP` is ignored. Reset makes `COUNT = 0`, `VALID = 0`,
 word. All decisions use occupancy before the edge, which explains why a
 full queue cannot accept a simultaneous replacement.
 
-#### C++ reference
+#### C++ example
 
 ```cpp
-#include <cstdint>
 #include <deque>
 #include <stdexcept>
 
@@ -155,19 +161,26 @@ struct FifoRef {
 };
 ```
 
-This binary reference uses a host queue only to describe accepted words;
-the component uses registers, decoders and muxes. Arbitrary `X`/`Z` queue
-controls are outside this integer reference.
+This model uses a host queue only to describe the accepted words; the
+component uses registers, decoders and muxes. It is not a registered
+behavioral implementation, and arbitrary `X`/`Z` queue controls are outside
+it.
 
 ### Implementation
 
-`CONTROL` holds the count and overflow; `POINTERS` the head and tail;
-`STORAGE` the words, a write decoder and the read mux.
+#### Structural implementation
 
-Pointers wrap at the configured depth, including non-powers of two. The
-compact forms exist at W = 8 and 32 and compile this same circuit; W = 16
-is structural. The read selection is gated by `VALID`, so an empty queue
-returns zero rather than a stale slot.
+`CONTROL` holds the count and overflow; `POINTERS` the head and tail;
+`STORAGE` the words, a write decoder and the read mux. Pointers wrap at the
+configured depth, including non-powers of two. The read selection is gated
+by `VALID`, so an empty queue returns zero rather than a stale slot.
+
+#### Behavioral implementation
+
+At W = 8 and 32, a [compiled gate list](../../basic/1.2.md#compact-parts) of this same circuit, its
+registers kept as stored bits; W = 16 is structural.
+
+<!-- compact-facts: device.fifo.32 -->
 
 **Timing.** Acceptance is decided from the pre-edge `FULL`/`VALID`; count,
 head data and overflow settle after the edge. The selected stored paths are

@@ -301,6 +301,14 @@ std::set<std::string> withoutGateList(std::map<std::string, std::string>* reason
     }
     for (const auto& candidate : candidates({})) {
         if (!seen.insert(candidate.contract).second) continue;
+        // A whole core stays on its table: its gate list (20,000 to 40,000
+        // gates) would be walked at every change of its inputs, and its
+        // flip-flops would join every saved machine.
+        if (candidate.contract.rfind("rv32", 0) == 0 && candidate.contract.find(".core.") != std::string::npos) {
+            large.insert(candidate.contract);
+            if (reasons) (*reasons)[candidate.contract] = "a whole core: it stays on its table";
+            continue;
+        }
         try {
             const auto gates = circuit::builtinComponentCatalog().createRoot({candidate.contract, "DUT", {}}, circuit::maximallyStructural()).root;
             std::string why;

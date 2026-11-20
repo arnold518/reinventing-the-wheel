@@ -47,7 +47,11 @@ Unmasked bits cannot affect `MATCH`. A known mismatch can mask an unknown select
 
 #### Structural implementation
 
-`INPUT_SPLIT` exposes the bits, NOT gates invert selected zero-pattern terms, and an AND chain combines them. There is no registered behavioral implementation.
+`INPUT_SPLIT` exposes the bits, NOT gates invert selected zero-pattern terms, and an AND chain combines them.
+
+#### Behavioral implementation
+
+No compact form of its own: a matcher has a few gates, and the compact decode control unit below holds its matchers inside its own rule.
 
 ### Examples
 
@@ -122,12 +126,12 @@ The following reference includes every recognized group, immediate construction,
 #include <array>
 namespace decode_example {
 struct Decoded {
-    uint32_t RS1_ADDR=0, RS2_ADDR=0, RD_ADDR=0, IMM=0;
-    unsigned ALU_OP=12, ALU_A_SEL=2, ALU_B_SEL=2, WRITEBACK_SEL=0, MEM_SIZE=2;
-    unsigned BRANCH_TYPE=0, JUMP_TYPE=0, DECODE_TRAP_CAUSE=1;
-    bool LEGAL=false, REG_WRITE=false, MEM_READ=false, MEM_WRITE=false;
-    bool LOAD_SIGN_EXTEND=false, USES_RS1=false, USES_RS2=false;
-    bool HALT_REQUEST=false, TRAP_REQUEST=true;
+    uint32_t RS1_ADDR = 0, RS2_ADDR = 0, RD_ADDR = 0, IMM = 0;
+    unsigned ALU_OP = 12, ALU_A_SEL = 2, ALU_B_SEL = 2, WRITEBACK_SEL = 0, MEM_SIZE = 2;
+    unsigned BRANCH_TYPE = 0, JUMP_TYPE = 0, DECODE_TRAP_CAUSE = 1;
+    bool LEGAL = false, REG_WRITE = false, MEM_READ = false, MEM_WRITE = false;
+    bool LOAD_SIGN_EXTEND = false, USES_RS1 = false, USES_RS2 = false;
+    bool HALT_REQUEST = false, TRAP_REQUEST = true;
 };
 uint32_t sext(uint32_t x, unsigned width) {
     const uint32_t sign = uint32_t{1} << (width-1);
@@ -135,50 +139,50 @@ uint32_t sext(uint32_t x, unsigned width) {
 }
 Decoded decode(uint32_t w) {
     Decoded d;
-    d.RS1_ADDR=(w>>15)&31; d.RS2_ADDR=(w>>20)&31; d.RD_ADDR=(w>>7)&31;
-    const auto invalid=d;
-    const unsigned op=w&127, f3=(w>>12)&7, f7=w>>25;
-    const uint32_t i=sext(w>>20,12);
-    const uint32_t s=sext(((w>>25)<<5)|((w>>7)&31),12);
-    const uint32_t b=sext(((w>>31)<<12)|(((w>>7)&1)<<11)|(((w>>25)&63)<<5)|(((w>>8)&15)<<1),13);
-    const uint32_t u=w&0xfffff000U;
-    const uint32_t j=sext(((w>>31)<<20)|(((w>>12)&255)<<12)|(((w>>20)&1)<<11)|(((w>>21)&1023)<<1),21);
-    d.LEGAL=true; d.TRAP_REQUEST=false; d.DECODE_TRAP_CAUSE=0;
+    d.RS1_ADDR = (w>>15)&31; d.RS2_ADDR = (w>>20)&31; d.RD_ADDR = (w>>7)&31;
+    const auto invalid = d;
+    const unsigned op = w&127, f3 = (w>>12)&7, f7 = w>>25;
+    const uint32_t i = sext(w>>20, 12);
+    const uint32_t s = sext(((w>>25)<<5)|((w>>7)&31), 12);
+    const uint32_t b = sext(((w>>31)<<12)|(((w>>7)&1)<<11)|(((w>>25)&63)<<5)|(((w>>8)&15)<<1), 13);
+    const uint32_t u = w&0xfffff000U;
+    const uint32_t j = sext(((w>>31)<<20)|(((w>>12)&255)<<12)|(((w>>20)&1)<<11)|(((w>>21)&1023)<<1), 21);
+    d.LEGAL = true; d.TRAP_REQUEST = false; d.DECODE_TRAP_CAUSE = 0;
     const auto reg = [&](unsigned alu, unsigned a, unsigned src_b, uint32_t imm) {
-        d.ALU_OP=alu; d.ALU_A_SEL=a; d.ALU_B_SEL=src_b; d.IMM=imm;
-        d.REG_WRITE=true; d.WRITEBACK_SEL=1;
-        d.USES_RS1=a==0; d.USES_RS2=src_b==0;
+        d.ALU_OP = alu; d.ALU_A_SEL = a; d.ALU_B_SEL = src_b; d.IMM = imm;
+        d.REG_WRITE = true; d.WRITEBACK_SEL = 1;
+        d.USES_RS1 = a == 0; d.USES_RS2 = src_b == 0;
     };
-    const std::array<unsigned,8> alu{0,5,8,9,4,6,3,2};
-    if (op==0x33) {
-        if (f7!=0 && !(f7==0x20 && (f3==0 || f3==5))) return invalid;
-        reg(f7 ? (f3==0 ? 1 : 7) : alu[f3],0,0,0);
-    } else if (op==0x13) {
-        if (f3==1 && f7!=0) return invalid;
-        if (f3==5 && f7!=0 && f7!=0x20) return invalid;
-        reg(f3==5 && f7==0x20 ? 7 : alu[f3],0,1,i);
-    } else if (op==0x03) {
-        if (!(f3==0 || f3==1 || f3==2 || f3==4 || f3==5)) return invalid;
-        reg(0,0,1,i); d.MEM_READ=true; d.WRITEBACK_SEL=2;
-        d.MEM_SIZE=f3&3; d.LOAD_SIGN_EXTEND=f3<2;
-    } else if (op==0x23) {
+    const std::array<unsigned, 8> alu{0, 5, 8, 9, 4, 6, 3, 2};
+    if (op == 0x33) {
+        if (f7 != 0 && !(f7 == 0x20 && (f3 == 0 || f3 == 5))) return invalid;
+        reg(f7 ? (f3 == 0 ? 1 : 7) : alu[f3], 0, 0, 0);
+    } else if (op == 0x13) {
+        if (f3 == 1 && f7 != 0) return invalid;
+        if (f3 == 5 && f7 != 0 && f7 != 0x20) return invalid;
+        reg(f3 == 5 && f7 == 0x20 ? 7 : alu[f3], 0, 1, i);
+    } else if (op == 0x03) {
+        if (!(f3 == 0 || f3 == 1 || f3 == 2 || f3 == 4 || f3 == 5)) return invalid;
+        reg(0, 0, 1, i); d.MEM_READ = true; d.WRITEBACK_SEL = 2;
+        d.MEM_SIZE = f3&3; d.LOAD_SIGN_EXTEND = f3<2;
+    } else if (op == 0x23) {
         if (f3>2) return invalid;
-        d.ALU_OP=0; d.ALU_A_SEL=0; d.ALU_B_SEL=1; d.IMM=s;
-        d.MEM_WRITE=true; d.MEM_SIZE=f3; d.USES_RS1=d.USES_RS2=true;
-    } else if (op==0x63) {
-        const std::array<unsigned,8> branch{1,2,0,0,3,4,5,6};
+        d.ALU_OP = 0; d.ALU_A_SEL = 0; d.ALU_B_SEL = 1; d.IMM = s;
+        d.MEM_WRITE = true; d.MEM_SIZE = f3; d.USES_RS1 = d.USES_RS2 = true;
+    } else if (op == 0x63) {
+        const std::array<unsigned, 8> branch{1, 2, 0, 0, 3, 4, 5, 6};
         if (!branch[f3]) return invalid;
-        d.ALU_OP=1; d.ALU_A_SEL=d.ALU_B_SEL=0; d.IMM=b;
-        d.BRANCH_TYPE=branch[f3]; d.USES_RS1=d.USES_RS2=true;
-    } else if (op==0x6f) {
-        reg(0,1,1,j); d.JUMP_TYPE=1; d.WRITEBACK_SEL=3;
-    } else if (op==0x67 && f3==0) {
-        reg(0,0,1,i); d.JUMP_TYPE=2; d.WRITEBACK_SEL=3;
-    } else if (op==0x37) reg(11,2,1,u);
-    else if (op==0x17) reg(0,1,1,u);
-    else if (op==0x0f && f3==0) d.IMM=i;
-    else if (w==0x00000073) { d.TRAP_REQUEST=true; d.DECODE_TRAP_CAUSE=2; }
-    else if (w==0x00100073) { d.HALT_REQUEST=true; d.IMM=1; }
+        d.ALU_OP = 1; d.ALU_A_SEL = d.ALU_B_SEL = 0; d.IMM = b;
+        d.BRANCH_TYPE = branch[f3]; d.USES_RS1 = d.USES_RS2 = true;
+    } else if (op == 0x6f) {
+        reg(0, 1, 1, j); d.JUMP_TYPE = 1; d.WRITEBACK_SEL = 3;
+    } else if (op == 0x67 && f3 == 0) {
+        reg(0, 0, 1, i); d.JUMP_TYPE = 2; d.WRITEBACK_SEL = 3;
+    } else if (op == 0x37) reg(11, 2, 1, u);
+    else if (op == 0x17) reg(0, 1, 1, u);
+    else if (op == 0x0f && f3 == 0) d.IMM = i;
+    else if (w == 0x00000073) { d.TRAP_REQUEST = true; d.DECODE_TRAP_CAUSE = 2; }
+    else if (w == 0x00100073) { d.HALT_REQUEST = true; d.IMM = 1; }
     else return invalid;
     return d;
 }
@@ -231,7 +235,7 @@ These helpers are fixed structural implementations, not additional behavioral va
 
 #### Behavioral implementation
 
-`RV32IDecodeControlBehavioral` uses `RV32IDecoder::decode` and `RV32IControl::fromDecoded`, converts their enums to the public pin encodings, and publishes outputs using gate-derived, output-specific delays when selected through the catalog. It is registered under `rv32i.decode-control` alongside the structural implementation.
+`RV32IDecodeControlBehavioral` uses `RV32IDecoder::decode` and `RV32IControl::fromDecoded`, converts their enums to the public pin encodings, and publishes outputs using gate-derived, output-specific delays when selected through the catalog. It is registered under `rv32i.decode-control` alongside the structural implementation. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 

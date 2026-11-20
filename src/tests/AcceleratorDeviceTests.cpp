@@ -11,6 +11,7 @@
 #include "components/selection/BuiltinComponentCatalog.hpp"
 #include "components/selection/ComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <iostream>
@@ -34,8 +35,9 @@ public:
     std::vector<Entry>* log = nullptr;
     // Label for the answer of the next register access ("" for none).
     std::string answer_label;
-    // The k-th byte write on the DMA port, by its expected address and value.
-    std::function<std::map<std::string, uint64_t>(size_t k)> store_expected;
+    // The k-th write on the DMA port, given its address, data and mask: the
+    // checkpoint's expected outputs.
+    std::function<std::map<std::string, uint64_t>(size_t k, uint32_t address, uint32_t data, uint32_t mask)> store_expected;
     size_t stores = 0;
     DeviceHarness(size_t n, bool compact, ParameterMap parameters, size_t bytes)
         : rig(circuit::families::matrixUnit(n), compact, std::move(parameters)), memory(bytes, 0) {}
@@ -59,7 +61,7 @@ public:
             op = uint32_t(rig.out("DMA_REQ_OP"));
             address = uint32_t(rig.out("DMA_REQ_ADDR"));
             if (op == 1) { write = uint32_t(rig.out("DMA_REQ_WRITE_DATA")); mask = uint32_t(rig.out("DMA_REQ_WRITE_MASK")); }
-            if (op == 1 && store_expected) { mark("store-byte-" + std::to_string(stores), store_expected(stores)); ++stores; }
+            if (op == 1 && store_expected) { mark("store-" + std::to_string(stores), store_expected(stores, address, write, mask)); ++stores; }
         }
         clockEdge();
         ++cycles;
@@ -228,9 +230,10 @@ void matrixUnit() {
 }
 
 // The recorded device scenario: a 2 × 4 → 3 layer on MatrixUnit<4>. The input
-// sequence is the harness's. Checkpoints: each command accepted, each byte
-// STORE writes (address, lane and value from the integer reference layer),
-// then DONE = the number of commands and STATUS = idle without error.
+// sequence is the harness's. Checkpoints: each command accepted, each write
+// STORE makes (word address and lane mask from the copy engine's step rule,
+// § 6.3; the written lanes' bytes from the integer reference layer), then
+// DONE = the number of commands and STATUS = idle without error.
 circuit::test::ComponentTestSpec unitScenario() {
     const ParameterMap small{{"act_rows", "8"}, {"acc_rows", "4"}};
     std::vector<DeviceHarness::Entry> log;
@@ -240,14 +243,37 @@ circuit::test::ComponentTestSpec unitScenario() {
     const auto expected_bytes = referenceLayer(layer);
     DeviceHarness d(4, true, small, 0x400);
     d.log = &log;
-    d.store_expected = [&](size_t k) -> std::map<std::string, uint64_t> {
-        require(k < expected_bytes.size(), "More STORE writes than output bytes");
-        const uint32_t address = program.output_address + uint32_t(k);
-        return {{"DMA_REQ_VALID", 1}, {"DMA_REQ_OP", 1}, {"DMA_REQ_ADDR", address & ~3u},
-                {"DMA_REQ_WRITE_MASK", 1u << (address & 3)}, {"DMA_REQ_WRITE_DATA", 0x01010101u * expected_bytes[k]}};
+    // The writes STORE must make: each output row's bytes (buffer lanes from
+    // 0, as N = 4) in steps of k = min(4 − memory lane, 4 − buffer lane,
+    // bytes left) inside one memory word.
+    struct Write { uint32_t address, mask; std::vector<std::pair<unsigned, uint8_t>> lanes; };
+    std::vector<Write> writes;
+    for (size_t row = 0; row < layer.shape.rows; ++row)
+        for (size_t c = 0; c < layer.shape.outputs;) {
+            const uint32_t at = program.output_address + uint32_t(row * layer.shape.outputs + c);
+            const size_t k = std::min({size_t(4 - (at & 3)), size_t(4 - (c & 3)), layer.shape.outputs - c});
+            Write w{at & ~3u, 0, {}};
+            for (size_t i = 0; i < k; ++i) {
+                const unsigned lane = unsigned((at & 3) + i);
+                w.mask |= 1u << lane;
+                w.lanes.push_back({lane, uint8_t(expected_bytes[row * layer.shape.outputs + c + i])});
+            }
+            writes.push_back(w);
+            c += k;
+        }
+    d.store_expected = [&](size_t k, uint32_t address, uint32_t data, uint32_t mask) -> std::map<std::string, uint64_t> {
+        require(k < writes.size(), "More STORE writes than expected");
+        require(address == writes[k].address && mask == writes[k].mask, "STORE write " + std::to_string(k) + " has the wrong address or mask");
+        for (const auto& [lane, byte] : writes[k].lanes)
+            require(uint8_t(data >> (8 * lane)) == byte, "STORE write " + std::to_string(k) + " has a wrong byte");
+        // The lanes outside the mask carry the group's other bytes; the
+        // checkpoint states the whole word as written, its masked lanes
+        // checked above against the reference.
+        return {{"DMA_REQ_VALID", 1}, {"DMA_REQ_OP", 1}, {"DMA_REQ_ADDR", address},
+                {"DMA_REQ_WRITE_MASK", mask}, {"DMA_REQ_WRITE_DATA", data}};
     };
     runProgram(d, program);
-    require(d.stores == expected_bytes.size(), "STORE wrote a different number of bytes");
+    require(d.stores == writes.size(), "STORE made a different number of writes");
     d.answer_label = "done-" + std::to_string(d.queued);
     d.answer_value = d.queued;
     require(d.access(false, DONE).second == d.queued, "DONE differs from the commands queued");

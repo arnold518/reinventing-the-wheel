@@ -104,6 +104,10 @@ $$
 
 These are feedback equations, not two ordinary C++ assignments evaluated once. Gate events propagate until the circuit settles.
 
+#### Behavioral implementation
+
+No compact form of its own: a latch is the loop of gates that stores the bit. The compact parts built from it (`FlipFlopCell`, the registers of [§ 4.3.1](../../rv32i/4.3/register.md)) replace the whole flip-flop instead.
+
 ### Examples
 
 <!-- simulator-examples: sr-latch SRLatchTest -->
@@ -203,6 +207,10 @@ $$
 
 For settled binary inputs, the gating prevents data and enable from requesting set and reset simultaneously.
 
+#### Behavioral implementation
+
+No compact form of its own, for the same reason as the SR latch.
+
 ### Examples
 
 <!-- simulator-examples: gated-d-latch GatedDLatchTest -->
@@ -300,6 +308,10 @@ The recorded sequence captures `X` and `Z` data as unknown state and then recove
 <!-- profile-table: flip-flop -->
 
 Setup and hold are measured from the rising clock edge: data that changes inside that window may be captured as either value or as X.
+
+#### Behavioral implementation
+
+No compact form of its own: its timing is measured on these gates ([§ 1.2](../../basic/1.2.md#clocked-parts)), and the compact `FlipFlopCell`, registers and `ClockedStateBit` replace it together with their enables, on that measured timing.
 
 ### Examples
 

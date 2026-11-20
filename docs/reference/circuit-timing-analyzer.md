@@ -364,11 +364,21 @@ is safe but coarser.
 
 A part gets no gate list if its gate-level form has a loop, a stored state
 that is not a plain flip-flop, more than one clock, a part that times
-itself, or more than 60,000 gate nodes. Those parts are listed, with the
+itself, or more than 60,000 nodes for a change to walk. Zero-delay wiring
+(a Rewire, a word gate's split and join) passes its input's value at its
+input's time, so a gate reads through it, and only the wiring that an
+output, a flip-flop or a leaf reads stays in the list. Such wiring is 77 to
+88 % of the graph nodes of the parts measured, so the limit is about 60,000
+gates. A
+graph above 240,000 nodes is refused before the list is made. Whole RV32I
+cores (`rv32*.core.*`) are kept off by rule: their lists (21,000 to 40,000
+nodes) would be walked at every change of their inputs, and their
+flip-flops would join every saved machine. Those parts are listed, with the
 reason, in `NoGateList.generated.inc` (written by `part_delay_tables
 --gate-lists`, checked by `--verify`), so that no run pays for building
-their gates only to find that out: the three cores and the single-cycle
-system (82,765 to 121,327 nodes) and 41 memory parts that time themselves
+their gates only to find that out: the four whole cores, the single-cycle
+system, the 8 × 8 and 16 × 16 systolic arrays (578,980 and 2,321,444 graph
+nodes) and the memory parts that time themselves
 or contain cells that do (DRAM, NOR-flash, the SRAM device and what is
 built on them). The register file is listed too, by measurement: on its
 table it has the same shares as with its gate list, and because gate-level

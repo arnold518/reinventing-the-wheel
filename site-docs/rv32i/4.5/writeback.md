@@ -51,7 +51,7 @@ This pure function describes all binary outputs. `Packet` and its packed control
 
 #### Behavioral implementation
 
-`RV32IWritebackStageBehavioral` evaluates the same selection, fault priority and permissions without retaining state. Both implementations share `rv32i.pipeline.stage.writeback`.
+`RV32IWritebackStageBehavioral` evaluates the same selection, fault priority and permissions without retaining state. Both implementations share `rv32i.pipeline.stage.writeback`. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 
@@ -98,7 +98,7 @@ The two event inputs are independent; asserting both sets both flags. Writeback 
 
 #### Behavioral implementation
 
-`RV32IPipelineExecutionStatusBehavioral` retains the same six status bits and detects rising edges, with asynchronous reset taking priority. Family: `rv32i.pipeline.execution-status`.
+`RV32IPipelineExecutionStatusBehavioral` retains the same six status bits and detects rising edges, with asynchronous reset taking priority. Family: `rv32i.pipeline.execution-status`. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 

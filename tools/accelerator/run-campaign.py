@@ -144,7 +144,9 @@ def table():
         s = rows[key][1]["sections"]
         for (m, k, o), measured in zip(shapes, s[:3]):
             tiles, chunks = -(-o // matrix), -(-k // matrix)
-            busy = tiles * chunks * (matrix + m + 2 * matrix - 1) + tiles * m
+            # An m-row ACTIVATE takes m + 1 edges: each row is written one
+            # edge after it is read (the two-stage requantizer).
+            busy = tiles * chunks * (matrix + m + 2 * matrix - 1) + tiles * (m + 1)
             print(f"| {matrix} × {matrix} | {m} × {k} → {o} | {busy:,} | {measured:,} | {100 * busy / measured:.0f} % |")
     print("\n### Runs\n")
     print("| Run | Cycles | Instructions | Unit commands | Host seconds |")

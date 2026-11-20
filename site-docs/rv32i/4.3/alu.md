@@ -447,7 +447,7 @@ The root contains `CONTROL`, `ARITHMETIC` (the add/subtract part), `LOGIC`, `SHI
 
 #### Behavioral implementation
 
-The compact form computes the result and comparisons with the RISC-V value rule that the compact cores also use, then publishes them on delays proven on the gates, one set per operation code. The [instruction oracle](../4.2/verification/index.md) checks the same operations independently.
+The compact form computes the result and comparisons with the RISC-V value rule that the compact cores also use, then publishes them on delays proven on the gates, one set per operation code. The [instruction oracle](../4.2/verification/index.md) checks the same operations independently. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 **Timing.** Paths of the complete ALU in each timing profile:
 

@@ -5,6 +5,9 @@
 // (see the adding-a-component guide: argument order differs between
 // compilers).
 #include "components/ComponentBuilder.tpp"
+#include "components/selection/BuildContext.hpp"
+#include "components/selection/BuildProfile.hpp"
+#include "components/GateListPartBehavioral.hpp"
 #include "components/StructuralLogic.hpp"
 #include "modules/float/FloatUnits.hpp"
 #include <algorithm>
@@ -315,11 +318,39 @@ private:
     Widths inputs_, outputs_;
     StepBody body_;
 };
+// The selector a profile names to run steps as single parts (the Block
+// level): a step is then one part running its own compiled gate list.
+inline constexpr const char* stepSelector = "float.step";
 inline StepValues step(ComponentBuilder& b, Logic& l, const std::string& name, const std::string& type, const Signals& inputs,
                        const Widths& outputs, StepBody body) {
     Widths input_widths;
     for (const auto& [pin, bits] : inputs) input_widths.emplace_back(pin, bits.size());
-    auto part = b.addNewComponent<FloatStep>(name, type, input_widths, outputs, std::move(body));
+    std::shared_ptr<IOComponent> part;
+    const auto& context = b.getBuildContext();
+    // Only a profile that names steps (a rule for stepSelector) changes them;
+    // every other profile builds them as before, whatever its general rules.
+    const auto names_steps = [](const BuildProfile& profile) {
+        return std::any_of(profile.rules().begin(), profile.rules().end(),
+                           [](const ProfileRule& r) { return r.selector.contract_id == std::string(stepSelector); });
+    };
+    if (context && names_steps(context->profile()) &&
+        context->profile().decide(context->childPath(name), context->childDepth(), stepSelector, {}).fidelity == Fidelity::Behavioral) {
+        // The step's gates depend on the unit (contract and parameters), the
+        // step's name and its pins.
+        std::string identity = type + "|" + name;
+        for (const auto& [pin, width] : input_widths) identity += "|" + pin + ":" + std::to_string(width);
+        for (const auto& [pin, width] : outputs) identity += "|>" + pin + ":" + std::to_string(width);
+        if (const auto& s = context->selection()) identity += "|" + s->contract_id + "|" + canonicalizeParameters(context->parameters());
+        else identity += "|" + context->childPath(name);
+        part = circuit::detail::addGateListStep(b, name, type,
+            [input_widths, outputs](IOComponent* p) {
+                for (const auto& [pin, width] : input_widths) wordPins(p, pin, PinType::INPUT, width);
+                for (const auto& [pin, width] : outputs) wordPins(p, pin, PinType::OUTPUT, width);
+            },
+            identity, [&](const std::shared_ptr<BuildContext>& scope) -> std::shared_ptr<IOComponent> {
+                return Component::createWithContext<FloatStep>(scope->child("GATES", std::nullopt), "GATES", type, input_widths, outputs, body);
+            });
+    } else part = b.addNewComponent<FloatStep>(name, type, input_widths, outputs, std::move(body));
     for (const auto& [pin, bits] : inputs) wireWord(l, bits, part, pin);
     StepValues out;
     for (const auto& [pin, width] : outputs) out[pin] = partWord(l, part, pin, width);

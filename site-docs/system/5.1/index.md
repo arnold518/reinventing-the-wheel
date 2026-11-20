@@ -9,16 +9,19 @@ integer multiply, divide and remainder. The M results follow the ratified
 
 | Section | Coverage |
 | --- | --- |
-| [5.1.1. Multiply and Divide Units](arithmetic.md) | `MultiplyStep<W>`, `DivideStep<W>`, `Multiplier<W>`, `Divider<W>`, `MulDivUnit<W>` |
+| [5.1.1. Multiply and Divide Units](arithmetic.md) | `MultiplyStep<W>`, `DivideStep<W>`, `Multiplier<W>`, `Divider<W>`, `MulDivUnit<W>`; the one-pass `ArrayMultiplier<W>` and `ArrayMulDivUnit<W>` |
 | [5.1.2. Pipeline Parts](pipeline.md) | `RV32IMDecodeControlUnit`, `RV32IMDecodeStage`, `RV32IMExecuteStage`, `RV32IMPipelineCoordinator` |
 | [5.1.3. RV32IMFiveStageCore](core.md) | The complete core and its two ports |
 | [5.1.4. Recorded Programs](programs.md) | Programs 23–27: every M instruction, dependencies, divide boundaries, Fibonacci, GCD |
 
 ## Design choices
 
-- **Iterative arithmetic.** One bit per clock edge: a 32-bit multiply or
-  divide takes 33 edges. A reused step datapath performs each iteration;
-  its intermediate state is visible in the simulator.
+- **Iterative arithmetic first, then the array.** One bit per clock edge:
+  a 32-bit multiply or divide takes 33 edges. A reused step datapath
+  performs each iteration; its intermediate state is visible in the
+  simulator. An array multiplier then does the multiply in one
+  combinational pass (2 edges in the M unit), for about 40 % more gates;
+  the machines of [§ 5.3](../5.3.md) use it. Division stays iterative.
 - **Shared RV32I structures.** Decode control, execute and the coordinator
   wrap the corresponding integer part. The decode stage reuses the shared
   blueprint with the M-aware decoder, and the core reuses the common

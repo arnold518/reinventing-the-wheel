@@ -885,3 +885,70 @@ the 14 scenarios (15–77 s and under 0.75 GB each).
   --reflow-types DevicePipelinedRouterControl<1> …<6>`, which checks for
   overlaps). The test's own flow on that scenario then passed (37 device
   hierarchy scopes).
+
+## 2026-11-17 — The array multiplier moves to § 5.1.1 (owner decision)
+
+Since 2026-11-13 every machine description, the chapter-5 games machines
+included, sets `multiplier=array`, so chapter 5 ran on a part first
+explained in chapter 6. The owner was offered two places, § 5.1.1 beside
+the iterative units or a split with the multiplier in § 2.1, and chose
+§ 5.1.1.
+
+- Site: `ArrayMultiplier<W>` and `ArrayMulDivUnit<W>` are now § 5.1.1.6
+  and § 5.1.1.7, after `MulDivUnit<W>`, with the iterative-against-array
+  table and their tests. § 5.1.1's introduction and § 5.1's design
+  choices present the iterative units first and the array after. § 6.1
+  keeps `MacCell` (6.1.1) and `Requantizer` (6.1.2), and its introduction
+  points back. Links from § 5.1.3, § 6 (index, 6.2, 6.3, 6.5), § 7.2 and
+  § 7.3 updated. The text of the sections is unchanged apart from
+  links and the sentence on why the 8-bit tree suits the multiply-add cell.
+- Menu: `array-multiplier-w4` and `array-muldiv-w4` are in the **RV32IM
+  multiply and divide** group after `muldiv-w32`. Their saved layouts are
+  keyed by type and root, so they are unchanged.
+- Tests: the four array tests carry the CTest label `rv32im` instead of
+  `accelerator`. `VisualizerScenarioCatalogTest` lists the new group
+  contents, and `RV32IMDeviceWasmParityTest` expects 26 § 5 example tables
+  (24 before).
+- Not moved: the C++ (`src/modules/composite/ArrayMultiplier.cpp` was
+  already outside the accelerator directory; the tests and their registry
+  entries stay in `src/tests/AcceleratorTests.cpp`, registry label
+  `accelerator`, which no check reads). Contract IDs are unchanged, so
+  saved profiles, layouts and recordings are unaffected. Dated records
+  keep their "§ 6.1" references.
+
+Checks (2026-11-17): strict MkDocs build; `VisualizerScenarioCatalogTest`,
+`ArrayMultiplierTest`, `ArrayMulDivUnitTest` and the two array scenario
+tests (CTest, `build-accel` reconfigured, not rebuilt); `tools/build-pages.sh
+build-wasm-milestone`; `RV32IMDeviceWasmParityTest` (28 of 28 § 5
+scenarios match native), `RV32IMDeviceBrowserTest` (26 component pages, 27
+sessions, both array scenarios among them) and
+`VisualizerScenarioBrowserTest`, all passed. A first run of the two browser
+checks failed to start (the venv Python has no Playwright); they passed
+with `--browser-python /usr/bin/python3`. Not run: the full CTest suite.
+
+## 2026-11-17 — The pipelined bus moves to § 5.2.4 (owner decision)
+
+Same reason as the multiplier: every machine description has set the
+pipelined bus since 2026-11-13, and five chapter-5 pages linked forward to
+§ 6.3.2 to explain it. Owner: move it to § 5.2.
+
+- New page `site-docs/system/5.2/pipelined.md`, § 5.2.4 "The Pipelined
+  Bus", after the bridge: the three waits, the three part options, wrong-path
+  fetches, what stays, the default and `bus=single`, with `PipelinedBusTest`.
+  Added beyond § 6.3.2's text: a timing paragraph (machines on this bus are
+  certified in § 5.7, except where two pipelined arbiters or routers meet
+  without a register), the measured effect from § 6.6 (3.23 against 6.56
+  million cycles with the array multiplier), and the port rule 3 on § 5.2's
+  page now names the same-edge case.
+- § 6.3 keeps the copy engine (6.3.1, anchor unchanged); its intro points
+  to § 5.2.4. Links from § 3.5, § 5.1.3, § 5.2.1, § 5.2.2, § 5.3, § 5.5,
+  § 5.7, § 6 (index), § 6.5 and § 6.6 updated.
+- `PipelinedBusTest` keeps `accelerator` and gains the CTest label `system`
+  (it runs the accelerator machine's demonstration programs). Its code
+  stays in `src/tests/AcceleratorMachineTests.cpp`.
+
+Checks: strict MkDocs build; `tools/build-pages.sh build-wasm-milestone`;
+`RV32IMDeviceBrowserTest` (26 component pages, 27 sessions) and
+`RV32IMDeviceWasmParityTest` (28 of 28 § 5 scenarios match native), all
+passed. `build-accel` reconfigured for the label; `PipelinedBusTest` itself
+was not rerun (no code changed).

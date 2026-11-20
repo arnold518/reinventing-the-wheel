@@ -34,9 +34,11 @@ All policies predict a direct JAL's encoded target. JALR uses PC+4 until Execute
 | `TAKEN`, `ONE_BIT` | Input | 1 each | Observed outcome and update mode |
 | `NEXT` | Output | 2 | Next state; no clock or storage in this block |
 
-### Behavior and C++ example
+### Behavior
 
 Two-bit states are strongly not-taken, weakly not-taken, weakly taken, strongly taken in numeric order. Saturation prevents wraparound. One-bit mode reports `00` or `11` through this two-bit interface, but each table row stores only one outcome bit.
+
+#### C++ example
 
 ```cpp
 --8<-- "site-docs/rv32i/4.6/examples.hpp:counter"
@@ -44,7 +46,13 @@ Two-bit states are strongly not-taken, weakly not-taken, weakly taken, strongly 
 
 ### Implementation
 
-The structural implementation uses increment/decrement Boolean equations and direction/mode muxes. The behavioral implementation computes the same next-state function. Storage belongs to `RV32IPredictionEntry`, not this component.
+#### Structural implementation
+
+The structural implementation uses increment/decrement Boolean equations and direction/mode muxes.
+
+#### Behavioral implementation
+
+The behavioral implementation computes the same next-state function. Storage belongs to `RV32IPredictionEntry`, not this component. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 
@@ -61,9 +69,11 @@ The structural implementation uses increment/decrement Boolean equations and dir
 | `CONDITIONAL`, `DIRECT_JUMP`, `BACKWARD` | Output | 1 each | Recognized branch, JAL, negative selected immediate |
 | `TARGET`, `PC_PLUS_4` | Output | 32 each | Candidate target and sequential address |
 
-### Behavior and C++ example
+### Behavior
 
-Recognize branch opcode `0x63` with funct3 other than reserved `010`/`011`, and JAL opcode `0x6f`. Reassemble and sign-extend the B/J immediate, then add it to PC modulo 2³². For other instructions, the selected immediate is zero, TARGET=PC, and BACKWARD=0. Full legality and target-alignment checks still happen later; predecode never raises a trap or authorizes a side effect.
+Recognize branch opcode `0x63` with funct3 other than reserved `010`/`011`, and JAL opcode `0x6f`. Reassemble and sign-extend the B/J immediate, then add it to PC modulo $2^{32}$. For other instructions, the selected immediate is zero, TARGET=PC, and BACKWARD=0. Full legality and target-alignment checks still happen later; predecode never raises a trap or authorizes a side effect.
+
+#### C++ example
 
 ```cpp
 --8<-- "site-docs/rv32i/4.6/examples.hpp:predecode"
@@ -71,7 +81,13 @@ Recognize branch opcode `0x63` with funct3 other than reserved `010`/`011`, and 
 
 ### Implementation
 
-Structural opcode matchers, field/sign-extension rewiring, muxes and adders implement the calculation. Behavioral predecode performs the same bit extraction and unsigned arithmetic. These are **Fetch** adders: prediction must run concurrently with Execute, so they cannot use Execute's busy ALU.
+#### Structural implementation
+
+Structural opcode matchers, field/sign-extension rewiring, muxes and adders implement the calculation.
+
+#### Behavioral implementation
+
+Behavioral predecode performs the same bit extraction and unsigned arithmetic. These are **Fetch** adders: prediction must run concurrently with Execute, so they cannot use Execute's busy ALU. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 
@@ -93,11 +109,13 @@ Structural opcode matchers, field/sign-extension rewiring, muxes and adders impl
 | `TAKEN` | Output | 1 | Selected target; always true for DIRECT_JUMP |
 | `COUNTER` | Output | 2 | Current indexed state; zero for static policies |
 
-### Behavior and C++ example
+### Behavior
 
 Lookup is combinational. Training updates one row on the rising edge when UPDATE=1 and reset is inactive. Reset clears every row to zero regardless of UPDATE. Low PC bits are ignored for indexing. Static policies never modify state; ordinary instructions always select PC+4 even if the indexed counter predicts taken.
 
 In the code, call `evaluate` for state updates, then `lookup` for settled outputs. Capturing a prediction at the same edge as a colliding update uses the **old** table value; [PredictionPath](recovery.md#predictionpath) makes that ordering explicit.
+
+#### C++ example
 
 ```cpp
 --8<-- "site-docs/rv32i/4.6/examples.hpp:predictor"
@@ -105,7 +123,13 @@ In the code, call `evaluate` for state updates, then `lookup` for settled output
 
 ### Implementation
 
-Structural dynamic policies instantiate `TABLE`, with numbered `ROW_n` entries and update-address decoding. A one-bit row stores one FF and uses one read-selection tree; the public two-bit counter output duplicates that bit as 00 or 11. A two-bit row stores two FFs and includes the saturating-counter update network and two read trees. Static policies omit the table entirely. The behavioral implementation replaces the selected bank with a bounded array and follows the same indexing, edge/reset, saturation, and aliasing rules.
+#### Structural implementation
+
+Structural dynamic policies instantiate `TABLE`, with numbered `ROW_n` entries and update-address decoding. A one-bit row stores one FF and uses one read-selection tree; the public two-bit counter output duplicates that bit as 00 or 11. A two-bit row stores two FFs and includes the saturating-counter update network and two read trees. Static policies omit the table entirely.
+
+#### Behavioral implementation
+
+The behavioral implementation replaces the selected bank with a bounded array and follows the same indexing, edge/reset, saturation, and aliasing rules. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 

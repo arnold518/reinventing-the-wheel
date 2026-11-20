@@ -19,7 +19,7 @@ W, N, and K follow [3.1](../architecture.md#width-capacity-and-geometry). Defaul
 
 | Parameter | Default | Meaning / constraints |
 | --- | ---: | --- |
-| `retention_ticks` | From the profile | How long a closed row keeps its charge; 1,024 … 10¹². In the realistic profiles 64 ms (tREF) |
+| `retention_ticks` | From the profile | How long a closed row keeps its charge; 1,024 … $10^{12}$. In the realistic profiles 64 ms (tREF) |
 | `block_words` | 2 | Columns read by one READ_BURST: a power of two, at most the row's words and 16 |
 | `phase_ticks` | 32 | Accepted (32…10,000) for compatibility; it no longer sets any timing |
 
@@ -79,7 +79,7 @@ struct DRAMCellReference {
 
 #### Unknown inputs
 
-Starts X. Unknown WL makes charge and sample unknown; unknown RESTORE while selected makes charge unknown. D=Z stores X. WL=0 ignores restore/data. `retention_ticks` accepts 1,024–10¹². Expiry has no periodic event: the next activation observes loss.
+Starts X. Unknown WL makes charge and sample unknown; unknown RESTORE while selected makes charge unknown. D=Z stores X. WL=0 ignores restore/data. `retention_ticks` accepts 1,024–$10^{12}$. Expiry has no periodic event: the next activation observes loss.
 
 ### Implementation
 
@@ -88,6 +88,10 @@ Starts X. Unknown WL makes charge and sample unknown; unknown RESTORE while sele
 Terminal digital charge primitive, not a flip-flop or an RC electrical simulation. Q and SAMPLE make the storage/sensing distinction explicit. No redundant behavioral-fidelity replacement is registered.
 
 The visualizer displays separate **charge (Q)** and **read sample (SAMPLE)** panels, with WL/RESTORE indicators, using recorded pin values at the selected time. It does not invent an analog charge level or retention countdown; expiry is checked on activation as described above.
+
+#### Behavioral implementation
+
+No compact form of its own: the compact `DRAMRow<C>`, `DRAMStorageBank<W>` and `DRAM<W>` replace cells together with their rows, keeping the same charge rules.
 
 ### Examples
 
@@ -258,6 +262,10 @@ Starts prepared with Q=X. Unknown wordlines, more than one selected row, unknown
 #### Structural implementation
 
 Terminal stateful sense primitive. Its latched Q forms one bit of the bank's row buffer; RESTORE feeds the selected cells. It models the result of sensing/restoration, not voltage differences or transistor gain.
+
+#### Behavioral implementation
+
+No compact form of its own: the compact `DRAMStorageBank<W>` and `DRAM<W>` replace the sense columns together with the rows.
 
 ### Examples
 
@@ -510,6 +518,10 @@ and precharge steps also carry a replica of the row decoder, so they outlast
 it in every profile. A one-stage `Synchronizer` samples the end of the chain;
 a round-robin counter chooses the refresh row. A device with no reset pin
 starts idle through a `PowerOnReset`.
+
+#### Behavioral implementation
+
+No compact form of its own: the compact `DRAM<W>` applies the same command timing, edge for edge, in its own rule.
 
 ### Examples
 

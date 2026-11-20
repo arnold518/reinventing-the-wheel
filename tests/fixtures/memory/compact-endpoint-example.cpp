@@ -1,6 +1,7 @@
 // Executed after the exact request-check and endpoint excerpts of
-// site-docs/memory/controllers.md (and the transaction-port excerpt, which
-// brings in MemoryEndpointEngine.hpp for the production request check).
+// site-docs/memory/controllers.md (and the self-contained transaction-port
+// excerpt); the production request check comes from MemoryEndpointEngine.hpp.
+#include "MemoryEndpointEngine.hpp"
 #include <cassert>
 #include <iostream>
 

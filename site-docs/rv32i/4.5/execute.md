@@ -33,7 +33,7 @@ TERMINAL combines incoming terminal reasons with selected-target misalignment, q
 
 ### C++ example
 
-The [shared Packet type](core.md#binary-example-types) carries instruction fields. `early_terminal` checks validity, the defined fetch/execution status bits, legality, halt, and trap. The arithmetic helper includes the integer ALU contract's reserved-opcode zero result.
+The [shared Packet type](core.md#c-example) carries instruction fields. `early_terminal` checks validity, the defined fetch/execution status bits, legality, halt, and trap. The arithmetic helper includes the integer ALU contract's reserved-opcode zero result.
 
 ```cpp
 --8<-- "site-docs/rv32i/4.5/examples.hpp:alu"

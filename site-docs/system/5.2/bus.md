@@ -33,7 +33,7 @@ the bus's JSON description (below). The bus is part of a
 
 | Field | Meaning |
 | --- | --- |
-| bus `pipelined` | `true` builds every router of this bus with `pipelined=1` ([§ 6.3.2](../../accelerator/6.3.md#632-the-pipelined-bus)); default `false` |
+| bus `pipelined` | `true` builds every router of this bus with `pipelined=1` ([5.2.4](pipelined.md)); default `false` |
 | master `port` | The part and pin prefix of the master's port: `CORE.IMEM_` is the core's `IMEM_REQ_VALID`, … |
 | master `access` | `fetch` masters only read, and only reach regions with `"execute": true` |
 | region `target` | The port every master reaches through this window |
@@ -77,6 +77,58 @@ A description is checked before anything is built: windows must be aligned
 powers of two and must not overlap; every master must reach at least one
 window; a master may not reach one target port through two windows.
 
+### C++ example
+
+Each master's routing is its router's `route_ref`
+([§ 5.2.1](router.md#c-example)). What the bus adds is the arbiter tree at
+a shared port; with every master waiting all the time, this gives the
+order in which they win:
+
+```cpp
+#include <memory>
+#include <vector>
+
+struct ArbiterNode {  // a master (leaf) or a two-input arbiter
+    int master = -1;
+    std::unique_ptr<ArbiterNode> in[2];
+    int next = 0;  // the input that wins the next contest
+
+    int grant() {  // the master that wins this transfer
+        if (master >= 0)
+            return master;
+        const int winner = in[next]->grant();
+        next ^= 1;  // alternate
+        return winner;
+    }
+};
+
+// Pair masters in description order; an unpaired one moves up a level.
+std::unique_ptr<ArbiterNode> arbiter_tree_ref(int masters) {
+    std::vector<std::unique_ptr<ArbiterNode>> level;
+    for (int m = 0; m < masters; ++m) {
+        level.push_back(std::make_unique<ArbiterNode>());
+        level.back()->master = m;
+    }
+    while (level.size() > 1) {
+        std::vector<std::unique_ptr<ArbiterNode>> up;
+        for (size_t i = 0; i + 1 < level.size(); i += 2) {
+            up.push_back(std::make_unique<ArbiterNode>());
+            up.back()->in[0] = std::move(level[i]);
+            up.back()->in[1] = std::move(level[i + 1]);
+        }
+        if (level.size() % 2)
+            up.push_back(std::move(level.back()));
+        level = std::move(up);
+    }
+    return std::move(level[0]);
+}
+// Three masters: grant() returns 0, 2, 1, 2, 0, 2, 1, 2, ...
+```
+
+This model describes only the order of wins. It is not a registered
+behavioral implementation. Which input an arbiter favours first depends on
+its state after reset.
+
 The arbiter can hold a burst on its own, but the bus's routers reject burst
 operations. The current machines send only reads and writes through a bus;
 their cache fills happen below the memory subsystem's ports. There is no
@@ -86,6 +138,8 @@ that never answers can hold its owner indefinitely; other targets remain
 independent.
 
 ## Implementation
+
+### Structural implementation
 
 | Part | Built when |
 | --- | --- |
@@ -99,12 +153,15 @@ the same windows as the old fixed router has the same timing, cycle for
 cycle ([§ 5.7](../5.7.md)). The layout variant of a bus in the simulator is
 named by a hash of its description.
 
-**Compact form.** The whole bus can also be compiled into one compact
-part: the same gates, compiled together, with its routers' and arbiters'
-storage characterized. It is chosen only by an exact path rule or a parent
-that requires it, never by a profile's general behavioral choice; the
-machines in this chapter build the bus from its parts. The compiled bus has
-no stored delay table: its timing is computed from the gates it compiles.
+### Behavioral implementation
+
+The whole bus can also be one [compiled gate list](../../basic/1.2.md#compact-parts) of the same gates,
+its routers' and arbiters' registers kept as stored bits. It is chosen only
+by an exact path rule or a parent that requires it, never by a profile's
+general behavioral choice; the machines in this chapter build the bus from
+its parts: each router compact on its own, each arbiter at gate level. The compiled bus
+has no stored delay table: its timing is computed from the gates it
+compiles.
 
 **Timing.** The assembly adds no register beyond each router and any shared
 arbiter. Built from parts, the selected child implementations supply their

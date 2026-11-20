@@ -75,16 +75,40 @@ void MacCell::buildInternals(ComponentBuilder& b) {
 
 Requantizer::Requantizer(std::string name) : IOComponent(std::move(name), requantizerPins) {}
 
-void Requantizer::buildInternals(ComponentBuilder& b) {
-    Logic l(b);
-    const auto acc = l.split(getInputPin<32>("ACC"));
-    const auto scale = l.split(getInputPin<16>("SCALE"));
-    const auto shift = l.split(getInputPin<5>("SHIFT"));
+namespace {
+// The requantizer's gates. With clk set (the pipelined form), the product,
+// SHIFT and RELU pass through registers before the rounding.
+void buildRequantize(ComponentBuilder& b, Logic& l, IOComponent& root, P clk, P rst) {
+    const auto acc = l.split(root.getInputPin<32>("ACC"));
+    const auto scale = l.split(root.getInputPin<16>("SCALE"));
+    auto shift = l.split(root.getInputPin<5>("SHIFT"));
+    P relu = root.getInputPin("RELU");
     // int32 (signed) × uint16 → 48-bit product.
-    const auto product = multiplyBits(b, l, acc, scale, acc.back(), nullptr);
+    auto product = multiplyBits(b, l, acc, scale, acc.back(), nullptr);
+    if (clk) {
+        const auto one = l.bit(true);
+        V all = product;
+        all.insert(all.end(), shift.begin(), shift.end());
+        all.push_back(relu);
+        V held;
+        for (size_t first = 0, k = 0; first < all.size(); first += 32, ++k) {
+            const size_t take = std::min<size_t>(32, all.size() - first);
+            const size_t width = take <= 5 ? take : take <= 8 ? 8 : take <= 16 ? 16 : 32;   // register widths
+            V word(all.begin() + first, all.begin() + first + take);
+            while (word.size() < width) word.push_back(l.bit(false));
+            auto reg = l.reg("STAGE_" + std::to_string(k), width, clk, rst, one);
+            l.drive(word, reg->getInputPinDynamic("D"));
+            const auto q = l.split(reg->getOutputPinDynamic("Q"));
+            held.insert(held.end(), q.begin(), q.begin() + take);
+        }
+        product = V(held.begin(), held.begin() + 48);
+        shift = V(held.begin() + 48, held.begin() + 53);
+        relu = held[53];
+    }
     // Rounding constant 2^(SHIFT-1): bit k is set when SHIFT = k + 1.
     auto decode = b.add(circuit::families::decoder(5), "ROUND_SELECT");
-    l.wire(getInputPin<5>("SHIFT"), decode->getInputPinDynamic("ADDR"));
+    if (clk) l.drive(shift, decode->getInputPinDynamic("ADDR"));
+    else l.wire(root.getInputPin<5>("SHIFT"), decode->getInputPinDynamic("ADDR"));
     l.wire(l.bit(true), decode->getInputPin("ENABLE"));
     V round;
     for (size_t k = 0; k < 48; ++k) round.push_back(k < 31 ? decode->getOutputPin("OUT" + std::to_string(k + 1)) : l.bit(false));
@@ -108,7 +132,7 @@ void Requantizer::buildInternals(ComponentBuilder& b) {
     const V upper(value.begin() + 7, value.end());
     const auto fits = l.lor({l.all(upper), l.inv(l.any(upper))});
     const auto negative = value.back();
-    const auto zero = l.land({getInputPin("RELU"), negative});
+    const auto zero = l.land({relu, negative});
     const auto keep = l.inv(zero);
     V out;
     for (size_t i = 0; i < 8; ++i) {
@@ -116,7 +140,26 @@ void Requantizer::buildInternals(ComponentBuilder& b) {
         const auto chosen = l.lor({l.land({fits, value[i]}), l.land({l.inv(fits), saturated})});
         out.push_back(l.land({chosen, keep}));
     }
-    l.drive(out, getOutputPin<8>("OUT"));
+    l.drive(out, root.getOutputPin<8>("OUT"));
+}
+void pipelinedRequantizerPins(IOComponent* p) {
+    p->addPin("CLK", PinType::INPUT);
+    p->addPin("RST", PinType::INPUT);
+    requantizerPins(p);
+}
+} // namespace
+
+void Requantizer::buildInternals(ComponentBuilder& b) {
+    Logic l(b);
+    buildRequantize(b, l, *this, nullptr, nullptr);
+    l.finish();
+}
+
+RequantizerPipelined::RequantizerPipelined(std::string name) : IOComponent(std::move(name), pipelinedRequantizerPins) {}
+
+void RequantizerPipelined::buildInternals(ComponentBuilder& b) {
+    Logic l(b);
+    buildRequantize(b, l, *this, getInputPin("CLK"), getInputPin("RST"));
     l.finish();
 }
 
@@ -377,6 +420,8 @@ void registerMatrixParts(ComponentCatalog& c) {
     registerStructural(c, circuit::families::MacCell, "MacCellTest", "clock-boundary");
     registerBehavioral(c, circuit::families::MacCell, "MacCellTest", "MacCellScenarioTest");
     registerStructural(c, circuit::families::Requantizer, "RequantizerTest");
+    registerStructural(c, circuit::families::RequantizerPipelined, "RequantizerTest", "clock-boundary");
+    registerBehavioral(c, circuit::families::RequantizerPipelined, "RequantizerTest", "RequantizerPipelinedScenarioTest");
     registerBehavioral(c, circuit::families::Requantizer, "RequantizerTest", "RequantizerScenarioTest", {}, "stable-after-settle", "known-binary");
     for (size_t n : {2u, 4u, 8u, 16u}) {
         registerStructural(c, circuit::families::systolicArray(n), "SystolicArrayTest", "clock-boundary");
@@ -396,6 +441,9 @@ const ComponentFamily Requantizer{"accelerator.requantize", "Requantizer", requa
         auto part = Component::createWithContext<accelerator::RequantizerBehavioral>(c, n);
         part->setDelays(gateListDelays("accelerator.requantize"));
         return part; }};
+const ComponentFamily RequantizerPipelined{"accelerator.requantize-pipelined", "RequantizerPipelined", accelerator::pipelinedRequantizerPins,
+    [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return Component::createWithContext<accelerator::RequantizerPipelined>(c, n); },
+    [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return circuit::detail::createGateListPart(RequantizerPipelined, n, c); }};
 namespace {
 template<size_t N> const ComponentFamily& arrayFamily() {
     static const std::string id = "accelerator.systolic-array." + std::to_string(N);

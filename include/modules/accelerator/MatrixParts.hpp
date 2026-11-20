@@ -33,6 +33,19 @@ public:
     void buildInternals(ComponentBuilder&) override;
 };
 
+// The same requantizer in two pipeline stages: the 32 × 16 product, SHIFT
+// and RELU are registered at a rising edge of CLK, and the rounding, shift
+// and clamp follow, so OUT is the result for the inputs before the previous
+// edge. The matrix unit uses this form, so that reading an accumulator row
+// and writing the activation byte fit the processor's clock (§ 6.1.2).
+class RequantizerPipelined : public IOComponent {
+public:
+    explicit RequantizerPipelined(std::string name);
+    static constexpr const char* TypeName = "RequantizerPipelined";
+    const char* getTypeName() const override { return TypeName; }
+    void buildInternals(ComponentBuilder&) override;
+};
+
 // N × N weight-stationary array with input skew and output de-skew. A vector
 // on X_IN_0..X_IN_{N-1} before edge e appears as Y_OUT_j = Σ_i X_IN_i × W[i][j]
 // (plus nothing else: the top sums are zero) after edge e + 2N - 2.
@@ -56,5 +69,6 @@ void registerMatrixParts(ComponentCatalog&);
 namespace circuit::families {
 extern const ComponentFamily MacCell;       // accelerator.mac-cell
 extern const ComponentFamily Requantizer;   // accelerator.requantize
+extern const ComponentFamily RequantizerPipelined;   // accelerator.requantize-pipelined
 const ComponentFamily& systolicArray(size_t n);   // accelerator.systolic-array.N, N = 2, 4, 8, 16
 }

@@ -39,9 +39,9 @@ struct NextPCInputs {
 };
 struct NextPCOutputs { uint32_t NEXT_PC; bool TARGET_MISALIGNED; };
 NextPCOutputs next_pc(const NextPCInputs& i) {
-    const bool taken=i.BRANCH_TAKEN || i.JUMP_TYPE!=0;
+    const bool taken = i.BRANCH_TAKEN || i.JUMP_TYPE != 0;
     return {taken ? i.CONTROL_TARGET : i.PC_PLUS_4,
-            taken && (i.CONTROL_TARGET&3)!=0};
+            taken && (i.CONTROL_TARGET&3) != 0};
 }
 }
 ```
@@ -58,7 +58,7 @@ The structural implementation follows its OR/AND gates, mux, and alignment check
 
 #### Behavioral implementation
 
-`BehavioralStage`'s NextPC branch computes selection and qualified alignment directly. Catalog selection attaches output delays characterized from the structural selection and alignment circuit. The family is `rv32i.single-cycle.next-pc`.
+`BehavioralStage`'s NextPC branch computes selection and qualified alignment directly. Catalog selection attaches output delays characterized from the structural selection and alignment circuit. The family is `rv32i.single-cycle.next-pc`. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 

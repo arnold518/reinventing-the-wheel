@@ -92,6 +92,9 @@ struct Stager {
     size_t stage = 0;
     bool on() const { return clk != nullptr; }
     void cut(std::initializer_list<V*> words, std::initializer_list<P*> bits = {}) {
+        cut(std::vector<V*>(words), std::vector<P*>(bits));
+    }
+    void cut(const std::vector<V*>& words, const std::vector<P*>& bits = {}) {
         if (!on()) return;
         ++stage;
         V all;
@@ -1053,9 +1056,9 @@ DotProductUnit::DotProductUnit(std::string name, size_t length)
 // comparisons; every summand shifted right to it and cut (the shifter's
 // sticky bit unused: no guard digits); a signed sum with carry bits; then
 // the shared normalizer and one rounding toward zero.
-void DotProductUnit::buildInternals(ComponentBuilder& b) {
-    Logic l(b);
-    const size_t K = length_, ew = 11, frame = 24, sw = frame + 4;
+namespace {
+void buildDot(ComponentBuilder& b, Logic& l, IOComponent& root, size_t K, Stager& st) {
+    const size_t ew = 11, frame = 24, sw = frame + 4;
     const Widths term_out{{"FRAME", frame}, {"TOP", ew}, {"SIGN", 1}, {"ZERO", 1}, {"NAN", 1}, {"INFINITE", 1}};
     // Each product exactly, normalized (its leading 1 at bit 23 of a 24-bit
     // frame), with its top exponent ea + eb + 98 − lz in FP32's bias; a zero
@@ -1064,7 +1067,7 @@ void DotProductUnit::buildInternals(ComponentBuilder& b) {
     for (size_t i = 0; i < K; ++i) {
         const std::string n = std::to_string(i);
         terms.push_back(step(b, l, "TERM_" + n, "DotProductTerm",
-            {{"A", l.split(getInputPin<16>("A_" + n))}, {"B", l.split(getInputPin<16>("B_" + n))}}, term_out,
+            {{"A", l.split(root.getInputPin<16>("A_" + n))}, {"B", l.split(root.getInputPin<16>("B_" + n))}}, term_out,
             [ew](ComponentBuilder& gb, Logic& g, const StepValues& in) -> Signals {
                 const auto a = unpackStep(gb, g, "UNPACK_A", in.at("A"), fp::FP16);
                 const auto bo = unpackStep(gb, g, "UNPACK_B", in.at("B"), fp::FP16);
@@ -1095,7 +1098,7 @@ void DotProductUnit::buildInternals(ComponentBuilder& b) {
                         {"INFINITE", V{infinite}}};
             }));
     }
-    terms.push_back(step(b, l, "ADDEND", "DotProductAddend", {{"C", l.split(getInputPin<32>("C"))}}, term_out,
+    terms.push_back(step(b, l, "ADDEND", "DotProductAddend", {{"C", l.split(root.getInputPin<32>("C"))}}, term_out,
         [ew](ComponentBuilder& gb, Logic& g, const StepValues& in) -> Signals {
             const auto c = unpackStep(gb, g, "UNPACK_C", in.at("C"), fp::FP32);
             const auto lz = countLeadingZeros(gb, g, c.significand, "ZEROS");
@@ -1111,7 +1114,7 @@ void DotProductUnit::buildInternals(ComponentBuilder& b) {
     // The largest top, by a chain of signed comparisons.
     Signals tops;
     for (size_t i = 0; i < terms.size(); ++i) tops.emplace_back("TOP_" + std::to_string(i), terms[i].at("TOP"));
-    const auto largest = step(b, l, "LARGEST", "DotProductMax<" + std::to_string(K) + ">", tops, {{"LARGEST", ew}},
+    auto largest = step(b, l, "LARGEST", "DotProductMax<" + std::to_string(K) + ">", tops, {{"LARGEST", ew}},
         [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             V best = in.at("TOP_0");
             for (size_t i = 1; in.contains("TOP_" + std::to_string(i)); ++i) {
@@ -1121,26 +1124,63 @@ void DotProductUnit::buildInternals(ComponentBuilder& b) {
             }
             return {{"LARGEST", best}};
         }).at("LARGEST");
+    // The pipelined form registers here: every summand (frame, sign and
+    // special-value bits), its distance below the largest top and the
+    // result's top T, both found before the register so that the second
+    // stage starts at the shifts. Measured on DotProductUnitPipelined<4>
+    // (unit profile): this cut gives 144 ticks per stage and the 4 x 4 x 4
+    // tensor core 152, within the CPU's 160; a cut right after the largest
+    // top gave 154 and 162, one after the sum 204 and 208.
+    const bool early = st.on();
+    if (early) {
+        Signals distance_in{{"LARGEST", largest}};
+        Widths distance_out;
+        for (size_t i = 0; i < terms.size(); ++i) {
+            distance_in.emplace_back("TOP_" + std::to_string(i), terms[i].at("TOP"));
+            distance_out.emplace_back("DISTANCE_" + std::to_string(i), ew - 1);
+        }
+        distance_out.emplace_back("T", ew);
+        auto distances = step(b, l, "DISTANCES", "DotProductDistances<" + std::to_string(K) + ">", distance_in, distance_out,
+            [ew](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+                Signals out;
+                for (size_t i = 0; in.contains("TOP_" + std::to_string(i)); ++i) {
+                    const auto n = std::to_string(i);
+                    out.emplace_back("DISTANCE_" + n, slice(subtractWide(g, in.at("LARGEST"), in.at("TOP_" + n)).first, 0, ew - 1));
+                }
+                const auto t_carry = g.bit(false);
+                out.emplace_back("T", slice(addWide(g, in.at("LARGEST"), constantBits(g, 2, ew), t_carry), 0, ew));
+                return out;
+            });
+        std::vector<V*> words;
+        for (size_t i = 0; i < terms.size(); ++i) {
+            for (const char* key : {"FRAME", "SIGN", "ZERO", "NAN", "INFINITE"}) words.push_back(&terms[i].at(key));
+            words.push_back(&distances.at("DISTANCE_" + std::to_string(i)));
+        }
+        words.push_back(&distances.at("T"));
+        st.cut(words);
+        for (size_t i = 0; i < terms.size(); ++i) terms[i]["DISTANCE"] = distances.at("DISTANCE_" + std::to_string(i));
+        largest = distances.at("T");   // the second stage needs only T
+    }
     // Every summand shifted right to the largest top and cut (the shifter's
     // sticky bit unused: no guard digits), signed and summed (24 bits, three
     // carry bits, a sign), then its magnitude.
-    Signals sum_in{{"LARGEST", largest}};
+    Signals sum_in{{early ? "T_IN" : "LARGEST", largest}};
     for (size_t i = 0; i < terms.size(); ++i) {
         const auto n = std::to_string(i);
         sum_in.emplace_back("FRAME_" + n, terms[i].at("FRAME"));
-        sum_in.emplace_back("TOP_" + n, terms[i].at("TOP"));
+        sum_in.emplace_back(early ? "DISTANCE_" + n : "TOP_" + n, terms[i].at(early ? "DISTANCE" : "TOP"));
         sum_in.emplace_back("SIGN_" + n, terms[i].at("SIGN"));
     }
     const size_t width = sw - 1;
-    const auto sum = step(b, l, "SUM", "DotProductSum<" + std::to_string(K) + ">", sum_in,
+    auto sum = step(b, l, "SUM", (early ? "DotProductAlignedSum<" : "DotProductSum<") + std::to_string(K) + ">", sum_in,
         {{"MAGNITUDE", width}, {"NEGATIVE", 1}, {"T", ew}, {"MAGNITUDE_ANY", 1}},
         [ew, sw, width](ComponentBuilder& gb, Logic& g, const StepValues& in) -> Signals {
-            const auto& largest_in = in.at("LARGEST");
+            const bool given = in.contains("T_IN");
             V total = constantBits(g, 0, sw);
             for (size_t i = 0; in.contains("FRAME_" + std::to_string(i)); ++i) {
                 const auto n = std::to_string(i);
-                const auto distance = subtractWide(g, largest_in, in.at("TOP_" + n)).first;
-                const auto [aligned, cut] = alignRight(gb, g, in.at("FRAME_" + n), slice(distance, 0, ew - 1), "ALIGN_" + n);
+                const auto distance = given ? in.at("DISTANCE_" + n) : slice(subtractWide(g, in.at("LARGEST"), in.at("TOP_" + n)).first, 0, ew - 1);
+                const auto [aligned, cut] = alignRight(gb, g, in.at("FRAME_" + n), distance, "ALIGN_" + n);
                 (void)cut;   // no guard digits: the dropped bits are lost
                 const auto shifted = widen(g, aligned, sw);
                 const auto sign = bitOf(in, "SIGN_" + n);
@@ -1152,9 +1192,13 @@ void DotProductUnit::buildInternals(ComponentBuilder& b) {
             const auto zero_w = constantBits(g, 0, sw);
             const auto magnitude = slice(addWide(g, flipped, zero_w, negative), 0, width);   // 27 bits
             // Bit 26 is three places above the largest top: T = largest + 2.
-            const auto t_carry = g.bit(false);
-            const auto two = constantBits(g, 2, ew);
-            const auto t = slice(addWide(g, largest_in, two, t_carry), 0, ew);
+            V t;
+            if (given) t = in.at("T_IN");
+            else {
+                const auto t_carry = g.bit(false);
+                const auto two = constantBits(g, 2, ew);
+                t = slice(addWide(g, in.at("LARGEST"), two, t_carry), 0, ew);
+            }
             const auto magnitude_any = anyOf(g, magnitude);
             return {{"MAGNITUDE", magnitude}, {"NEGATIVE", V{negative}}, {"T", t}, {"MAGNITUDE_ANY", V{magnitude_any}}};
         });
@@ -1167,7 +1211,7 @@ void DotProductUnit::buildInternals(ComponentBuilder& b) {
         special_in.emplace_back("ZERO_" + n, terms[i].at("ZERO"));
         special_in.emplace_back("SIGN_" + n, terms[i].at("SIGN"));
     }
-    const auto special = step(b, l, "SPECIALS", "DotProductSpecials<" + std::to_string(K) + ">", special_in,
+    auto special = step(b, l, "SPECIALS", "DotProductSpecials<" + std::to_string(K) + ">", special_in,
         {{"NAN", 1}, {"INFINITY", 1}, {"NEGATIVE_INFINITY", 1}, {"ZERO", 1}, {"ZERO_SIGN", 1}},
         [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             V nans, positives, negatives, negative_zeros;
@@ -1205,9 +1249,36 @@ void DotProductUnit::buildInternals(ComponentBuilder& b) {
     Finish fin{bitOf(sum, "NEGATIVE"), n.field, bits.kept, bits.guard, bits.sticky, nullptr, bitOf(special, "NAN"), no,
                bitOf(special, "INFINITY"), bitOf(special, "NEGATIVE_INFINITY"), bitOf(special, "ZERO"), bitOf(special, "ZERO_SIGN")};
     const auto out = resultStep(b, l, fp::FP32, toward_zero, mode, fin);
-    l.drive(out.y, getOutputPin<32>("D"));
+    l.drive(out.y, root.getOutputPin<32>("D"));
+}
+void pipelinedDotPins(IOComponent* p, size_t k) {
+    p->addPin("CLK", PinType::INPUT);
+    p->addPin("RST", PinType::INPUT);
+    dotPins(p, k);
+}
+} // namespace
+
+void DotProductUnit::buildInternals(ComponentBuilder& b) {
+    Logic l(b);
+    Stager combinational;
+    buildDot(b, l, *this, length_, combinational);
     l.finish();
 }
+
+DotProductUnitPipelined::DotProductUnitPipelined(std::string name, size_t length)
+    : IOComponent(std::move(name), [length](IOComponent* p) { pipelinedDotPins(p, length); }), length_(length),
+      type_("DotProductUnitPipelined<" + std::to_string(length) + ">") {}
+
+void DotProductUnitPipelined::buildInternals(ComponentBuilder& b) {
+    Logic l(b);
+    Stager st;
+    st.l = &l;
+    st.clk = getInputPin("CLK");
+    st.rst = getInputPin("RST");
+    buildDot(b, l, *this, length_, st);
+    l.finish();
+}
+
 
 TensorCore::TensorCore(std::string name, size_t m, size_t n, size_t k)
     : IOComponent(std::move(name), [m, n, k](IOComponent* p) { tensorPins(p, m, n, k); }), m_(m), n_(n), k_(k),
@@ -1227,7 +1298,9 @@ void TensorCore::buildInternals(ComponentBuilder& b) {
         for (size_t j = 0; j < n_; ++j) {
             const std::string ij = std::to_string(i) + "_" + std::to_string(j);
             const auto c = registerBits(l, "C_" + ij + "_REG", l.split(getInputPin<32>("C_" + ij)), clk, rst, one);
-            auto unit = part(b, families::dotProductUnit(k_), "DOT_" + ij);
+            auto unit = part(b, families::dotProductUnitPipelined(k_), "DOT_" + ij);
+            l.wire(clk, unit->getInputPin("CLK"));
+            l.wire(rst, unit->getInputPin("RST"));
             for (size_t r = 0; r < k_; ++r) {
                 l.wire(l.join(slice(rows[i], 16 * r, 16)), unit->getInputPin<16>("A_" + std::to_string(r)));
                 l.wire(l.join(slice(cols[j], 16 * r, 16)), unit->getInputPin<16>("B_" + std::to_string(r)));
@@ -1236,7 +1309,8 @@ void TensorCore::buildInternals(ComponentBuilder& b) {
             const auto d = registerBits(l, "D_" + ij + "_REG", l.split(unit->getOutputPin<32>("D")), clk, rst, one);
             l.drive(d, getOutputPin<32>("D_" + ij));
         }
-    const auto valid_out = registerBits(l, "VALID_OUT_REG", valid, clk, rst, one);
+    const auto valid_middle = registerBits(l, "VALID_MIDDLE_REG", valid, clk, rst, one);
+    const auto valid_out = registerBits(l, "VALID_OUT_REG", valid_middle, clk, rst, one);
     l.wire(valid_out[0], getOutputPin("VALID_OUT"));
     l.finish();
 }
@@ -1583,6 +1657,10 @@ void registerFloatParts(ComponentCatalog& c) {
         both(families::intToFloat(f), "IntToFloatTest", "IntToFloat" + size + "ScenarioTest");
     }
     for (size_t k : {2u, 4u}) both(families::dotProductUnit(k), "DotProductUnitTest", "DotProductUnit" + std::to_string(k) + "ScenarioTest");
+    for (size_t k : {2u, 4u}) {
+        registerStructural(c, families::dotProductUnitPipelined(k), "TensorCoreTest", "clock-boundary");
+        registerBehavioral(c, families::dotProductUnitPipelined(k), "TensorCoreTest", "DotProductUnitPipelined" + std::to_string(k) + "ScenarioTest");
+    }
     for (size_t n : {2u, 4u}) registerStructural(c, families::tensorCore(n), "TensorCoreTest", "clock-boundary");
     registerStructural(c, families::FloatExecuteUnit, "FloatExecuteUnitTest", "clock-boundary");
     both(families::floatConvert(fp::FP16, fp::FP32), "FloatConvertTest", "FloatConvertWidenScenarioTest");
@@ -1686,6 +1764,14 @@ template<size_t K> const ComponentFamily& dotFamily() {
         [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return circuit::detail::createGateListPart(family, n, c); }};
     return family;
 }
+template<size_t K> const ComponentFamily& pipelinedDotFamily() {
+    static const std::string id = "tensor.dot-product-pipelined." + std::to_string(K);
+    static const std::string type = "DotProductUnitPipelined<" + std::to_string(K) + ">";
+    static const ComponentFamily family{id, type, [](IOComponent* p) { floating::pipelinedDotPins(p, K); },
+        [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return Component::createWithContext<floating::DotProductUnitPipelined>(c, n, K); },
+        [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return circuit::detail::createGateListPart(family, n, c); }};
+    return family;
+}
 template<size_t N> const ComponentFamily& tensorFamily() {
     static const std::string id = "tensor.core." + std::to_string(N);
     static const std::string type = "TensorCore<" + std::to_string(N) + "," + std::to_string(N) + "," + std::to_string(N) + ">";
@@ -1698,6 +1784,13 @@ const ComponentFamily& dotProductUnit(size_t length) {
     switch (length) {
     case 2: return dotFamily<2>();
     case 4: return dotFamily<4>();
+    }
+    throw std::invalid_argument("Dot-product units are built for K = 2 and 4");
+}
+const ComponentFamily& dotProductUnitPipelined(size_t length) {
+    switch (length) {
+    case 2: return pipelinedDotFamily<2>();
+    case 4: return pipelinedDotFamily<4>();
     }
     throw std::invalid_argument("Dot-product units are built for K = 2 and 4");
 }

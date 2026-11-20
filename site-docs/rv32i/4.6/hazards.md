@@ -20,6 +20,8 @@ ALU forwarding removes most of the [baseline's register-dependency waits](../4.5
 
 Assert when both packets are valid, Execute is a load to a nonzero register, and Decode actually reads that register. An ordinary ALU producer, a destination of x0, or an unused encoded source does not assert it. Store data, branch operands, and JALR sources count as genuine reads.
 
+### C++ example
+
 ```cpp
 --8<-- "site-docs/rv32i/4.6/examples.hpp:hazard"
 ```
@@ -46,7 +48,7 @@ Five-bit equality circuits compare both sources with EX_RD. Register-nonzero, so
 
 ### Behavioral implementation
 
-The direct implementation evaluates the displayed predicate after inputs settle. There is no storage or counter in this component.
+The direct implementation evaluates the displayed predicate after inputs settle. There is no storage or counter in this component. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ## Examples
 

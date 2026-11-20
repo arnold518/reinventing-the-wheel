@@ -236,12 +236,28 @@ private:
     std::string type_;
 };
 
+// The same dot product in two pipeline stages (§ 7.8.2): one register cut
+// inside, so D appears one rising edge of CLK after its operands, and a new
+// dot product may start at every edge. Pins as DotProductUnit plus CLK, RST.
+// The tensor core is built from these, so that each stage fits the CPU's
+// clock.
+class DotProductUnitPipelined : public IOComponent {
+public:
+    DotProductUnitPipelined(std::string name, size_t length);
+    const char* getTypeName() const override { return type_.c_str(); }
+    void buildInternals(ComponentBuilder&) override;
+private:
+    size_t length_;
+    std::string type_;
+};
+
 // An M × N × K tensor core (§ 7.8.2, stage 6b): one D = A × B + C per rising
 // edge (one HMMA step). A arrives as M rows (A_ROW_i: K FP16 values), B as N
 // columns (B_COL_j), C and D per element (C_i_j, D_i_j, FP32), with VALID_IN
-// / VALID_OUT. The operands are registered at an edge, the M × N dot-product
-// units compute, and D is registered at the next edge: D appears two edges
-// after its operands. Volta's is 4 × 4 × 4; HMMA.884 (PTX mma.m8n8k4) runs
+// / VALID_OUT. The operands are registered at an edge, the M × N two-stage
+// dot-product units compute over the next two edges, and D is registered at
+// the third: D appears three edges after its operands, and a new step can
+// start at every edge. Volta's is 4 × 4 × 4; HMMA.884 (PTX mma.m8n8k4) runs
 // four such steps on the quadrants of an 8 × 8 tile.
 class TensorCore : public IOComponent {
 public:
@@ -297,6 +313,7 @@ const ComponentFamily& floatToInt(fp::Format);              // float.to-int.fp16
 const ComponentFamily& intToFloat(fp::Format);              // float.from-int.fp16 / .fp32
 const ComponentFamily& floatConvert(fp::Format from, fp::Format to);   // float.convert.fp16-to-fp32 / .fp32-to-fp16
 const ComponentFamily& dotProductUnit(size_t length);       // tensor.dot-product.K, K = 2, 4
+const ComponentFamily& dotProductUnitPipelined(size_t length);   // tensor.dot-product-pipelined.K, K = 2, 4
 extern const ComponentFamily FloatExecuteUnit;               // float.execute-unit.fp32
 const ComponentFamily& tensorCore(size_t size);             // tensor.core.N (N × N × N), N = 2, 4
 }

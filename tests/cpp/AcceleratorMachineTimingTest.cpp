@@ -18,19 +18,19 @@ int main(int argc, char** argv) {
     try {
         const bool unit = circuit::timing::unitTiming();
         const SimulationTime run_period = unit ? 1000 : 4500;
-        // certifiable = false: with the matrix unit, the core and the unit's
-        // DMA share the memory through a second pipelined arbiter in the bus;
-        // the analysis finds a state-dependent combinational cycle between
-        // the two arbiters (one offers its next request in the cycle the
-        // other answers, which passes a same-cycle answer through only when
-        // idle) and cannot certify the machine. Reported, not failed, unless
-        // it is certified after all.
+        // certifiable = false: the analysis finds a state-dependent
+        // combinational cycle it cannot rule out. Reported, not failed,
+        // unless it is certified after all. Since 2026-11-17 the bus's own
+        // arbiter (the core's data port and the unit's DMA) is plain, so the
+        // unit machines on the pipelined bus are certified; FF memory still
+        // meets a pipelined arbiter with a zero-wait endpoint (as the games
+        // machine on FF does).
         struct Case { std::string label; size_t matrix; std::string memory; bool fast; bool certifiable = true; };
         std::vector<Case> cases{
             {"cpu:sram:chapter5", 0, "sram", false}, {"cpu:sram:fast", 0, "sram", true},
             {"n4:sram:chapter5", 4, "sram", false}, {"n16:sram:chapter5", 16, "sram", false},
-            {"n4:sram:fast", 4, "sram", true, false}, {"n16:sram:fast", 16, "sram", true, false},
-            {"n16:ff:fast", 16, "ff", true, false}, {"n16:dram:fast", 16, "dram", true, false}};
+            {"n4:sram:fast", 4, "sram", true}, {"n16:sram:fast", 16, "sram", true},
+            {"n16:ff:fast", 16, "ff", true, false}, {"n16:dram:fast", 16, "dram", true}};
         if (argc > 1) {  // one machine only
             std::vector<Case> chosen;
             for (const auto& c : cases) if (c.label == argv[1]) chosen.push_back(c);
@@ -67,6 +67,7 @@ int main(int argc, char** argv) {
                       << report.safe_period_ticks.value_or(0) << '\t' << report.node_count << '\t'
                       << report.checked_setup_relationships << '\t' << report.checked_hold_relationships << '\n';
             std::cout << "limiting: " << report.limiting_constraint << '\n' << std::flush;
+
             // Campaign 1 ran in `unit`: there the period must fit its clock. In
             // a realistic profile the certified period is reported (§ 6.6).
             const bool certified = report.status == ClockTimingStatus::SafeUnderContracts && report.safe_period_ticks &&

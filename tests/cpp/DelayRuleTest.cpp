@@ -61,11 +61,10 @@ using Bits = std::vector<LogicValue>;
 using Vector = std::map<std::string, Bits>;
 
 // Why a part may miss a "not much longer" target.
-const char* const DATA = "a whole core is too large for a gate list with state, so it stays on its table, which must cover its slowest case";
+const char* const DATA = "a whole core stays on its table by rule (its gate list would be walked at every change of its inputs, and its flip-flops would join every saved machine), so the table must cover its slowest case";
 const char* const CELLS = "its cells are not gates (they hold charge and are sensed or programmed in timed steps), so it has no gate list and stays on its table";
 const char* const LAUNCH = "it times itself, so it has no gate list; after a clock edge it answers at the latest time its table allows, a few ticks after its gates";
 const char* const SAMPLE = "this sample of changes did not reach its slowest case";
-const char* const TWIN = "over the delay twin's size (about 64,000 gate nodes), so its compact form answers at its table's time for the pins that changed, which covers its slowest data; its gates usually settle sooner";
 const char* const BOUND = "timed from its gates, whose settling bound is loose when several pins change at once (a multiply, a rounding add, a shift and a clamp in a row)";
 
 // Parts below a target, with the shares measured for them. A listed part
@@ -78,8 +77,8 @@ const std::map<std::string, Floor> FLOORS = {
     {"memory.cache.controller.16", {81, 58, SAMPLE}},
     {"memory.cache.controller.32", {83, 75, SAMPLE}},
     {"memory.cache.controller.8", {83, 58, SAMPLE}},
-    // Like the existing whole-core exceptions, this core exceeds the delay
-    // twin's node budget and publishes on its conservative structural table.
+    // Like the other whole cores, this core is kept off a delay twin and
+    // publishes on its conservative structural table.
     {"rv32im.core.educational-five-stage", {29, 25, DATA}},
     {"memory.dram.bank.16", {65, -1, CELLS}},
     {"memory.dram.bank.32", {56, -1, CELLS}},
@@ -111,14 +110,6 @@ const std::map<std::string, Floor> FLOORS = {
     {"rv32i.core.educational-single-cycle", {54, 66, DATA}},
     // Measured 2026-11-12; it breaks no rule (worst 100%).
     {"accelerator.requantize", {65, 100, BOUND}},
-    // Measured 2026-11-13/15 (§ 7): the float parts in NoGateList.generated.inc
-    // that are combinational or iterative; no part breaks the rule.
-    {"float.div-sqrt.fp32", {58, 49, TWIN}},
-    {"float.fma.fp16", {45, 86, TWIN}},
-    {"float.fma.fp32", {43, 85, TWIN}},
-    {"float.multiply.fp32", {42, 79, TWIN}},
-    {"tensor.dot-product.2", {50, 84, TWIN}},
-    {"tensor.dot-product.4", {48, 82, TWIN}},
 };
 
 // Parts left out of a run over every part because this bench needs too much

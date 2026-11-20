@@ -119,7 +119,7 @@ class MemoryEndpointIntegrationTest(unittest.TestCase):
                 self.assertEqual(len(state["windowWords"]), 4)
             example = re.findall(r"```cpp\n(.*?)\n```", SOURCES["scalable"], re.S)[0]
             rows = json.loads(subprocess.check_output([PROBE, "examples", test, scenario], text=True))["rows"]
-            cpp = [example, '#include <cassert>', '''
+            cpp = [example, '#include <cassert>', '#include <string>', '''
                 using namespace memory_native_example;
                 Bits parse(std::string s) {
                     Bits b; for(auto it=s.rbegin();it!=s.rend();++it)

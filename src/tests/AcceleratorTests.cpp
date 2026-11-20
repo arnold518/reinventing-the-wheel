@@ -14,6 +14,7 @@
 #include "components/selection/StandardProfiles.hpp"
 #include "components/selection/BuildProfile.hpp"
 #include "simulator/Simulator.hpp"
+#include <array>
 #include <chrono>
 #include <functional>
 #include <iostream>
@@ -37,6 +38,9 @@ Rig::Rig(const ComponentFamily& f, bool compact, ParameterMap parameters) {
 Rig::Rig(const std::string& contract, bool compact, ParameterMap parameters) {
     attach(builtinComponentCatalog().createRoot({contract, "DUT", std::move(parameters)},
                                                 compact ? compactProfile() : strictAllStructural()).root);
+}
+Rig::Rig(const std::string& contract, const BuildProfile& profile, ParameterMap parameters) {
+    attach(builtinComponentCatalog().createRoot({contract, "DUT", std::move(parameters)}, profile).root);
 }
 void Rig::attach(std::shared_ptr<Component> built) {
     root = std::dynamic_pointer_cast<IOComponent>(built);
@@ -232,6 +236,28 @@ void requantizer() {
         for (int i = 0; i < (compact ? 3000 : 400); ++i)
             check(int32_t(rng()) >> (rng() % 24), uint16_t(rng()), rng() % 32, rng() & 1);
         std::cout << "Requantizer " << (compact ? "compact" : "gate level") << ": " << count << " values, " << seconds(start) << " s\n";
+    }
+    // The pipelined form (the matrix unit's): a new value at every edge, each
+    // OUT one edge after its inputs; SHIFT and RELU change with every value.
+    for (bool compact : {false, true}) {
+        Rig r(circuit::families::RequantizerPipelined, compact);
+        std::mt19937 rng(0x4ea);
+        r.drive({{"RST", 1}}); r.cycle(); r.drive({{"RST", 0}});
+        int8_t previous = 0;
+        const size_t values = compact ? 3000 : 400;
+        for (size_t i = 0; i <= values; ++i) {
+            const int32_t acc = i < 13 ? std::array<int32_t, 13>{0, 1, -1, 127, 128, -128, -129, 255, 256, 1000, -1000, 0x7fffffff, int32_t(0x80000000)}[i]
+                                       : int32_t(rng()) >> (rng() % 24);
+            const uint16_t scale = uint16_t(rng());
+            const unsigned shift = rng() % 32;
+            const bool relu = rng() & 1;
+            r.drive({{"ACC", uint32_t(acc)}, {"SCALE", scale}, {"SHIFT", shift}, {"RELU", relu}});
+            if (i > 0) require(int8_t(r.out("OUT")) == previous, std::string("RequantizerPipelined ") + (compact ? "compact" : "gates") +
+                                                                   ": got " + std::to_string(int8_t(r.out("OUT"))) + ", expected " + std::to_string(previous));
+            r.cycle();
+            previous = referenceRequantize(acc, scale, shift, relu);
+        }
+        std::cout << "RequantizerPipelined " << (compact ? "compact" : "gate level") << ": " << values << " values, one per edge\n";
     }
 }
 
@@ -430,6 +456,28 @@ circuit::test::ComponentTestSpec requantizeScenario() {
     }
     return s.spec;
 }
+// The two-stage form on the same examples, one per rising edge: after an
+// edge OUT is the result of the operands taken at that edge. Before the
+// second edge the next operands already wait on the inputs and OUT still
+// shows the first result.
+circuit::test::ComponentTestSpec pipelinedRequantizeScenario() {
+    Steps s("RequantizerPipelinedScenarioTest", "accelerator.requantize-pipelined", "REQUANTIZER_PIPELINED_ROOT", {{"OUT", 0}});
+    int first = 0;
+    size_t index = 0;
+    for (auto [acc, scale, shift, relu] : std::vector<std::tuple<int32_t, uint16_t, unsigned, bool>>{
+             {1000, 1, 4, false}, {1000, 1, 3, false}, {-1000, 1, 4, false}, {-1000, 1, 4, true},
+             {300, 3, 2, false}, {5, 1, 1, false}, {-5, 1, 1, false}, {40000, 1, 0, false},
+             {-40000, 1, 0, false}}) {
+        const auto out = referenceRequantize(acc, scale, shift, relu);
+        const std::string id = std::to_string(acc) + "*" + std::to_string(scale) + ">>" + std::to_string(shift) + (relu ? "-relu" : "");
+        const std::map<std::string, uint64_t> in{{"ACC", uint32_t(acc)}, {"SCALE", scale}, {"SHIFT", shift}, {"RELU", relu}};
+        if (index == 1) s.step(id + "-waiting", in, {{"OUT", uint8_t(first)}});
+        s.cycle(id, in, {{"OUT", uint8_t(out)}});
+        if (index == 0) first = out;
+        ++index;
+    }
+    return s.spec;
+}
 circuit::test::ComponentTestSpec arrayScenario() {
     // W = [[1, 2], [3, 4]]; x = (5, 6) → y = (5·1 + 6·3, 5·2 + 6·4) = (23, 34).
     // Every register starts at 0 after reset and the inputs are 0 until x
@@ -463,6 +511,7 @@ void appendStageOneTwo(std::vector<TestRegistryEntry>& entries) {
              {"ArrayMulDivUnitWidth4ScenarioTest", "ArrayMulDivUnitTest", "arithmetic.array-mul-div.4", mulDivScenario, RegisteredTestKind::Sequential},
              {"MacCellScenarioTest", "MacCellTest", "accelerator.mac-cell", macScenario, RegisteredTestKind::Sequential},
              {"RequantizerScenarioTest", "RequantizerTest", "accelerator.requantize", requantizeScenario, RegisteredTestKind::TruthTable},
+             {"RequantizerPipelinedScenarioTest", "RequantizerTest", "accelerator.requantize-pipelined", pipelinedRequantizeScenario, RegisteredTestKind::Sequential},
              {"SystolicArrayWidth2ScenarioTest", "SystolicArrayTest", "accelerator.systolic-array.2", arrayScenario, RegisteredTestKind::Sequential}}) {
         const auto make = r.spec;
         entries.push_back({r.name, r.logical, r.kind, {r.contract}, "contract", {"simulation", "accelerator-scenario"},

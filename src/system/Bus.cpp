@@ -241,8 +241,17 @@ void Bus::buildInternals(ComponentBuilder& builder) {
             for (size_t i = 0; i + 1 < level.size(); i += 2) {
                 const auto name = prefix + "ARBITER" + (masters.size() == 2 ? "" : "_" + std::to_string(made));
                 ++made;
-                auto arbiter = builder.addByContract({"memory.arbiter." + std::to_string(width), name,
-                    description_.pipelined ? ParameterMap{{"pipelined", "1"}} : ParameterMap{}});
+                // Always the plain arbiter, also on a pipelined bus: behind it
+                // the memory subsystem's own arbiter is pipelined, and two
+                // pipelined arbiters that meet without a register form a
+                // combinational loop the clock analysis cannot rule out (one
+                // offers its next request in the cycle the other answers).
+                // Measured on the accelerator machine (demo-n4, 2026-11-17):
+                // plain here, 42,128 cycles and certified (4,254 ps, 162
+                // ticks in unit); a registered bridge between the two,
+                // 46,352; both pipelined, 42,111 and not certified. Only
+                // that machine has a port shared by two masters.
+                auto arbiter = builder.addByContract({"memory.arbiter." + std::to_string(width), name, ParameterMap{}});
                 // The arbiter runs on I_CLK and does not read D_CLK; both
                 // resets are read.
                 l.wire(getInputPin("CLK"), arbiter->getInputPin("I_CLK"));

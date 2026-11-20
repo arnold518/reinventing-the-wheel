@@ -26,6 +26,7 @@ public:
     SimulationTime now = 0;
     Rig(const ComponentFamily&, bool compact, ParameterMap parameters = {});
     Rig(const std::string& contract, bool compact, ParameterMap parameters = {});
+    Rig(const std::string& contract, const BuildProfile& profile, ParameterMap parameters = {});
     void drive(const std::map<std::string, uint64_t>&);
     void unknown(const std::string& input);   // every bit X
     uint64_t out(const std::string&) const;

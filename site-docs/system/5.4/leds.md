@@ -27,7 +27,7 @@ Catalog: `device.leds`; no parameters.
 | Offset | Register | Access | Bits | Meaning |
 | --- | --- | --- | ---: | --- |
 | `0x0` | `LEDS` | read-write | 16 | Bit n: LED n is on |
-| `0x4` | `BLINK` | read-write | 5 | 0: steady; k: lit LEDs blink, on and off for 2^k cycles each |
+| `0x4` | `BLINK` | read-write | 5 | 0: steady; k: lit LEDs blink, on and off for $2^k$ cycles each |
 
 ## Behavior
 
@@ -52,7 +52,42 @@ interrupt, brightness control or independent clock per light.
 | `io_write(LEDS_BLINK, 0)` | `0x0f0f` |
 | `io_write(LEDS_LEDS, 0x10000)` | unchanged; the store answers Invalid and the core traps |
 
+### C++ example
+
+<!-- cpp-example-uses: registers.md -->
+<!-- cpp-example-uses: state.md -->
+
+```cpp
+struct LedPanelRef {
+    uint32_t leds = 0, blink = 0;  // the two read-write registers
+    CounterRef<32> counter;        // free-running, never restarted by a write
+
+    // The LEDS pins: the lit LEDs, dark while bit BLINK of the counter is 1.
+    uint32_t LEDS() const {
+        const bool dark = blink != 0 && ((counter.count >> blink) & 1);
+        return dark ? 0 : leds;
+    }
+    // One edge, with a register write if `write`; returns its status.
+    unsigned edge(bool rst, bool write, uint32_t offset, uint32_t value) {
+        static const std::vector<RegisterEntry> table{{0x0, Access::ReadWrite, 16}, {0x4, Access::ReadWrite, 5}};
+        const unsigned status = write ? register_status_ref(table, offset, true, value) : 0;
+        if (rst) {
+            leds = blink = 0;
+        } else if (write && status == 0) {
+            (offset == 0x0 ? leds : blink) = value;
+        }
+        counter.edge(rst, true);
+        return status;
+    }
+};
+```
+
+This model describes the pins and registers after each edge. It is not a
+registered behavioral implementation.
+
 ## Implementation
+
+### Structural implementation
 
 | Part | Contents |
 | --- | --- |
@@ -61,7 +96,14 @@ interrupt, brightness control or independent clock per light.
 | `BLINK_COUNTER` | `ClockedCounter<32>`, always enabled |
 | `LIGHTS` | `PHASE`, a `Mux<32,1>` picking counter bit `BLINK`; one `ANDGate<16>` masking `LEDS` |
 
-The compact form compiles the same groups, as for the other devices.
+### Behavioral implementation
+
+No hand-written device rule. The compact device keeps the same groups,
+each a [compiled gate list](../../basic/1.2.md#compact-parts) of its own gates, with its register port,
+queues and counters in their compact forms ([§ 5.4.1](registers.md),
+[§ 5.4.2](state.md)); control delays come from the structural groups.
+Contract tests compare both forms; the `visual` preset selects the compact
+form.
 
 **Timing.** An accepted register write takes effect at the execution edge;
 the visible pins then settle through the phase selection and output mask.

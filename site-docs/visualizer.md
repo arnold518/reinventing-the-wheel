@@ -150,7 +150,7 @@ gives the clock cycle and the time into it, for example
 `cycle 403,077 + 41 ps`.
 
 Simulation ticks use an explicit unsigned 64-bit type in the time-width
-migration. Viewer data keeps ordinary numeric timestamps through 2^53−1;
+migration. Viewer data keeps ordinary numeric timestamps through $2^{53} - 1$;
 larger ticks are exact decimal strings, displayed without rounding through
 a JavaScript number. Timeline indexes remain ordinary numbers. This migration
 and its long native/WASM recording checks are in progress.

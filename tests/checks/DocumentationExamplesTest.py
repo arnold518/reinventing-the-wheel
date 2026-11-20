@@ -217,11 +217,12 @@ class DocumentationExamplesTest(unittest.TestCase):
                     # have the gate-list compact form (2026-10-28).
                     has_behavioral = component not in {"SRLatch", "GatedDLatch", "DFlipFlop",
                         "SRAMBitlinePair", "SRAMSenseAmplifier", "SRAMAccessControl<W>", "SRAMOutputBuffer<W>"}
-                    self.assertEqual(implementation_headings.count("Behavioral implementation"), int(has_behavioral))
-                    if has_behavioral:
-                        self.assertEqual(implementation_headings[-1], "Behavioral implementation")
-                    else:
-                        self.assertEqual(implementation_headings, ["Structural implementation"])
+                    # Every component has the section (docs/guides/adding-a-component.md);
+                    # one without a compact form says so.
+                    self.assertEqual(implementation_headings.count("Behavioral implementation"), 1)
+                    self.assertEqual(implementation_headings[-1], "Behavioral implementation")
+                    behavioral_text = implementation.split("#### Behavioral implementation\n", 1)[1].strip()
+                    self.assertEqual(behavioral_text.startswith("No compact form"), not has_behavioral)
                     example = behavior.split("#### C++ example\n", 1)[1].split("#### Unknown inputs\n", 1)[0]
                     self.assertEqual(example.count("```cpp\n"), 1)
                     self.assertEqual(section.count("```cpp\n"), 1)

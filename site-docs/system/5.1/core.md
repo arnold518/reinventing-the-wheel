@@ -15,11 +15,11 @@ and `prediction_entries` as for the advanced RV32I core.
 
 `prediction` is `not-taken` (default), `taken`, `backward-taken`, `one-bit`
 or `two-bit`; `prediction_entries` is a power of two in 1–256 (default 16).
-Two more parameters come from chapter 6: `multiplier` is `iterative`
+Two more parameters select faster hardware: `multiplier` is `iterative`
 (default) or `array`, the M unit with the one-pass multiplier
-([§ 6.1.2](../../accelerator/6.1.md#612-arraymuldivunitw)); `overlapped_fetch=1`
+([§ 5.1.1.7](arithmetic.md#5117-arraymuldivunitw)); `overlapped_fetch=1`
 starts the next fetch in the cycle a fetch answer is taken
-([§ 6.3.2](../../accelerator/6.3.md#632-the-pipelined-bus), default `0`).
+([§ 5.2.4](../5.2/pipelined.md), default `0`).
 These configure hardware at construction, independently of fidelity. The
 core alone keeps the iterative multiplier and plain fetch by default; the
 machines of [§ 5.3](../5.3.md) set `multiplier=array` and
@@ -67,6 +67,40 @@ Writing rd = x0 still executes the instruction, but architectural x0 remains
 zero. The compact-core comparison domain is known binary inputs after reset
 with setup met; arbitrary `X`/`Z` clocks and controls are outside that domain.
 
+### C++ example
+
+<!-- cpp-example-uses: arithmetic.md -->
+
+What an M instruction does to the architectural state when it retires,
+with [§ 5.1.1](arithmetic.md)'s `muldiv_ref`; every other instruction
+retires as in [§ 4.6](../../rv32i/4.6/index.md).
+
+```cpp
+struct ArchState {
+    uint32_t pc = 0;
+    uint32_t x[32] = {};  // x[0] stays 0
+};
+
+// Returns false for a word that is not an M instruction.
+bool retire_m_ref(ArchState& s, uint32_t instruction) {
+    if ((instruction & 0xfe00007f) != 0x02000033)
+        return false;
+    const unsigned rd = (instruction >> 7) & 31, op = (instruction >> 12) & 7;
+    const unsigned rs1 = (instruction >> 15) & 31, rs2 = (instruction >> 20) & 31;
+    const uint32_t value = muldiv_ref<32>(op, s.x[rs1], s.x[rs2]);
+    if (rd != 0)
+        s.x[rd] = value;
+    s.pc += 4;
+    return true;
+}
+// It holds execute for 33 edges with multiplier=iterative; with
+// multiplier=array a multiply holds it for 2 and a divide for 33.
+```
+
+This is a model of the architectural rule, not a registered behavioral
+implementation; the recorded programs compare every commit with the
+independent instruction oracle.
+
 ## Implementation
 
 ### Structural implementation
@@ -79,9 +113,11 @@ runs use to check every instruction.
 
 ### Behavioral implementation
 
-The compact core runs a compiled gate list of this core's own gates with
-characterized register state, and publishes on delays proven on the same
-circuit. It holds for known binary inputs after reset with setup met, and
+The compact core is a [compiled gate list](../../basic/1.2.md#compact-parts)
+of this core's own gates, its registers kept as stored bits, and publishes
+on delays proven on the same circuit.
+
+<!-- compact-facts: rv32im.core.educational-five-stage --> It holds for known binary inputs after reset with setup met, and
 is observed at instruction commits. The independent instruction oracle is
 used only to check it.
 
@@ -126,5 +162,6 @@ sequences, and [§ 5.6](../5.6.md) runs the games.
 | --- | --- |
 | `RV32IMFiveStageCoreTest` | Programs on the structural and compact cores, identical protocol and retirement timing; every prediction mode |
 | `RV32IMCompiledProgramTest` | A compiled C program checked against the instruction oracle |
+| `RV32IMMachineCoreProgramTest` | The core as the machines build it (`multiplier=array`, `overlapped_fetch=1`): a compiled multiply/divide program (`tests/fixtures/rv32f/imuldiv.c`: a matrix product, 64-bit products, Euclid's algorithm, modular powers, division by constants, the division edge cases) and 8 random programs of 160 instructions (M operations, loads, stores, forward branches and jumps), with memory that refuses requests and answers after random waits; every commit against the instruction reference ([tests](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/RV32IMFTests.cpp)) |
 | `RV32IMTimingTest` | Certified clock periods in every timing profile |
 | Programs 23–27 | [Recorded programs](programs.md), every commit checked |

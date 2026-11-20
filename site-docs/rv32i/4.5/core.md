@@ -40,7 +40,7 @@ An independent stream first retires on the fifth active edge and can then retire
 
 ENABLE=0 freezes PC, pipeline registers, register-file updates and retirement, and suppresses stores. Reset clears architectural state and pipeline validity; externally provisioned memory images remain intact. Only valid instructions can retire or write memory. Older faults suppress younger stores and redirects; fault information travels with the instruction until WB.
 
-### Binary example types
+### C++ example
 
 The [complete example header](examples.hpp) provides the C++ examples used throughout 4.5. It is ordinary binary C++ with no simulator events; it reuses the already documented instruction decoder and encoded control definitions. Packet members correspond to the named fields in [4.5.1](registers.md); only the fields present at that boundary are stored.
 
@@ -67,7 +67,7 @@ The floorplan preserves stage order even though control and register-write feedb
 
 ### Behavioral implementation
 
-`BehavioralCore` stores four instruction packets, the fetch PC, register values, and halt/trap status. It evaluates the same cycle rules independently of the structural wiring. It does not run an architectural oracle internally and does not instantiate a shadow structural CPU. Both forms share `rv32i.core.baseline-pipeline`, a pipeline-state view accepting a host-observed PC and a read-only view of the pending MEM/WB retirement packet. Neither keeps retirement counters or saved trace records.
+`BehavioralCore` stores four instruction packets, the fetch PC, register values, and halt/trap status. It evaluates the same cycle rules independently of the structural wiring. It does not run an architectural oracle internally and does not instantiate a shadow structural CPU. Both forms share `rv32i.core.baseline-pipeline`, a pipeline-state view accepting a host-observed PC and a read-only view of the pending MEM/WB retirement packet. Neither keeps retirement counters or saved trace records. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ## Examples
 

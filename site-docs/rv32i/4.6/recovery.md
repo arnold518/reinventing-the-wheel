@@ -23,9 +23,11 @@ Recovery compares the next PC actually chosen by Execute with the prediction sav
 | `UPDATE` | Output | 1 | RESOLVE and IS_BRANCH; train once at this edge |
 | `RECOVERY`, `BRANCH_MISS` | Output | 1 each | Qualified next-PC correction; conditional-branch subset |
 
-### Behavior and C++ example
+### Behavior
 
 MISPREDICT is a request to the coordinator, so it is deliberately **not** gated by ADVANCE. The coordinator may hold it while an older memory request waits. RESOLVE, UPDATE and the observation pulses are gated by actual advancement and older-instruction priority. This avoids both a combinational dependency loop and repeated table training during a stall.
+
+#### C++ example
 
 ```cpp
 --8<-- "site-docs/rv32i/4.6/examples.hpp:recovery"
@@ -33,7 +35,13 @@ MISPREDICT is a request to the coordinator, so it is deliberately **not** gated 
 
 ### Implementation
 
-Two structural XOR/reduction networks compare the saved prediction with fallthrough and target in parallel: each is one word XOR (`FALLTHROUGH_DIFFERENT`, `TARGET_DIFFERENT`, `XORGate<32>`) and an OR tree. `TAKEN` selects the one-bit mismatch. Thus branch resolution does not first wait for a 32-bit next-PC mux and then a comparison. Qualification gates generate the outputs. The behavioral implementation selects the same address predicate. This component stores nothing. If target equals fallthrough, a direction difference alone causes no recovery.
+#### Structural implementation
+
+Two structural XOR/reduction networks compare the saved prediction with fallthrough and target in parallel: each is one word XOR (`FALLTHROUGH_DIFFERENT`, `TARGET_DIFFERENT`, `XORGate<32>`) and an OR tree. `TAKEN` selects the one-bit mismatch. Thus branch resolution does not first wait for a 32-bit next-PC mux and then a comparison. Qualification gates generate the outputs.
+
+#### Behavioral implementation
+
+The behavioral implementation selects the same address predicate. This component stores nothing. If target equals fallthrough, a direction difference alone causes no recovery. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 
@@ -59,9 +67,11 @@ The table exhausts 256 combinations of validity, terminal status, advancement, k
 | `FETCH_NEXT_PC` | Output | 32 | Corrected address when REDIRECT_APPLY, otherwise current prediction |
 | `MISPREDICT`, `RESOLVE`, `UPDATE`, `RECOVERY`, `BRANCH_MISS` | Output | 1 each | BranchRecovery outputs |
 
-### Behavior and C++ example
+### Behavior
 
 The same `prediction` and `prediction_entries` configuration applies as for BranchPredictor. Two Register<32> components accompany IF/ID and ID/EX; each captures using its packet's write enable. All captures use pre-edge values. A hold preserves both packet and prediction. A bubble may carry stale metadata because its real VALID bit prevents use; separate prediction-valid registers are unnecessary.
+
+#### C++ example
 
 ```cpp
 --8<-- "site-docs/rv32i/4.6/examples.hpp:path"
@@ -69,7 +79,13 @@ The same `prediction` and `prediction_entries` configuration applies as for Bran
 
 ### Implementation
 
-The structural children are `PREDECODE`, `PREDICTOR`, `IF_ID_PREDICTION`, `ID_EX_PREDICTION`, `RECOVERY`, `ACTUAL_NEXT_PC`, and `RECOVERY_PC_SELECT`. The address mux supplies correction data but is not ahead of the mismatch comparison. The compact implementation stores only the same table and two metadata words. It has no architectural register file or instruction history.
+#### Structural implementation
+
+The structural children are `PREDECODE`, `PREDICTOR`, `IF_ID_PREDICTION`, `ID_EX_PREDICTION`, `RECOVERY`, `ACTUAL_NEXT_PC`, and `RECOVERY_PC_SELECT`. The address mux supplies correction data but is not ahead of the mismatch comparison.
+
+#### Behavioral implementation
+
+The compact implementation stores only the same table and two metadata words. It has no architectural register file or instruction history. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Example: correction while a load waits
 

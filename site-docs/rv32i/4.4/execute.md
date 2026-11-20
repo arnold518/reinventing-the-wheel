@@ -58,6 +58,8 @@ The branch adder remains combinational hardware even during other instructions, 
 
 #### C++ example
 
+<!-- cpp-example-uses: ../4.3/alu.md -->
+
 Reuse the complete `rv32i_alu_example::alu` model from [4.3.3](../4.3/alu.md), including its comparison qualifications. Each unsigned selector is supplied within its pin width. The single ALU call represents sharing, not six successive uses of a clocked ALU.
 
 ```cpp
@@ -69,15 +71,15 @@ struct ExecuteInputs {
 };
 struct ExecuteOutputs { uint32_t ALU_RESULT, CONTROL_TARGET; bool BRANCH_TAKEN; };
 ExecuteOutputs execute(const ExecuteInputs& i) {
-    const uint32_t a=i.ALU_A_SEL==0 ? i.RS1_VALUE : i.ALU_A_SEL==1 ? i.PC : 0;
-    const uint32_t b=i.ALU_B_SEL==0 ? i.RS2_VALUE : i.ALU_B_SEL==1 ? i.IMM : 0;
-    const auto r=rv32i_alu_example::alu(a,b,i.ALU_OP);
-    const bool conditions[]{false,r.EQ,!r.EQ,r.LT_SIGNED,!r.LT_SIGNED,
-                            r.LT_UNSIGNED,!r.LT_UNSIGNED,false};
-    const uint32_t branch_target=i.PC+i.IMM;
-    const uint32_t target=i.JUMP_TYPE==0 ? branch_target
-        : i.JUMP_TYPE==1 ? r.OUT : i.JUMP_TYPE==2 ? r.OUT&~uint32_t{1} : 0;
-    return {r.OUT,target,conditions[i.BRANCH_TYPE]};
+    const uint32_t a = i.ALU_A_SEL == 0 ? i.RS1_VALUE : i.ALU_A_SEL == 1 ? i.PC : 0;
+    const uint32_t b = i.ALU_B_SEL == 0 ? i.RS2_VALUE : i.ALU_B_SEL == 1 ? i.IMM : 0;
+    const auto r = rv32i_alu_example::alu(a, b, i.ALU_OP);
+    const bool conditions[]{false, r.EQ, !r.EQ, r.LT_SIGNED, !r.LT_SIGNED,
+                            r.LT_UNSIGNED, !r.LT_UNSIGNED, false};
+    const uint32_t branch_target = i.PC+i.IMM;
+    const uint32_t target = i.JUMP_TYPE == 0 ? branch_target
+        : i.JUMP_TYPE == 1 ? r.OUT : i.JUMP_TYPE == 2 ? r.OUT&~uint32_t{1} : 0;
+    return {r.OUT, target, conditions[i.BRANCH_TYPE]};
 }
 }
 ```
@@ -94,7 +96,7 @@ Structural muxes/gates may isolate unused unknown data. The behavioral stage ins
 
 #### Behavioral implementation
 
-`BehavioralStage`'s Execute branch computes the selected operation, comparison qualification, branch mux, and target selection directly, without gate objects or an instruction oracle. The family is `rv32i.single-cycle.execute`.
+`BehavioralStage`'s Execute branch computes the selected operation, comparison qualification, branch mux, and target selection directly, without gate objects or an instruction oracle. The family is `rv32i.single-cycle.execute`. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 

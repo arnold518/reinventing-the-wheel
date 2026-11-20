@@ -5,6 +5,338 @@ what changed and why, what was verified, and any limits or deliberate
 omissions. Entries begin with adoption of this recording workflow; older
 history remains in Git and the archived reports.
 
+## 2026-11-20
+
+### GPU kernel list and instruction-set draft (stage 7a start)
+
+- New `tools/gpu/kernels/`: the starting kernel list of Part III (ten
+  files from vector add to MLP/CNN layers), a minimal CUDA header on
+  clang's built-ins and `compile-ptx.sh`, which compiles them to 32-bit PTX
+  for `sm_70` and lists their instruction forms. The owner accepted the
+  list as a starting point that will grow.
+- New `docs/reference/gpu-instruction-set.md` (draft, not implemented):
+  the GPU's machine code after Volta's rules, checked against Jia et al.
+  2018, NVIDIA's CUDA 11.8 instruction tables and the Volta Tuning Guide;
+  128-bit instructions with compiler-set stalls and dependency barriers,
+  two binaries (Pascal-style reconvergence for stage 8, Volta's for stage
+  13; replaces D6), and the PTX mapping of the kernels' 67 forms.
+- Decisions recorded: Block adopted as a level; behavioral decisions for
+  GPU parts deferred; the delay forms measured (`DelayRuleTest --report`,
+  table only vs twin on three parts) in the budget record.
+- Checked: all ten kernels compile with `clang-18`. Not checked: the
+  kernels' results (no reference simulator yet); no code or test was
+  added to the build.
+
+## 2026-11-19
+
+### Guide: behavioral implementations
+
+- New `docs/guides/behavioral-implementations.md`: the three kinds of
+  compact form (compiled gate list, hand-written rule on host words or bit
+  by bit, none of its own), with code examples; the delay table and the
+  timing twin and when a part gets each; the `four-state` and
+  `known-binary` domains; saved state; measured costs; how the project has
+  chosen between kinds; and an inventory of which component uses which.
+  Linked from the guides index and adding a component § 7. Why: owner
+  request after the 2026-11-19 audit of the behavioral models.
+- Checked against source and the generated tables (twin eligibility
+  counted from `ProvenPartDelays.generated.inc` and
+  `NoGateList.generated.inc`). Domains not read for every row are marked
+  "—". No code change; no MkDocs build (internal docs only).
+- The budget record's known-binary list wrongly named the RV32I register
+  file (it is four-state); corrected there in a new section.
+
+### Faster compact register file and wide-part delay bookkeeping; tensor core on host values (prototype)
+
+- `RegisterFileBehavioral`: a read with a fully known address indexes the
+  registers directly (the mux-tree walk stays for unknown address bits),
+  and the change-detection snapshot is taken only when reset is not low or
+  on a rising clock edge. Why: it copied every register on every event.
+  Compact 32 × 32 register file about 6,800 → 44,000 cycles per second;
+  equal to the gates for 2,005 cycles.
+- `BasicComponent::evaluateAt`: the arc and strict-soonest loops visit
+  only the inputs that changed in this evaluation instead of every input
+  (same latest arrival and soonest time). Why: the cost grew with outputs
+  × inputs per evaluation. A 32-lane host-value FMA part 437 → 3,984
+  cycles per second, 64 lanes 63 → 1,203.
+- `gpu_lanes_probe --unit tensor2|tensor4`: `TensorCoreHostPrototype`
+  computes each element with `fp::voltaDotProduct` once per rising edge on
+  the gates' delay table (no twin). Equal to the gates (2 × 2 × 2) and to
+  the compact gate list (4 × 4 × 4) for 305 cycles each, special operands
+  included; 48,947 and 14,845 cycles per second against 63.5 and 8.9.
+  A measuring prototype, not a catalog form.
+- Checked: `PartDelayTablesTest`; `RegisterFileWidth32Count32Test`,
+  `RegisterFileFFIntegrationTest`, `RegisterFileDocumentationTest`; 19
+  quick timing and equivalence tests (listed in the
+  [simulation budget record](records/2026-11-17-part3-simulation-budget.md)).
+  After the engine change, in `build-accel` under a 2.5 GB cap:
+  DelayRuleTest passed (3,251 s), DelayRuleStrictSettlingTest passed
+  (2,877 s); SettlingBoundTest was stopped by the cap after 20 minutes
+  (2.4 GB peak) and has not completed. The full suite was not run.
+- Compact speed work pauses here at the owner's request; visualizing the
+  GPU's components in depth comes first.
+
+## 2026-11-18
+
+### Part III speed step: FMA lanes on host values (prototype)
+
+- New `gpu_lanes_probe` (`tools/gpu/HostLanesProbe.cpp`, CMake target):
+  a measuring prototype, not a catalog form. `FmaLanesHostPrototype`
+  computes one or N pipelined FMA lanes with `fp::fusedMultiplyAdd` once
+  per rising clock edge and publishes on the delay table proven on the
+  gates (no timing twin); after reset it gives the gates' fill values,
+  taken once from the gate list. Why: owner decision D1 (measure the speed
+  step before sizing the GPU).
+- Checked: equal to the gates on every output after every cycle (1,005
+  cycles for one FP32 lane, one FP16 lane; 505 for two lanes; 32 lanes
+  against 32 compact FMAs, 1,005), with a quarter of the operands special.
+  Not checked: unknown inputs, a reset in mid-run, saving a machine.
+- Measured (native, random operands every cycle): 132,716 cycles per
+  second for one lane against 176 for today's compact FMA; 32 lanes as 32
+  parts 3,922. One 32-lane part is 9 times slower than 32 one-lane parts
+  (the engine evaluates a part once per changed input and its delay
+  bookkeeping visits every output against every input). The compact ALU
+  runs 21 times faster without its timing twin. Results and the new SM
+  estimate are in the
+  [simulation budget record](records/2026-11-17-part3-simulation-budget.md).
+- Roadmap record and STATUS: the owner's Part III decisions D1–D9
+  (2026-11-18), all as recommended.
+
+### Component pages: formulas, C++ examples and behavioral sections
+
+- Rules in `docs/guides/adding-a-component.md` § 7, applied to every page:
+  formulas in LaTeX (MathJax was loaded but only four pages used it); one
+  self-contained C++ example per component, written for the reader as
+  chapter 2's are (no project headers, no calls into the project's
+  reference model; an example may build on earlier ones of its page or of
+  pages it names); a "Behavioral implementation" section of one of three
+  kinds: a compiled gate list (one link to the new § 1.2 paragraph, then
+  generated facts), a hand-written rule (state, rule, how it is checked,
+  differences), or no compact form of its own.
+- New examples where there were none or only calls into `fp::`: all of
+  chapter 7 (built up from § 7.2's blocks through § 7.3's exact sum and
+  rounding to the FMA, divide and square root, conversions, the execute
+  unit and the tensor core), § 6.4, all of chapter 5. `DotProductUnitPipelined<K>`
+  (§ 7.8.2) and `RequantizerPipelined` (§ 6.1.3) got sections of their own.
+- New `documentation_part_facts` and `tools/timing/part-facts.generated.json`;
+  the timing hook renders `<!-- compact-facts: KEY -->` (gate-form size,
+  slowest proven path, clock facts) and `<!-- gate-form: KEY -->`.
+- New `DocumentationStyleTest` (the rules over the whole site; 21 example
+  tables replayed through their examples) and `DocumentationPartFactsTest`.
+  `DocumentationExamplesTest`, `MemoryDeviceDocumentationTest`,
+  `RegisterDocumentationTest`, `MemoryEndpointIntegrationTest` and two
+  memory fixtures follow the new rule.
+- Corrected on the way: § 6.2 gave a cell "about 700 gates" (2,142);
+  § 5.2.2 called every arbiter compact (it has no compact form).
+- Checks: `ctest -L documentation` (21 tests) passed; chapter 7's examples
+  against `fp::` on 9.6 million cases and the M-extension examples against
+  independent RISC-V rules on 16 million, no difference; the site built
+  with `tools/build-pages.sh` (example rows reused from the 2026-11-17
+  bundle, no scenario changed); six revised pages in headless Chrome: 184
+  formulas rendered, no MathJax error. Not run: the full suite, the
+  registered web tests. Record:
+  [documentation revision](records/2026-11-18-documentation-revision.md).
+
+## 2026-11-17
+
+### Scenarios for the components that had none
+
+- Five new recorded scenarios, each with a menu entry, saved layouts and
+  generated example rows on its page: `requantizer-pipelined` (§ 6.1) and
+  `dot-product-pipelined-2`/`-4` (§ 7.8), the two-stage parts M1 and M3
+  added, running their plain form's examples one per edge;
+  `float-register-file` (§ 7.7.2); and `rv32imf-core` (§ 7.7.3), a short
+  float program recorded by running the core, with the float load-use
+  stall, the FMA unit's and the divider's waits, every commit (checked
+  against `rv32f::step`), a store and the halt. The compact forms of the
+  two-stage parts now name their own scenarios as evidence.
+- `BuiltinComponentCatalogInventoryTest` had failed since M3 (the new
+  `DotProductUnitPipelined<K>` types were missing from its inventory);
+  fixed.
+- Checks: the new scenario tests, the catalog inventory, selection and
+  menu tests, `PartDelayTablesTest`, `check-static-layouts.py` on the new
+  and neighbouring scenarios, `VisualizerStaticLayoutTest`,
+  `tools/build-pages.sh`, native-against-WebAssembly parity for the six
+  new or neighbouring scenarios, `VisualizerScenarioWasmParityTest` and
+  `VisualizerScenarioBrowserTest`. Not run: `FloatWasmParityTest` over all
+  float scenarios (memory). The guide's float and accelerator sections and
+  the menu test's lists are updated.
+
+### Part III sizing: what an SM's parts cost to simulate
+
+- New `gpu_cost_probe` (`tools/gpu/SimulationCostProbe.cpp`): builds one
+  part, Gate or Compact, drives new random inputs every cycle and reports
+  parts, events, host time and wire-history growth per cycle. Results and
+  the SM estimates are in the
+  [simulation budget record](records/2026-11-17-part3-simulation-budget.md):
+  a compact FP32 FMA lane costs 6.3 ms per cycle (its compact form re-runs
+  its whole gate list on every input change), a Volta-shaped SM would run
+  about 1–2 cycles per second, and the smallest gate-level SM would not
+  open in a browser; GPU kernels will need recordings. WebAssembly ran
+  three Gate scenarios 2–3 times slower than native.
+- Checks: the probe built and ran on 9 parts (17 runs, one at a time,
+  memory-capped). Its results are measurements on a loaded host; the SM
+  figures are estimates from them.
+- Prototype middle level, **Block**: a float unit's step can run as one
+  part executing its own compiled gate list (`addGateListStep`), chosen
+  only by a profile that names the selector `float.step`; other profiles
+  build steps as before. `gpu_cost_probe … block [--gate-subtree PATH]
+  [--compare]`. The FMA is 68 parts instead of 36,791, the 4 × 4 × 4 tensor
+  core 981, the RV32F execute unit 4,006; every unit tried equals its
+  gates cycle by cycle (11–305 cycles), runs about as fast as Compact and
+  keeps 3–34 KB of history per cycle. Not yet a visualizer preset.
+  Checks: those comparisons, and `GateListCompactEquivalenceTest`,
+  `FloatFmaPipelinedTest`, `FloatExecuteUnitTest` and four float scenario
+  tests pass after the change.
+
+### The evaluation's four "must fix" items (M1–M4)
+
+From the [evaluation](records/2026-11-16-part1-part2-evaluation.md), with
+the owner's decisions; details in the
+[fixes record](records/2026-11-17-part1-part2-fixes.md).
+
+- **M2, programs for the new cores.** `src/tests/RV32IMFTests.cpp` runs
+  any program on any core configuration against `rv32f::step`, commit by
+  commit, with memory that refuses and waits at random. New programs in
+  `tests/fixtures/rv32f` (`tools/rv32f/build-programs.py`): four RV32IMF
+  programs compiled with fused multiply-adds (kernels, sort and classify,
+  conversions in every rounding mode, the five flags) and an RV32IM
+  multiply/divide program. New tests: `RV32IMFRandomProgramTest` (24
+  random programs), `RV32IMFDiscardTest` (float instructions behind a
+  taken branch and an illegal instruction, a divide cancelled while
+  running), `RV32IMFCompiledProgramTest`, `RV32IMMachineCoreProgramTest`
+  (the RV32IM core as the machines build it: array multiplier, overlapped
+  fetch) and `RV32IMFGateLevelTest` (the core built from gates).
+- **Deadlock fixed in the RV32IMF core.** A float instruction directly
+  behind the `FLW` it reads waited in execute for a value that the held
+  memory stage could never deliver. A float load-use stall in decode
+  (`FloatLoadUseHazard`, through a new optional hook of the shared decode
+  blueprint; RV32I and RV32IM unchanged) keeps it one cycle back, as for
+  integer readers. § 7.7 describes it.
+- **M3, the tensor core in two stages.** `DotProductUnitPipelined<K>`
+  (one register cut, after the products, the largest exponent and the
+  alignment distances) builds the tensor core: 152 ticks, within the
+  CPU's 160 (was 262); D three edges after its operands; 451,919 gates
+  (+18 %). The plain `DotProductUnit<K>` is unchanged. § 7.8 and § 7.9.
+- **M1, the accelerator machine's clock.** `RequantizerPipelined` (the
+  requantizer cut after its multiplier) in the matrix unit, whose ACTIVATE
+  now writes each row one edge after reading it; and a shared port's
+  arbiter inside the bus is always plain (measured: +17 cycles on
+  `demo-n4`, against +10 % for a registered bridge). Every unit machine
+  on SRAM and DRAM is certified at 4,254 ps, the CPU's own clock (was
+  5,518 ps on the chapter-5 bus and none on the default bus). § 5.2.4,
+  § 6.1, § 6.4, § 6.6.
+- **M4, the copy engine moves words.** Up to four bytes per step (one
+  memory word, one aligned group of four buffer bytes); a STORE writes a
+  word per request. A 16 × 16 dense layer in `MatrixUnitTest`: 2,378 →
+  1,280 cycles. § 6.3, § 6.4.
+- New delay tables (all three profiles, proven for the new parts alone):
+  `tensor.dot-product-pipelined.2/.4`, `accelerator.requantize-pipelined`.
+- Checks so far: the new and changed tests, `TensorCoreTest`,
+  `RequantizerTest`, `MatrixUnitTest`, `AcceleratorMachineTimingTest`
+  (both profiles), and RV32I/RV32IM core and catalog tests after the
+  blueprint change; `part_delay_tables --check` on the unchanged plain
+  units. After the campaign: `MatrixUnitScenarioTest`, which M4 had
+  broken (it expected one byte per STORE request), now checks STORE's
+  three word writes against the reference (§ 6.4's example text follows);
+  the other accelerator and tensor-core scenario tests pass; saved
+  layouts refilled for `tensor-core-2`, `tensor-core-4`, `matrix-unit-4`
+  and `accelerator-machine` (0 problems in `check-static-layouts.py`);
+  `tools/build-pages.sh` builds; 7 browser and WebAssembly checks pass
+  (`FloatWasmParityTest`, `VisualizerScenario*`, `RV32IMDevice*`,
+  `DeviceSystemFidelityBrowserTest`, `DocumentationDiagramsBrowserTest`).
+  `VisualizerStaticLayoutTest` and `VisualizerProfileLayoutsTest` pass;
+  `VisualizerScenarioCatalogTest` passes run directly (247 s) but
+  exceeded CTest's 240 s limit on a loaded host. Not run: the full suite,
+  `TensorCore4ScenarioTest` (it needs over 2.7 GB) and
+  `PartDelayTablesCompleteTest` (stopped by a 2.4 GB cap after 34
+  minutes), for lack of free memory.
+- **Campaign 1 rerun.** The 16 runs with a unit were run again on the fixed
+  hardware (the four CPU-alone runs kept: `demo-cpu` gives identical
+  cycles and events); every run halted cleanly with the reference outputs.
+  16 × 16 against the CPU alone on SRAM: matrix multiply 168× (was 107×),
+  CNN 87.5× (57×), MLP 20.3× (14×); the array is busy at most 20 % of a
+  layer (was 17 %). Two runs are not simply faster: the 4 × 4 MLP is 1.3 %
+  slower (one more edge per ACTIVATE), and the FF matrix-multiply run's
+  untimed CPU part grew 26 % (likely the plain shared-port arbiter on
+  zero-wait memory; FF is not certified either way). § 6.6 rewritten;
+  § 7.9's comparison updated (the int8 MLP 25 times faster than RV32F, was
+  17); `run-campaign.py` counts the extra ACTIVATE edge. Leftover debug
+  output removed from `RV32IMFTests.cpp`.
+
+### The array multiplier and the pipelined bus are documented in chapter 5
+
+- Every machine description, the chapter-5 games machines included, has
+  used the array multiplier since 2026-11-13, but its page was in § 6.1,
+  after the chapter that uses it. Owner decision: `ArrayMultiplier<W>` and
+  `ArrayMulDivUnit<W>` move to § 5.1.1.6–5.1.1.7, after the iterative
+  units; § 6.1 keeps `MacCell` and `Requantizer` (now 6.1.1 and 6.1.2).
+  Links in § 5.1, § 6 and § 7.2–7.3 updated.
+- The two scenarios move to the **RV32IM multiply and divide** menu group,
+  and the four tests to the CTest label `rv32im`;
+  `VisualizerScenarioCatalogTest` and `RV32IMDeviceWasmParityTest` (26
+  example tables) are updated. Code, contract IDs, layouts and recordings
+  are unchanged; the tests' code stays in `AcceleratorTests.cpp`.
+- The pipelined bus (every machine's default since 2026-11-13, explained in
+  § 6.3.2) gets its own page, § 5.2.4, after the bridge; § 6.3 keeps the
+  copy engine. Links from § 3.5, § 5.1.3, § 5.2, § 5.3, § 5.5, § 5.7, § 6.5
+  and § 6.6 updated; `PipelinedBusTest` also carries the label `system`.
+  The page adds a timing paragraph (which pipelined machines § 5.7
+  certifies and which it cannot) and the measured effect from § 6.6.
+  Checks after this move: strict MkDocs build, `tools/build-pages.sh`,
+  `RV32IMDeviceBrowserTest` and `RV32IMDeviceWasmParityTest` (28 of 28)
+  passed.
+- Checks: strict MkDocs build; `VisualizerScenarioCatalogTest` and the four
+  array tests (CTest); `tools/build-pages.sh` (example rows regenerated);
+  `RV32IMDeviceWasmParityTest` (28 of 28 § 5 scenarios match native, the two
+  array scenarios included), `RV32IMDeviceBrowserTest` (26 component pages
+  and 27 sessions) and `VisualizerScenarioBrowserTest` (menu groups). The
+  full CTest suite was not run; no code changed.
+
+## 2026-11-16
+
+### Delay twins count only the nodes a change walks
+
+- The delay twin's 60,000-node limit counted every timing-graph node,
+  most of them zero-delay wiring (Rewires, word gates' splits and joins),
+  so it really allowed about 9,000 gates. After the word-gate rebuild of
+  2026-11-15, three float units had lost their twin and answered at their
+  table's worst case.
+- `DelayTwin.cpp`: gates now read through zero-delay buffers, which give
+  their input's value at its input's time; a buffer stays in the list only
+  where an output, a flip-flop or a leaf reads it. The limit applies to the
+  walked list (graphs above 240,000 nodes are refused first). Results are
+  identical by construction.
+- Owner decision (of four options): every part that fits gets a twin
+  except whole cores. `PartDelayTables.cpp` keeps `rv32*.core.*` on their
+  tables by rule (21,000–40,000 nodes walked at every change, and their
+  flip-flops in every saved machine). Ten parts gain a twin: the FP32
+  multiplier, FP16 and FP32 FMAs, both pipelined FMAs, FP32 divide/square
+  root, both dot-product units, `arithmetic.array-mul-div.32` and the
+  4 × 4 systolic array. `NoGateList.generated.inc` regenerated;
+  `GateListCompacts.generated.inc` unchanged; delay tables and clock
+  periods unchanged.
+- `DelayRuleTest`: the six `TWIN` exceptions are removed. All ten parts
+  are timed from their gates (typical 76–99 %, strict settling 73–98 %,
+  0 rule breaks).
+- Checked: `SettlingBoundTest` on the five combinational ones; the 49
+  float tests plus `ArrayMultiplierTest` and
+  `AcceleratorMachineTimingTest`; 13 twin and component tests; save,
+  resume and replay tests (`PublishedSavesTest` included); `demo-cpu` and
+  `demo-n4` with and without the new twins give identical cycles, events
+  and outputs. Cost: scenario runs 6–15 % longer on the affected units.
+- Pages build (`tools/build-pages.sh`, 638 s, strict MkDocs): of 177
+  example groups only `tensor-core-4` (§ 7.8, Compact) changes, its four
+  rows reached sooner (514 → 248 ticks for the first) with the same
+  values. `FloatWasmParityTest` on all 29 float scenarios,
+  `VisualizerScenarioWasmParityTest`, `VisualizerScenarioBrowserTest` and
+  `VisualizerWasmBrowserTest` pass; `PartDelayTablesCompleteTest`
+  (tables and no-gate-list inventory) passes. Not run: the full CTest
+  suite.
+- Docs: the timing-analyzer reference, the delay-model guide and site
+  § 1.2 describe the walked count and the whole-core rule; Part II record
+  (2026-11-16 section).
+
 ## 2026-11-15
 
 ### Float units rebuilt from word gates and steps

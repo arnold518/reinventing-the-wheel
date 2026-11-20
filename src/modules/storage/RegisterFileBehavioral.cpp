@@ -6,7 +6,18 @@
 
 namespace circuit::storage {
 namespace {
-std::vector<LogicValue> readWord(std::vector<std::vector<LogicValue>> level,const std::vector<LogicValue>& address) {
+// The read multiplexer tree. With every address bit known each mux passes
+// its selected input on unchanged (stored bits are 0, 1 or X), so the word
+// is the addressed register itself; only an address with an unknown bit
+// walks the tree.
+std::vector<LogicValue> readWord(const std::vector<std::vector<LogicValue>>& registers,const std::vector<LogicValue>& address) {
+    size_t index=0;bool known=true;
+    for(size_t bit=0;bit<address.size()&&known;++bit){
+        if(address[bit]==LogicValue::HIGH)index|=size_t{1}<<bit;
+        else if(address[bit]!=LogicValue::LOW)known=false;
+    }
+    if(known&&index<registers.size())return registers[index];
+    auto level=registers;
     for(size_t stage=0;level.size()>1;++stage) {
         std::vector<std::vector<LogicValue>> next(level.size()/2,std::vector<LogicValue>(level.front().size()));
         for(size_t pair=0;pair<next.size();++pair)for(size_t bit=0;bit<next[pair].size();++bit)
@@ -23,10 +34,15 @@ RegisterFileBehavioral::RegisterFileBehavioral(std::string name,size_t width,siz
     record(0);
 }
 void RegisterFileBehavioral::evaluate(SimulationTime time,Simulator& sim) {
-    const auto before=registers_;
-    register_values::step(registers_,previous_clock_,getInputValue("RST"),getInputValue("CLK"),getInputValue("REG_WRITE"),
+    // Only a reset that is not plainly low or a rising edge can change a
+    // register (the rule in register_values::step); otherwise no copy.
+    const auto reset=getInputValue("RST"),clock=getInputValue("CLK");
+    const bool may_change=reset!=LogicValue::LOW||(previous_clock_==LogicValue::LOW&&clock==LogicValue::HIGH);
+    Snapshot before;
+    if(may_change)before=registers_;
+    register_values::step(registers_,previous_clock_,reset,clock,getInputValue("REG_WRITE"),
                          getInputPinDynamic("RD_ADDR")->getValueAsVector(),getInputPinDynamic("WRITE_DATA")->getValueAsVector(),config_.hardwire_zero);
-    if(registers_!=before) {
+    if(may_change&&registers_!=before) {
         if(auto* trace=SignalTraceSubscription::observer(sim))trace->registersChanged(time,shared_from_this(),registers_);
         if(!sim.isHistoryRecordingEnabled())history_.clear();else record(time);
     }

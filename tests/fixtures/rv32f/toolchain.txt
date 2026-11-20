@@ -1,0 +1,7 @@
+riscv-none-elf-gcc (xPack GNU RISC-V Embedded GCC x86_64) 12.4.0
+common flags: -msmall-data-limit=0 -mno-relax -O2 -ffreestanding -nostdlib -nostartfiles -Wl,--no-relax -Wl,--build-id=none -T link.ld -lgcc
+fkernels: -march=rv32imf_zicsr -mabi=ilp32f -ffp-contract=fast -fno-math-errno, 261 instructions, sha256 91420e805ea6ff26b1072300f245d5194176f19221c66419faa250fa2d07d9a5
+fsort: -march=rv32imf_zicsr -mabi=ilp32f -ffp-contract=fast -fno-math-errno, 179 instructions, sha256 199099b0b5ec9a246d3f5d221b46768cdff6283019f7996ab3397d7b6fdda1bf
+fconvert: -march=rv32imf_zicsr -mabi=ilp32f -ffp-contract=fast -fno-math-errno, 147 instructions, sha256 45c090752b94c4702329b33c67150b89783c16124c236cd840bb56a95ecea5e4
+fflags: -march=rv32imf_zicsr -mabi=ilp32f -ffp-contract=fast -fno-math-errno, 217 instructions, sha256 e9d1b9fe1022233f9b5b76d6251a2552fc514ddcd317263bde798cc98465ae33
+imuldiv: -march=rv32im -mabi=ilp32, 859 instructions, sha256 3981fda3b9dc428d4a47e890f78aedc359ef99987570b58637ed9af862d252ab

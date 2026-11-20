@@ -42,7 +42,7 @@ Catalog: `device.framebuffer`.
 
 ## Behavior
 
-The pixel at (x, y) is byte `y × STRIDE + x` of pixel memory, which the
+The pixel at $(x, y)$ is byte $y \cdot \mathrm{STRIDE} + x$ of pixel memory, which the
 machine places at `VIDEO_BASE`. Drawing changes memory only; writing 1 to
 `PRESENT` marks a finished frame: `FRAME_SEQUENCE` increments and the
 recording captures the settled pixels. Reset clears the control state and
@@ -50,7 +50,7 @@ keeps the pixels.
 
 `PRESENT` is the qualified command strobe, not a host refresh timer. Writing
 0 does not present; writing a value other than 0 or 1 is Invalid. Each
-successful command increments the sequence once modulo 2^32, even if no
+successful command increments the sequence once modulo $2^{32}$, even if no
 pixel changed. There is one pixel store, with no back buffer, scanout engine
 or automatic vertical refresh. Capture observes that store when the command
 is recorded.
@@ -74,12 +74,50 @@ void draw_pixel_example(uint32_t x, uint32_t y, uint8_t color) {
 }
 ```
 
+### C++ example
+
+<!-- cpp-example-uses: registers.md -->
+
+```cpp
+struct DisplayRef {
+    uint32_t width, height;    // settings; STRIDE = width, FORMAT = 1 (RGB332)
+    std::vector<uint8_t> pixels;  // the pixel memory, kept by reset
+    uint32_t frame_sequence = 0;
+
+    DisplayRef(uint32_t w, uint32_t h, uint32_t storage_bytes) : width(w), height(h), pixels(storage_bytes) {}
+
+    // A pixel memory write: byte n of the word where mask bit n is set.
+    unsigned write_pixels(uint32_t address, uint32_t word, unsigned mask) {
+        if (address & 3)
+            return 1;  // Alignment
+        if (address + 4 > pixels.size())
+            return 2;  // Range
+        for (unsigned n = 0; n < 4; ++n)
+            if ((mask >> n) & 1)
+                pixels[address + n] = uint8_t(word >> (8 * n));
+        return 0;
+    }
+    // A write of `value` to PRESENT: 1 shows a frame, 0 does nothing.
+    unsigned present(uint32_t value) {
+        static const std::vector<RegisterEntry> table{
+            {0x00, Access::Setting, 32}, {0x04, Access::Setting, 32}, {0x08, Access::Setting, 32},
+            {0x0C, Access::Setting, 32}, {0x10, Access::ReadOnly, 32}, {0x14, Access::Command, 1}};
+        const unsigned status = register_status_ref(table, 0x14, true, value);
+        if (status == 0 && value == 1)
+            ++frame_sequence;  // the recording captures the pixels now
+        return status;
+    }
+    // RGB332: bits 7-5 red, 4-2 green, 1-0 blue.
+    uint8_t pixel(uint32_t x, uint32_t y) const { return pixels[y * width + x]; }
+};
+```
+
+This model describes the pixel memory and the frame count. It is not a
+registered behavioral implementation.
+
 ## Implementation
 
-The structural form shows the grouped circuit. The compact form runs
-compiled versions of the same groups with characterized storage, register and
-queue models; control delays come from the structural groups. Contract tests
-compare both forms; the `visual` preset selects the compact form.
+### Structural implementation
 
 | Part | Contents |
 | --- | --- |
@@ -87,6 +125,15 @@ compare both forms; the `visual` preset selects the compact form.
 | `REGISTERS` | The front end; the geometry and format are constants |
 | `FRAME_COUNTER` | A `Register<32>` and an adder, stepped by `PRESENT_WRITE` |
 | `PIXELS` | A flip-flop memory endpoint ([§ 3](../../memory/technologies/flip-flop.md)); the scalable native device above 512 bytes |
+
+### Behavioral implementation
+
+No hand-written device rule. The compact device keeps the same groups,
+each a [compiled gate list](../../basic/1.2.md#compact-parts) of its own gates, with its register port,
+queues and counters in their compact forms ([§ 5.4.1](registers.md),
+[§ 5.4.2](state.md)); control delays come from the structural groups.
+Contract tests compare both forms; the `visual` preset selects the compact
+form.
 
 **Timing.** Register execution, frame-count storage and pixel-memory
 transactions use their respective gate-proven timing; the composed display

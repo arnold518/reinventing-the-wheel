@@ -230,6 +230,9 @@ void markVisualizable(
         "FloatFmaTest", "FloatFmaPipelinedTest", "FloatDivSqrtTest", "FloatCompareTest", "FloatClassifyTest", "FloatToIntTest",
         "IntToFloatTest", "FloatConvertTest", "DotProductUnitTest", "TensorCoreTest", "FloatExecuteUnitTest",
         "RV32FInstructionOracleTest", "RV32IMFCoreTest",
+        // Programs on the new cores (the RV32IMF core; the RV32IM core as the machines build it).
+        "RV32IMFRandomProgramTest", "RV32IMFDiscardTest", "RV32IMFCompiledProgramTest", "RV32IMMachineCoreProgramTest",
+        "RV32IMFGateLevelTest",
     };
     for (auto& entry : entries) {
         if (headless.count(entry.name) != 0) {

@@ -270,21 +270,29 @@ ctest --test-dir build-cleanup -L '^accelerator$' -j1 --output-on-failure
 
 | Test | What it runs |
 | --- | --- |
-| `ArrayMultiplierTest`, `ArrayMulDivUnitTest`, `MacCellTest`, `RequantizerTest`, `SystolicArrayTest` | The arithmetic parts and the array, gates and compact against integer references (6.1, 6.2) |
+| `MacCellTest`, `RequantizerTest`, `SystolicArrayTest` | The arithmetic parts and the array, gates and compact against integer references (6.1, 6.2) |
 | `MatrixUnitTest` | `MatrixUnit<N>` through its registers with a host memory on its DMA port (6.4) |
-| `PipelinedBusTest` | The pipelined arbiter and whole programs on the plain and pipelined bus (6.3) |
+| `PipelinedBusTest` | The pipelined arbiter and whole programs on the plain and pipelined bus (§ 5.2.4; also labelled `system`) |
 | `AcceleratorMachineTest` | The MLP, CNN and matrix-multiply programs on the machine; the longest of them (registry label `slow`) |
-| `*ScenarioTest` (7) | The recorded scenarios of the **AI Accelerator** menu group |
+| `*ScenarioTest` (6) | The recorded scenarios of the **AI Accelerator** menu group |
 
-The six checks above `PipelinedBusTest` are in the registry's headless set:
+The array multiplier and the array M unit belong to § 5.1.1:
+`ArrayMultiplierTest`, `ArrayMulDivUnitTest` and their two scenario tests
+carry the CTest label `rv32im`, and their scenarios are in the **RV32IM
+multiply and divide** menu group. Their code and registry entries stay in
+`src/tests/AcceleratorTests.cpp`, where they were first built, and are in
+the same headless set.
+
+The four checks above `PipelinedBusTest` are in the registry's headless set:
 the catalog names them as evidence, which would otherwise make them
-visualizer scenarios that `server.py` cannot place in a menu group. Six of
+visualizer scenarios that `server.py` cannot place in a menu group. Five of
 the scenarios are `ComponentScenarioTest`s with generated example tables; the
 machine scenario is a program recording with checkpoints `reset released`,
 `console: done` and `halted`, like the chapter-5 machines.
 
-Each opens in the finest profile a browser handles: Gate for the four
-arithmetic parts and `systolic-array-2` (13,077 parts), Logic for
+Each opens in the finest profile a browser handles: Gate for the three
+arithmetic parts (`mac-cell`, `requantizer`, and `requantizer-pipelined`,
+the two-stage form, one example per edge) and `systolic-array-2` (13,077 parts), Logic for
 `matrix-unit-4` (79,030 parts, about 30 s and 1 GB in a browser; Gate
 passes 1.5 GB natively), Compact for the machine (a finer unit over its
 69,671 cycles passes 1.6 GB). `SystolicArray<N>` and `MatrixUnit<N>` have
@@ -325,7 +333,20 @@ ctest --test-dir build-cleanup -L '^float$' -j1 --output-on-failure
 | `FloatFmaPipelinedTest`, `FloatDivSqrtTest` | The clocked units through their edges: results, flags and `VALID_OUT`/`DONE` timing |
 | `FloatExecuteUnitTest`, `TensorCoreTest` | The RV32F execute unit and the tensor core with compact children; the 2 × 2 × 2 core also at gate level |
 | `RV32FInstructionOracleTest`, `RV32IMFCoreTest` | The F-extension oracle (`rv32f::step`) and the RV32IMF five-stage core against it, commit by commit (7.7) |
-| `*ScenarioTest` (29) | The recorded scenarios of the **Floating point** menu group |
+| `RV32IMFRandomProgramTest`, `RV32IMFDiscardTest`, `RV32IMFCompiledProgramTest` | Random programs, discarded and cancelled float instructions, and the compiled C programs of `tests/fixtures/rv32f` on the RV32IMF core, commit by commit (labels `float`, `rv32f`; 4, 1.5 and 4 minutes) |
+| `RV32IMFGateLevelTest` | The hand-written and one random program and the discard cases on the core built from gates (label `slow`; 5 minutes, 0.7 GB) |
+| `RV32IMMachineCoreProgramTest` | The RV32IM core as the machines build it (array multiplier, overlapped fetch): `imuldiv` and 8 random programs (label `rv32im`) |
+
+The compiled programs are rebuilt with `python3 tools/rv32f/build-programs.py`
+(the pinned xPack GCC 12.4.0 under `build/toolchains`); it checks that each
+program contains the instructions it exists for and regenerates
+`src/tests/RV32FProgramImages.generated.inc`. The test harness
+(`src/tests/RV32IMFTests.cpp`) runs any program on any core configuration
+with memory that refuses requests and answers after random waits; a
+`fast_fetch` program instead gets an instruction memory that accepts the
+next fetch in the cycle an answer is taken (two in flight), which the
+cancelled-divide case needs.
+| `*ScenarioTest` (34) | The recorded scenarios of the **Floating point** menu group |
 
 The unit tests are in the registry's headless set. `DotProductUnitTest` is
 the longest (about 30 minutes; its gate-level sweep at K = 4), then
@@ -335,11 +356,25 @@ than 300 MB. `float_experiment` (`tools/float/FloatExperiment.cpp`) runs
 `--program NAME --core soft|hard`.
 
 Each scenario opens in Gate except `float-execute-unit` (Logic: 53,724
-parts) and `tensor-core-4` (Compact: 212 parts; Gate would be 16
-dot-product units of about 30,000 parts each). The largest Gate scenario
-is `tensor-core-2` at 89,048 parts (12 s and 1.1 GB natively; 1.25 GB in the
-WebAssembly parity check), about the size of `matrix-unit-4` in Logic; the
-next are `float-fma-pipelined-fp32` (36,791) and `dot-product-4` (30,130).
+parts), `tensor-core-4` (Compact: 212 parts; Gate would be 16
+dot-product units of about 30,000 parts each) and `rv32imf-core` (Compact:
+5,830 parts, the core's structure with each float unit as its compiled gate
+list). The largest Gate scenario is `tensor-core-2` (103,545 parts since
+its dot-product units have two stages; about 1.2 GB natively), about the
+size of `matrix-unit-4` in Logic; the next are `float-register-file`
+(44,045), `float-fma-pipelined-fp32` (36,791), `dot-product-pipelined-4`
+(36,007) and `dot-product-4` (30,130).
+
+`dot-product-pipelined-2`/`-4` and `requantizer-pipelined` run their plain
+form's examples one per rising edge, with one `…-waiting` row in which the
+next operands sit on the inputs before their edge and the output still
+holds the previous result. `rv32imf-core` is recorded the way
+`matrix-unit-4` is: building the scenario runs the core (compact children,
+`overlapped_fetch=1`) on a nine-instruction float program against a memory
+that answers in the next cycle, checks every commit against `rv32f::step`,
+and keeps every input change as the scenario's steps; its checkpoints are
+the float load-use stall, the waits for the FMA unit and the divider, each
+commit, the store and the halt.
 The units are built from word gates and named step parts (§ 7.2, "Word
 gates and steps"); refilling a float scenario's saved layouts takes 4–133 s. The tensor-core scenarios set
 `max_events_per_action` to 50 million.
@@ -385,9 +420,10 @@ Its compiler flags and artifacts are independent of the RV32I program path.
 The phase 3 sweep checks are headless; `*ScenarioTest` aliases in
 `src/tests/RV32IMPhase3Scenarios.cpp` retain smaller viewer examples and share
 the same logical owners. See the [computer system reference](../reference/computer-system.md).
-`RV32IMDeviceWasmParityTest` compares all 22 recorded component examples with
-the native probe. `RV32IMDeviceBrowserTest` checks the 22 public M/device/system component
-pages, mobile bounds and corresponding WASM checkpoint values. Run them through
+`RV32IMDeviceWasmParityTest` compares all 26 recorded component examples of
+§ 5 (the array multiplier and array M unit of § 5.1.1 included) with the
+native probe. `RV32IMDeviceBrowserTest` checks every public M/device/system
+component page, mobile bounds and corresponding WASM checkpoint values. Run them through
 `tools/run-web-tests.py --test NAME` against the chosen isolated artifacts;
 neither check runs an integrated game or a live input session.
 The component demos use descriptive roots and a shared structural inspection
@@ -552,6 +588,25 @@ other 4.3 references, including pin schemas and exact C++ reference replay.
 `RV32ISingleCycleDocumentationTest` reads the 4.3 references before the stage
 examples that call them. These checks use the existing native probe and
 do not require a core or game campaign.
+
+### Every component page
+
+`DocumentationStyleTest` applies the page rules of
+[adding a component](adding-a-component.md#7-write-the-public-component-page)
+to the whole site: no Unicode or `^(` math outside LaTeX, the template
+headings of every component section (one "C++ example", "Structural
+implementation" and "Behavioral implementation"), every page's C++ examples
+compiled together with `-Wall -Wextra -Werror`, and every
+`cpp-example-rows` comment replayed against its scenario's exported rows.
+Pass the native probe and the compiler as for `DocumentationExamplesTest`;
+without the probe the replay is skipped. It reads only small scenarios, so it
+runs in under a minute.
+
+`DocumentationPartFactsTest` rebuilds each entry of
+`tools/timing/part-facts.generated.json` at gate level and requires the same
+counts. The largest entry is the RV32IM core (about 250 MB); run it alone
+under a memory cap like other heavy tests. After changing a structural
+circuit, regenerate its entry with `documentation_part_facts --write`.
 
 Headless sweep tests use `circuit::test::SettledSweep` and `FidelitySweep`
 (`include/tests/SettledSweep.hpp`). `FidelitySweep` builds the strict

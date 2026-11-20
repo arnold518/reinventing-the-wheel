@@ -290,6 +290,7 @@ nav:
           - 5.2.1. BusRouter&lt;W&gt;: system/5.2/router.md
           - 5.2.2. Bus&lt;W&gt;: system/5.2/bus.md
           - 5.2.3. BusBridge&lt;W&gt;: system/5.2/bridge.md
+          - 5.2.4. The Pipelined Bus: system/5.2/pipelined.md
       - 5.3. Memory Subsystem: system/5.3.md
       - 5.4. Devices:
           - system/5.4/index.md

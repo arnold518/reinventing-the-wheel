@@ -1,8 +1,9 @@
 # Part II implementation: floating point and the tensor core
 
-Started: 2026-11-13. Status: open. Code state: `alpha` at `b9edb2a` plus
-uncommitted work (this record's, and the Part I follow-up jobs of the
-[Part I record](2026-11-10-part1-accelerator-implementation.md)).
+Started: 2026-11-13. Status: closed (2026-11-16). Code state: `alpha` at
+`b9edb2a` plus uncommitted work (this record's, and the Part I follow-up
+jobs of the [Part I record](2026-11-10-part1-accelerator-implementation.md));
+the 2026-11-16 section on `2785081` plus uncommitted work.
 Plan: [GPU and AI accelerator roadmap](2026-11-09-gpu-and-ai-accelerator-roadmap.md),
 "Part II plan (agreed)" and the two owner sections of 2026-11-12 that
 follow it (RV32F in Part II, campaign 2, page and scenario rules).
@@ -22,8 +23,11 @@ Native-vs-WebAssembly found a build-order fault in 18 float call sites,
 fixed with the native order unchanged; the final Pages build and the
 browser checks on it pass, `FloatWasmParityTest` included. Campaign 2
 is complete (part D: RV32F 29.5×, 13.2× and 16.8× fewer cycles than
-software floats). Open: the delay twin's node limit counts wiring nodes
-(three units lost their twin after the word-gate rebuild).
+software floats). The delay twin now counts only the nodes a change
+walks (2026-11-16, owner decision): every float and tensor unit, the array
+multiplier/divider and the 4 × 4 systolic array are timed from their
+gates, whole cores stay on their tables, and the six `TWIN` exceptions are
+gone. Nothing is open; Part III continues in the roadmap record.
 
 ## 2026-11-13 — Stage 5a: the reference
 
@@ -688,3 +692,102 @@ all. Campaign 2 part D is complete:
 | `fdivsqrt` | 7,244,834 | 245,480 | 29.5× |
 | `fmlp` | 26,906,682 | 2,044,720 | 13.2× (MLP section 13.4×) |
 | `fmatmul` | 65,509,052 | 3,890,870 | 16.8× (each layer 18×) |
+
+## 2026-11-16 — The delay twin counts the nodes it walks (owner decision)
+
+Replaces the open item of 2026-11-15 ("counting only gate nodes ... not
+done here"). Owner's choice, of four (only the three units that lost
+their twin; only the chapter-7 units; all but whole cores; revert): every
+part that fits gets a twin, except whole cores.
+
+Finding: the twin's 60,000-node limit counted every timing-graph node,
+and most of them are zero-delay wiring (Rewires, word gates' splits and
+joins): `float.fma.fp16` 79,590 graph nodes, 9,532 walked (9,813 gates);
+`float.multiply.fp32` 67,484 → 9,376; the RV32I single-cycle core 91,705
+→ 21,490. So the limit meant about 9,000 gates, not 60,000.
+
+Change (`src/analysis/DelayTwin.cpp`): a zero-delay buffer gives its
+input's value at its input's time (`Kind::Buf`, delay 0), so each gate
+now reads through such buffers to their source; a buffer stays in the
+walked list only where an output, a flip-flop or a leaf reads it (root
+input nodes are never passed through). The limit applies to the walked
+list; a graph above 240,000 nodes is refused before the list is made.
+Results are identical by construction: the dropped nodes copied value
+and time unchanged. A saved state's change mask is resized to the new
+list (it is always empty between changes). `tools/timing/PartDelayTables.cpp`:
+whole RV32I cores (`rv32*.core.*`) stay on their tables by rule, as the
+code's comment intended: their lists (21,490–40,172 nodes) would be walked
+at every change of their inputs and their flip-flops would join every
+saved machine.
+
+Probe of the 16 parts listed for size (one process each, ≤ 276 MB):
+
+| Part | Graph nodes | Walked | Now |
+| --- | ---: | ---: | --- |
+| `float.multiply.fp32` | 67,484 | 9,376 | twin |
+| `float.fma.fp16` | 79,590 | 9,532 | twin |
+| `float.div-sqrt.fp32` | 82,507 | 9,788 | twin |
+| `float.fma-pipelined.fp16` | 87,904 | 11,482 | twin |
+| `arithmetic.array-mul-div.32` | 68,295 | 12,607 | twin |
+| `tensor.dot-product.2` | 119,663 | 13,887 | twin |
+| `float.fma.fp32` | 151,836 | 18,972 | twin |
+| `tensor.dot-product.4` | 180,673 | 21,157 | twin |
+| `float.fma-pipelined.fp32` | 162,522 | 21,474 | twin |
+| `accelerator.systolic-array.4` | 144,068 | 24,320 | twin |
+| 4 whole cores | 91,705–189,390 | 21,490–40,172 | table (rule) |
+| `accelerator.systolic-array.8`, `.16` | 578,980, 2,321,444 | — | table (graph too large) |
+
+`NoGateList.generated.inc` regenerated (`--gate-lists`, 92 s, 2.74 GB
+peak): exactly those 10 parts leave it. `GateListCompacts.generated.inc`
+regenerated: unchanged. Delay tables and clock periods do not depend on
+the twin and are unchanged.
+
+A first `--gate-lists` run, capped at 3,000 MB while only 2,200 MB was
+free and swap was full, ran the host out of memory and it rebooted
+(14:51); the cap script now refuses a cap above the free memory less
+400 MB.
+
+Verification (2026-11-16, `build-accel`):
+
+- `DelayRuleTest --floors` on the 10 parts: 0 break the rule; all are
+  "timed from its gates", typical shares 76–99 % (multiply FP32 84 %,
+  FMA FP16 80 %, FMA FP32 78 %, divide/square root 88 %, pipelined FMAs
+  95/94 %, dot products 81/76 %, array multiplier/divider 90 %, systolic
+  array 99 %). The six `TWIN` floors (and the `TWIN` reason) are removed
+  from `DelayRuleTest.cpp`. `--strict-settling` on the same 10: 0 break
+  the rule, typical 73–98 %.
+- `SettlingBoundTest` on the 5 combinational ones (multiply FP32, FMA
+  FP16/FP32, dot products): passed.
+- The 49 float-labelled tests, `ArrayMultiplierTest` and
+  `AcceleratorMachineTimingTest`: 51/51 (`TensorCore4ScenarioTest` needs
+  2.74 GB with or without twins: 57 s on the committed code, 61 s now;
+  my first 2,500 MB cap killed it). Twin and component tests (13, among
+  them `DelayTwinIncrementalTest`, `GateListCompactEquivalenceTest`,
+  `ArrayMulDivUnitTest`, `SystolicArrayTest`, `PartDelayTablesTest`): pass.
+- Machines: `accelerator_experiment` `demo-cpu` (array multiplier) and
+  `demo-n4` (4 × 4 array), each with and without the new twin
+  (`CIRCUITSIM_NO_DELAY_TWIN_FOR`): identical cycles (29,953; 42,111),
+  events, outputs and 0 setup violations; run time within 3 %. In the
+  default profile those parts sit inside compact wholes, so their twins
+  are not used there.
+- Saves: `PublishedSavesTest`, the three `MachineStateResume` tests,
+  `GameReplayScenarioTest`, `RecordedCircuitTransportTest`, recording
+  tests: pass.
+- Cost, same host back to back: scenario runs 6–15 % longer with the
+  twin (FMA FP32 8.6 → 9.2 s, dot product 4 10.0 → 10.9 s, multiply FP32
+  2.0 → 2.3 s), the pipelined FMA's incremental twin 2 %; memory +1–7 MB.
+  (Earlier test times 2.5–3× above their record were the host: load 8
+  from other processes, not the twins.)
+- Pages build (`tools/build-pages.sh build-wasm-milestone`, 638 s,
+  1.27 GB, strict MkDocs passed): of 177 example groups only
+  `tensor-core-4` (§ 7.8, opened in Compact, so its 16 dot-product units
+  are compact and now timed from their gates) changes: its four rows are
+  reached at 248, 429, 493 and 500 ticks instead of 514, 770, 1,026 and
+  1,033, with the same inputs and outputs. `FloatWasmParityTest` on all
+  29 scenarios (native and WebAssembly equal), and
+  `VisualizerScenarioWasmParityTest`, `VisualizerScenarioBrowserTest`,
+  `VisualizerWasmBrowserTest`: pass. The full CTest suite was not rerun.
+- `PartDelayTablesCompleteTest` (`--verify`, the generated tables and the
+  no-gate-list inventory recomputed): passed, 1,169 s, 2.80 GB.
+
+Record closed.

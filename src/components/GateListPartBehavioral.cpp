@@ -44,16 +44,19 @@ std::shared_ptr<const Program> compiledProgram(const std::string& identity,
     if(programs.size()>=128)programs.erase(programs.begin());
     programs[key]=value;return value;
 }
-std::shared_ptr<const Program> program(const ComponentFamily& family,const ParameterMap& parameters){
-    return compiledProgram(std::string(family.id())+"|"+canonicalizeParameters(parameters),[&]{
-      std::vector<ProfileRule> rules{
+// Gates, with storage as its characterized cells.
+BuildProfile referenceProfile(){
+    std::vector<ProfileRule> rules{
         preferFidelity(Fidelity::Behavioral,ProfileSelector::contract("storage.state-bit"),"characterized state bit"),
         preferFidelity(Fidelity::Behavioral,ProfileSelector::contract(families::FlipFlopCell),"characterized enabled bit")};
     for(unsigned width:{1u,2u,3u,4u,5u,8u,16u,32u})
         rules.push_back(preferFidelity(Fidelity::Behavioral,
             ProfileSelector::contract("storage.register."+std::to_string(width)),"characterized register"));
-    const auto profile=withProfileOverrides(maximallyStructural(),std::move(rules),"gate-list-reference-v1");
-      return std::dynamic_pointer_cast<IOComponent>(builtinComponentCatalog().createRoot(family.request("GATES",parameters),profile).root);
+    return withProfileOverrides(maximallyStructural(),std::move(rules),"gate-list-reference-v1");
+}
+std::shared_ptr<const Program> program(const ComponentFamily& family,const ParameterMap& parameters){
+    return compiledProgram(std::string(family.id())+"|"+canonicalizeParameters(parameters),[&]{
+      return std::dynamic_pointer_cast<IOComponent>(builtinComponentCatalog().createRoot(family.request("GATES",parameters),referenceProfile()).root);
     });
 }
 class GateListPartBehavioral : public memory_device::Primitive {
@@ -108,6 +111,18 @@ std::shared_ptr<IOComponent> createGateListControl(const std::string& name,
     const std::shared_ptr<BuildContext>& context){
     auto part=Component::createWithContext<GateListPartBehavioral>(context,name,type,
         std::move(pins),compiledProgram(identity,reference));
+    part->attachDelays();return part;
+}
+std::shared_ptr<IOComponent> addGateListStep(ComponentBuilder& builder,const std::string& name,
+    const std::string& type,IOComponent::PinInitFunction pins,const std::string& identity,
+    const std::function<std::shared_ptr<IOComponent>(const std::shared_ptr<BuildContext>&)>& reference){
+    auto compiled=compiledProgram("step|"+identity,[&]{
+        auto profile=std::make_shared<const BuildProfile>(referenceProfile());
+        auto scope=BuildContext::rootScope(builtinComponentCatalog(),profile,
+            std::make_shared<BuildManifest>(profile->name(),profile->fingerprint()));
+        return reference(scope);
+    });
+    auto part=builder.addNewComponent<GateListPartBehavioral>(name,type,std::move(pins),compiled);
     part->attachDelays();return part;
 }
 }

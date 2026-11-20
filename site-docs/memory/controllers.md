@@ -420,7 +420,7 @@ Three [transaction ports](transactions.md#protocol-rules) of width W:
 The construction parameter `block_words` (a power of two up to 16, default 2)
 is the number of words the lower memory returns for a burst read. The
 parameter `pipelined` (default `0`) selects the pipelined arbiter of
-[§ 6.3.2](../accelerator/6.3.md#632-the-pipelined-bus); the rules below are
+[§ 5.2.4](../system/5.2/pipelined.md); the rules below are
 those of the default arbiter.
 
 ### Behavior
@@ -547,7 +547,7 @@ the arbiter's state unknown.
 | --- | --- |
 | `GRANT` | Chooses the port to offer (D if it asks and has priority or I is not asking), offers it while idle, and drives `I_REQ_READY`, `D_REQ_READY` and the accept signal |
 | `SELECT_REQ_OP`, `SELECT_REQ_ADDR`, `SELECT_REQ_WRITE_DATA`, `SELECT_REQ_WRITE_MASK` | One multiplexer per request field, switched by the grant |
-| `STATE` | Clocked bits: busy, owner (I or D), priority, burst, and a burst word counter of log₂(`block_words`) bits, with their next-state logic |
+| `STATE` | Clocked bits: busy, owner (I or D), priority, burst, and a burst word counter of $\log_2(\text{block\_words})$ bits, with their next-state logic |
 | `RESPONSE_ROUTE` | Takes a response while the owner's buffer is empty and steers it to that buffer; signals completion to `STATE` |
 | `I_RESPONSE`, `D_RESPONSE` | One [`MemoryResponseBuffer`](transactions.md#342-memoryresponsebufferw) per port |
 | `RESET`, `LOWER_CLOCK`, `LOWER_RESET` | The shared reset, and the clock and reset passed on to the lower memory |
@@ -556,6 +556,10 @@ All state is clocked straight from `I_CLK`: a gate in the clock path, such as
 an AND of both clocks, would delay the arbiter's edge behind the requesters'.
 There is no behavioral form; the arbiter is small, and the experiments
 simulate it as gates.
+
+#### Behavioral implementation
+
+No compact form: the arbiter stays at gate level in every profile, inside the memory subsystem ([§ 5.3](../system/5.3.md)) and the bus ([§ 5.2.2](../system/5.2/bus.md)) alike.
 
 ### Examples
 

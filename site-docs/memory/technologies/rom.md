@@ -296,6 +296,10 @@ and output enables. It stores no image and has no clock. The row decoder,
 read columns and output buffer are separate components of the complete
 device.
 
+#### Behavioral implementation
+
+No compact form of its own: the compact `ROM<W>` holds the address and times the read in its own rule, on the same delays.
+
 ### Examples
 
 <!-- simulator-examples: rom-address-control ROMAddressControlTest -->

@@ -3,7 +3,8 @@
 A bus lets several parts share connections: any master can reach any
 target that owns the address it asks for. This section defines the port
 every part shares, then builds a bus from two parts already proven
-elsewhere, and finally a bridge that joins two buses into layers.
+elsewhere, a bridge that joins two buses into layers, and finally a
+pipelined option that lets accesses follow each other every cycle.
 
 | Section | Coverage |
 | --- | --- |
@@ -11,6 +12,7 @@ elsewhere, and finally a bridge that joins two buses into layers.
 | [5.2.1. BusRouter&lt;W&gt;](router.md) | One master's address decoder and request holder |
 | [5.2.2. Bus&lt;W&gt;](bus.md) | Routers per master, an arbiter tree per shared target, built from a bus description |
 | [5.2.3. BusBridge&lt;W&gt;](bridge.md) | A target on one bus that is a master on another; pass-through or registered |
+| [5.2.4. The Pipelined Bus](pipelined.md) | The router, arbiter and core options that take the next request at the edge an answer is taken; the machines' default |
 | [Checking the rules](#checking-the-rules-busportcheckerw) | `BusPortChecker<W>`, a passive observer on any link |
 
 ## The bus port
@@ -37,7 +39,9 @@ The rules that let any target stand in for any other:
 1. A transfer happens at a rising clock edge where VALID and READY are both 1.
 2. A master holds a request unchanged until it is taken; a target holds a
    response unchanged until it is taken.
-3. One request at a time per port: the next request follows the answer.
+3. One request at a time per port: the next request follows the answer
+   (on the pipelined bus of [5.2.4](pipelined.md), at the same edge the
+   answer is taken).
 4. A request that cannot be done is still answered, with a status, and has
    no other effect.
 
@@ -104,7 +108,66 @@ run the moment it rises.
 | `EXTRA_RESPONSE` | Output | 1 | An answer was taken with no request outstanding |
 | `VIOLATION` | Output | 1 | Any of the three; all flags stay set until reset |
 
+### Behavior
+
+At each rising edge the checker compares the link with what it saw at the
+edge before: a request that was waiting (valid, not taken) must still be
+there unchanged, and so must a waiting answer; an answer taken while no
+request is owed is extra. Each flag, once set, stays set until reset.
+
+#### C++ example
+
+```cpp
+#include <cstdint>
+
+struct LinkSample {
+    bool req_valid, req_ready;
+    unsigned op;
+    uint32_t addr, data, mask;
+    bool rsp_valid, rsp_ready;
+    uint32_t rsp_data;
+    unsigned rsp_status;
+};
+
+struct PortCheckerRef {
+    bool REQUEST_CHANGED = false, RESPONSE_CHANGED = false, EXTRA_RESPONSE = false;
+    bool request_waiting = false, response_waiting = false, owed = false;
+    LinkSample last{};
+
+    bool VIOLATION() const { return REQUEST_CHANGED || RESPONSE_CHANGED || EXTRA_RESPONSE; }
+
+    // One rising edge of CLK, with the link as it is at that edge.
+    void edge(bool rst, const LinkSample& now) {
+        if (rst) {
+            *this = PortCheckerRef{};
+            return;
+        }
+        if (request_waiting && (!now.req_valid || now.op != last.op || now.addr != last.addr ||
+                                now.data != last.data || now.mask != last.mask))
+            REQUEST_CHANGED = true;
+        if (response_waiting &&
+            (!now.rsp_valid || now.rsp_data != last.rsp_data || now.rsp_status != last.rsp_status))
+            RESPONSE_CHANGED = true;
+        const bool answer_taken = now.rsp_valid && now.rsp_ready;
+        if (answer_taken && !owed)
+            EXTRA_RESPONSE = true;
+        if (answer_taken)
+            owed = false;  // (a burst keeps it owed until the next request)
+        if (now.req_valid && now.req_ready)
+            owed = true;
+        request_waiting = now.req_valid && !now.req_ready;
+        response_waiting = now.rsp_valid && !now.rsp_ready;
+        last = now;
+    }
+};
+```
+
+This model describes the flags after each edge. It is not a registered
+behavioral implementation.
+
 ### Implementation
+
+#### Structural implementation
 
 | Part | Contents |
 | --- | --- |
@@ -117,6 +180,12 @@ timeout, every `X`/`Z` field, a second request accepted while another is
 outstanding, or the number of words in a burst. A clean flag is evidence
 for these implemented checks, not a complete protocol proof. The examples
 use binary controls after reset.
+
+#### Behavioral implementation
+
+No compact form: its registers and comparisons are included when timing a
+checked system, so enabling it is an observation configuration, not a
+zero-cost timing assumption.
 
 ### Examples
 
@@ -131,10 +200,6 @@ new request changes its address while waiting. `REQUEST_CHANGED` and
 </div>
 
 <a href="../../simulator/?scenario=bus-port-checker" class="md-button">Open the full visualizer</a>
-
-There is no separate compact checker or stored delay table. Its registers
-and comparisons are included when timing a checked system; enabling it is
-an observation configuration, not a zero-cost timing assumption.
 
 Source: [port definition](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/include/modules/memory/MemoryProtocol.hpp),
 [checker circuit](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/system/BusPortChecker.cpp),

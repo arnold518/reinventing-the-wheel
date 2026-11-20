@@ -745,9 +745,17 @@ foreach(test_name SystemDescriptionTest BusInterconnectTest LedPanelTest BusPort
     list(APPEND SIMULATION_TESTS ${test_name})
 endforeach()
 
+# The array multiplier and the array M unit (§ 5.1.1.6–5.1.1.7); their code
+# sits with the accelerator parts, where they were first built.
+foreach(test_name ArrayMultiplierTest ArrayMulDivUnitTest ArrayMultiplierWidth4ScenarioTest ArrayMulDivUnitWidth4ScenarioTest)
+    add_test(NAME ${test_name} COMMAND SimulationTestRunner ${test_name})
+    set_tests_properties(${test_name} PROPERTIES LABELS "simulation;rv32im" TIMEOUT 3600)
+    list(APPEND SIMULATION_TESTS ${test_name})
+endforeach()
+
 # The accelerator parts (§ 6), after the computer system in the registry.
-foreach(test_name ArrayMultiplierTest ArrayMulDivUnitTest MacCellTest RequantizerTest SystolicArrayTest
-    ArrayMultiplierWidth4ScenarioTest ArrayMulDivUnitWidth4ScenarioTest MacCellScenarioTest RequantizerScenarioTest SystolicArrayWidth2ScenarioTest
+foreach(test_name MacCellTest RequantizerTest SystolicArrayTest
+    MacCellScenarioTest RequantizerScenarioTest RequantizerPipelinedScenarioTest SystolicArrayWidth2ScenarioTest
     MatrixUnitTest MatrixUnitScenarioTest PipelinedBusTest AcceleratorMachineTest AcceleratorMachineScenarioTest)
     add_test(NAME ${test_name} COMMAND SimulationTestRunner ${test_name})
     set_tests_properties(${test_name} PROPERTIES LABELS "simulation;accelerator" TIMEOUT 3600)
@@ -755,6 +763,8 @@ foreach(test_name ArrayMultiplierTest ArrayMulDivUnitTest MacCellTest Requantize
 endforeach()
 # 87 minutes with two float programs running beside it (the MLP, CNN and matrix programs, demo-cpu on both machines).
 set_tests_properties(AcceleratorMachineTest PROPERTIES TIMEOUT 10800)
+# The pipelined bus is chapter 5's (§ 5.2.4); its test runs the accelerator's demonstration programs.
+set_tests_properties(PipelinedBusTest PROPERTIES LABELS "simulation;system;accelerator")
 
 # The float parts (§ 7) and the RV32IMF core, after the accelerator in the registry.
 foreach(test_name
@@ -769,14 +779,30 @@ foreach(test_name
     FloatClassifyFp16ScenarioTest FloatClassifyFp32ScenarioTest FloatToIntFp16ScenarioTest
     FloatToIntFp32ScenarioTest IntToFloatFp16ScenarioTest IntToFloatFp32ScenarioTest
     FloatExecuteUnitScenarioTest DotProductUnit2ScenarioTest DotProductUnit4ScenarioTest
+    DotProductUnitPipelined2ScenarioTest DotProductUnitPipelined4ScenarioTest
     TensorCore2ScenarioTest TensorCore4ScenarioTest FloatConvertWidenScenarioTest
-    FloatConvertNarrowScenarioTest RV32FInstructionOracleTest RV32IMFCoreTest)
+    FloatConvertNarrowScenarioTest RV32FInstructionOracleTest RV32IMFCoreTest FloatRegisterFileScenarioTest RV32IMFFiveStageCoreScenarioTest)
     add_test(NAME ${test_name} COMMAND SimulationTestRunner ${test_name})
     set_tests_properties(${test_name} PROPERTIES LABELS "simulation;float" TIMEOUT 3600)
     list(APPEND SIMULATION_TESTS ${test_name})
 endforeach()
 # About 31 minutes alone (the gate-level sweep at K = 4).
 set_tests_properties(DotProductUnitTest PROPERTIES TIMEOUT 7200)
+
+# Programs on the new cores against the instruction reference, commit by
+# commit: the RV32IMF core (§ 7.7) and the RV32IM core as the machines build
+# it (array multiplier, overlapped fetch; § 5.1). Programs in tests/fixtures/rv32f.
+foreach(test_name RV32IMFRandomProgramTest RV32IMFDiscardTest RV32IMFCompiledProgramTest)
+    add_test(NAME ${test_name} COMMAND SimulationTestRunner ${test_name})
+    set_tests_properties(${test_name} PROPERTIES LABELS "simulation;float;rv32f" TIMEOUT 3600)
+    list(APPEND SIMULATION_TESTS ${test_name})
+endforeach()
+add_test(NAME RV32IMMachineCoreProgramTest COMMAND SimulationTestRunner RV32IMMachineCoreProgramTest)
+set_tests_properties(RV32IMMachineCoreProgramTest PROPERTIES LABELS "simulation;rv32im" TIMEOUT 3600)
+list(APPEND SIMULATION_TESTS RV32IMMachineCoreProgramTest)
+add_test(NAME RV32IMFGateLevelTest COMMAND SimulationTestRunner RV32IMFGateLevelTest)
+set_tests_properties(RV32IMFGateLevelTest PROPERTIES LABELS "simulation;float;rv32f;slow" TIMEOUT 7200)
+list(APPEND SIMULATION_TESTS RV32IMFGateLevelTest)
 
 add_test(
     NAME VisualizerModuleBindingsTest
@@ -818,6 +844,20 @@ add_test(
         $<TARGET_FILE:VisualizerSessionProbe> ${CMAKE_CXX_COMPILER}
 )
 set_tests_properties(DocumentationExamplesTest PROPERTIES LABELS "documentation;visualizer")
+# Site-wide page rules: LaTeX formulas, template headings, C++ examples that
+# compile (and replay their example rows), docs/guides/adding-a-component.md § 7.
+add_test(
+    NAME DocumentationStyleTest
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/DocumentationStyleTest.py
+        $<TARGET_FILE:VisualizerSessionProbe> ${CMAKE_CXX_COMPILER}
+)
+set_tests_properties(DocumentationStyleTest PROPERTIES LABELS "documentation" TIMEOUT 600)
+# The gate-form sizes the pages show (compact-facts markers) must match the circuits.
+if(TARGET documentation_part_facts)
+    add_test(NAME DocumentationPartFactsTest
+        COMMAND documentation_part_facts --check ${PROJECT_SOURCE_DIR}/tools/timing/part-facts.generated.json)
+    set_tests_properties(DocumentationPartFactsTest PROPERTIES LABELS "documentation;timing" TIMEOUT 600)
+endif()
 add_test(NAME TimingTableDocumentationTest
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/TimingTableDocumentationTest.py)
 set_tests_properties(TimingTableDocumentationTest PROPERTIES LABELS "documentation;timing;unit")

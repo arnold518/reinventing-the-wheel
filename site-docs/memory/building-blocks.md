@@ -293,6 +293,10 @@ Any unknown wordline makes OUT=X, even if another row is known selected. Selecte
 
 Terminal digital selected-row sensing primitive. Its inputs represent cell states and wordlines; it does not simulate an analog shared bitline or multi-driver voltage resolution.
 
+#### Behavioral implementation
+
+No compact form of its own: it is already one leaf part, a terminal digital primitive. The compact ROM and NOR flash devices that contain it read their rows with their own rule.
+
 ### Examples
 
 <!-- simulator-examples: static-read-column StaticReadColumnTest -->
@@ -356,6 +360,10 @@ Enabled data preserves every bit, including X or Z. Unknown enable produces all 
 #### Structural implementation
 
 Terminal digital output-enable primitive. Device control drives ENABLE; the word selector drives DATA. `SRAMOutputBuffer<W>` inherits this same implementation while preserving its existing SRAM-facing identity; DRAM/ROM/NOR instantiate it directly. No separate behavioral replacement is registered.
+
+#### Behavioral implementation
+
+No compact form of its own: it is already one leaf part, a terminal digital primitive. The compact devices that contain it publish or release their output with their own rule.
 
 ### Examples
 

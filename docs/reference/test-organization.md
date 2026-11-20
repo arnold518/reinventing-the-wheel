@@ -51,9 +51,10 @@ Headless sweeps (`AdderWidthSweepTest`, `RV32IALUSweepTest`, `WordGateSweepTest`
 `ALUWidthContractTest`) declare no contract of their own. A sweep that the
 catalog names as a contract owner (`AdderWidthSweepTest`, `WordGateSweepTest`)
 must be in the registry's headless set, or it becomes a visualizer scenario.
-The § 6 checks behind recorded scenarios (`ArrayMultiplierTest`,
-`ArrayMulDivUnitTest`, `MacCellTest`, `RequantizerTest`, `SystolicArrayTest`,
-`MatrixUnitTest`) are in that set for the same reason. Each contract
+The checks behind the recorded § 5.1.1 array scenarios and the § 6
+scenarios (`ArrayMultiplierTest`, `ArrayMulDivUnitTest`, `MacCellTest`,
+`RequantizerTest`, `SystolicArrayTest`, `MatrixUnitTest`) are in that set for
+the same reason. Each contract
 has exactly one logical owner, and `BuiltinComponentCatalogInventoryTest`
 enforces that. For the word families, `contractOwner` and `equivalenceOwner`
 in `src/modules/composite/WordDatapath.cpp` choose the catalog evidence: the

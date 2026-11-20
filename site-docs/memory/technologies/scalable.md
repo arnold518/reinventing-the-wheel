@@ -71,49 +71,85 @@ Image provisioning through `initializeMemoryBytes` is allowed only before the fi
 
 #### C++ example
 
-This four-state FF reference spells out the direct-access behavior. It reuses only value helpers and bounded `MemoryStorage`, not the simulator's device algorithm. Native SRAM/DRAM/ROM/flash use the complete behavioral examples in their respective sections; choosing behavioral fidelity adds no protocol state.
+This four-state FF reference spells out the direct-access behavior, with its own small four-state types. Native SRAM/DRAM/ROM/flash use the complete behavioral examples in their respective sections; choosing behavioral fidelity adds no protocol state.
 
 ```cpp
-#include "modules/memory/DigitalMemory.hpp"
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
 namespace memory_native_example {
-using namespace circuit::memory_device;
-template<size_t W> class FF {
-    MemoryStorage storage;
-    LogicValue previous = X;
+enum Bit : char { L, H, X, Z };  // four-state values
+using Bits = std::vector<Bit>;   // least significant bit first
+
+bool binary(Bit b) { return b == L || b == H; }
+bool known(const Bits& v) {
+    for (Bit b : v)
+        if (!binary(b))
+            return false;
+    return true;
+}
+std::uint64_t number(const Bits& v) {
+    std::uint64_t n = 0;
+    for (std::size_t i = v.size(); i-- > 0;)
+        n = (n << 1) | (v[i] == H ? 1 : 0);
+    return n;
+}
+Bits bits(std::size_t width, std::uint64_t value) {
+    Bits word(width);
+    for (std::size_t i = 0; i < width; ++i)
+        word[i] = (value >> i) & 1 ? H : L;
+    return word;
+}
+
+template <std::size_t W>
+class FF {
+    std::vector<Bits> words;  // unknown at power-up
+    Bit previous = X;
+
 public:
     struct Inputs {
-        Bits WORD_ADDR = bits(32,0), WRITE_DATA = Bits(W,L),
-             WRITE_MASK = Bits(W/8,L);
-        LogicValue CLK=L, RST=L, WE=L, READ_EN=L;
+        Bits WORD_ADDR = bits(32, 0), WRITE_DATA = Bits(W, L), WRITE_MASK = Bits(W / 8, L);
+        Bit CLK = L, RST = L, WE = L, READ_EN = L;
     };
-    struct Outputs { Bits READ_DATA; LogicValue FAULT; };
-    explicit FF(size_t words)
-        : storage(words,W,X,true,{true,64*1024*1024,16*1024*1024}) {}
-    Outputs evaluate(size_t time,const Inputs& i) {
-        const bool address_known=known(i.WORD_ADDR);
-        const bool mask_known=known(i.WRITE_MASK);
-        const auto word=number(i.WORD_ADDR);
-        const bool selected=address_known && word<storage.capacityWords();
-        LogicValue fault=L;
-        if(i.WE!=L || i.READ_EN!=L) {
-            if(!binary(i.WE)||!binary(i.READ_EN)||!address_known||(i.WE==H&&!mask_known)) fault=X;
-            else if(!selected) fault=H;
+    struct Outputs {
+        Bits READ_DATA;
+        Bit FAULT;
+    };
+    explicit FF(std::size_t count) : words(count, Bits(W, X)) {}
+
+    // Called whenever an input changes; `time` is not needed by this model.
+    Outputs evaluate(std::size_t /*time*/, const Inputs& i) {
+        const bool address_known = known(i.WORD_ADDR);
+        const bool mask_known = known(i.WRITE_MASK);
+        const std::uint64_t word = number(i.WORD_ADDR);
+        const bool selected = address_known && word < words.size();
+        Bit fault = L;
+        if (i.WE != L || i.READ_EN != L) {
+            if (!binary(i.WE) || !binary(i.READ_EN) || !address_known || (i.WE == H && !mask_known))
+                fault = X;
+            else if (!selected)
+                fault = H;
         }
-        if(i.RST==H) storage.fill(time,L);
-        else if(!binary(i.RST)) storage.fill(time,X);
-        else if(previous==L && i.CLK==H && i.WE==H && selected && mask_known && fault==L) {
-            for(size_t byte=0;byte<W/8;++byte) if(i.WRITE_MASK[byte]==H)
-                storage.writeLogic(time,word*(W/8)+byte,
-                    Bits(i.WRITE_DATA.begin()+byte*8,i.WRITE_DATA.begin()+(byte+1)*8),true);
+        if (i.RST == H || !binary(i.RST)) {  // reset clears; an unknown reset makes all unknown
+            for (Bits& w : words)
+                w.assign(W, i.RST == H ? L : X);
+        } else if (previous == L && i.CLK == H && i.WE == H && selected && mask_known && fault == L) {
+            for (std::size_t byte = 0; byte < W / 8; ++byte)
+                if (i.WRITE_MASK[byte] == H)
+                    for (std::size_t b = byte * 8; b < byte * 8 + 8; ++b)
+                        words[word][b] = i.WRITE_DATA[b] == Z ? X : i.WRITE_DATA[b];  // stored Z is X
         }
-        previous=i.CLK;
-        Bits result(W,L);
-        if(!binary(i.READ_EN)||(i.READ_EN==H&&!address_known)) result.assign(W,X);
-        else if(i.READ_EN==H&&selected) result=storage.readLogic(word*(W/8),W/8);
-        return {result,fault};
+        previous = i.CLK;
+        Bits result(W, L);
+        if (!binary(i.READ_EN) || (i.READ_EN == H && !address_known))
+            result.assign(W, X);
+        else if (i.READ_EN == H && selected)
+            result = words[word];
+        return {result, fault};
     }
 };
-}
+} // namespace memory_native_example
 ```
 
 #### Unknown inputs
@@ -121,6 +157,12 @@ public:
 Stored Z becomes X. The FF model reads without any clock edge and writes only on a known LOW→HIGH transition. Unknown reset makes FF contents unknown; unknown required access controls produce FAULT=X. Reads still take time to settle, so “single-cycle” does not mean zero delay. The SRAM, DRAM and flash timing stays in force at any capacity; a large capacity does not remove it or turn it into CPU wait cycles.
 
 ### Implementation
+
+#### Structural implementation
+
+None at scalable capacity: a device this large is not built from gates. Its gate-level form is the expanded device of each technology's page, up to 4,096 cells.
+
+#### Behavioral implementation
 
 The native device contract selects its tested behavioral implementation at scalable capacity. Each technology keeps its own rules (the FF array, the SRAM access, the DRAM and NOR command controls edge for edge, the ROM read); they share host allocation and provisioning, not one universal cell algorithm.
 

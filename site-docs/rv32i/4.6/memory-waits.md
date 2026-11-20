@@ -81,7 +81,7 @@ The coordinator is a grouped gate network producing enables, flushes, fetch-resp
 
 ### Behavioral implementation
 
-The coordinator evaluates the same equations. The behavioral core uses the same one-outstanding requester model and packet hold/advance rules; changing fidelity does not replace a delayed endpoint with an instant one.
+The coordinator evaluates the same equations. The behavioral core uses the same one-outstanding requester model and packet hold/advance rules; changing fidelity does not replace a delayed endpoint with an instant one. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ## Suitable memories
 

@@ -291,7 +291,7 @@ numbering and heading level:
 
 #### C++ example
 
-<A small compilable use or reference example, when the chapter uses one.>
+<One self-contained reference function or struct, written for the reader.>
 
 #### Unknown inputs and timing
 
@@ -305,7 +305,7 @@ numbering and heading level:
 
 #### Behavioral implementation
 
-<State/rule and validated abstraction, or state that none exists.>
+<Kind A, B or C below.>
 
 ### Examples
 
@@ -319,6 +319,65 @@ numbering and heading level:
 
 <Contract, equivalence, timing and integration tests, with their actual scope.>
 ```
+
+**Formulas.** Write a formula (an equation or an expression in variables,
+an exponent, a sum, a subscript) in LaTeX: `$…$` inline, `$$…$$` on its own
+lines (MathJax through `pymdownx.arithmatex`). Pin names inside a formula
+are `\mathrm{C\_IN}`; outside one they stay in code font. Plain numbers,
+sizes and parameter values stay text ("a 4 × 4 tile", "P + 4 bits",
+"K = 4", "16,384"); so do numbers in scientific notation inside tables
+("2.7e-8"). Do not write `2^(k−1)`, `Σ_i`, `x₁` or `2⁻¹⁴` in prose or
+tables; `DocumentationStyleTest` rejects them, but it cannot see a formula
+written with plain letters, so read the page.
+
+**C++ example.** Every component section has exactly one, under Behavior,
+for the reader's understanding: it states the rule the part implements in
+the plainest C++ that is still exact.
+
+- Self-contained: standard headers only, never a project header and never a
+  call into the project's own reference model; the reader should not need
+  the repository to follow it.
+- A function (combinational part) or a struct with an `edge()` or
+  `step()` method (clocked part) named after the part with a `_ref` suffix;
+  arguments and results named after the pins (`half_adder_ref(a, b)` gives
+  `{Sum, Carry}`).
+- Binary values only; the next subsection covers X and Z.
+- One idea per line, normal formatting, short comments where a step is not
+  obvious. A large unit may show its rule restricted (for example one
+  rounding mode); say what is left out under the code.
+- Close with the sentence that it describes settled outputs (or one clock
+  edge) and is not a registered behavioral implementation.
+- An example may build on the ones before it on its page, and on another
+  page's examples named by `<!-- cpp-example-uses: PATH -->` (relative to
+  the page), as a reader meets them: chapter 7's units build on § 7.2's
+  blocks and § 7.3's rounding.
+- `DocumentationStyleTest` compiles each page's examples together, in that
+  order, with `-Wall -Wextra -Werror`. Where the part has an exported
+  example table on the page, add a
+  `<!-- cpp-example-rows: SCENARIO CALL -> OUTPUTS -->` comment after the
+  code block (see that test) so every binary row is replayed through it.
+  Both comments are removed from the rendered page.
+
+**Behavioral implementation.** State which of three kinds the compact form
+is ([behavioral implementations](behavioral-implementations.md) explains
+each kind, its timing and which components use it), then give that kind's
+content:
+
+- **A. Compiled gate list** (`GateListPartBehavioral`, `GateListCompact`,
+  and the private steps of `addGateListStep`): one sentence linking
+  [§ 1.2 Compact parts](../../site-docs/basic/1.2.md#compact-parts), then a
+  `<!-- compact-facts: CONTRACT[@KEY=VALUE,...] -->` marker. It renders the
+  gate form's size and the slowest proven path from
+  `tools/timing/part-facts.generated.json`; add the entry with
+  `documentation_part_facts --write tools/timing/part-facts.generated.json
+  CONTRACT` (one large part per run, under a memory cap). Add what the
+  reader should notice: when profiles choose it, what stays visible.
+- **B. Hand-written rule**: the state the class keeps, the rule it applies
+  (a short excerpt or the shared function it calls, linked to the source),
+  how it is proven equal to the gates (the equivalence test), and where it
+  differs (X handling, glitches, sizes the gates do not reach).
+- **C. No compact form of its own**: say so, and which children go compact
+  and under which profile.
 
 Match the IO table to the catalog pin schema, including widths and directions.
 Explain any structural/behavioral difference in transient signals or supported

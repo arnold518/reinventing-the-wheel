@@ -59,12 +59,52 @@ Button 2 is pressed and released between two polls of the program:
 | After the release | `0x0` | 2 | `0x102` |
 | After one `POP` | `0x0` | 1 | `0x002` |
 
+### C++ example
+
+<!-- cpp-example-uses: registers.md -->
+<!-- cpp-example-uses: state.md -->
+
+```cpp
+struct ButtonsRef {
+    uint32_t levels = 0;
+    FifoRef<32> events;
+
+    explicit ButtonsRef(unsigned fifo_depth = 4) : events(fifo_depth) {}
+
+    // One edge: an input event, and the POP and CLEAR_OVERFLOW commands
+    // written with 1 at this edge.
+    void edge(bool rst, bool input_valid, unsigned button, bool down, bool pop, bool clear_overflow) {
+        if (rst) {
+            levels = 0;
+            events.edge(true, false, 0, false, false);
+            return;
+        }
+        const uint32_t bit = uint32_t{1} << (button & 31);
+        if (input_valid)  // the level changes even when the queue is full
+            levels = down ? levels | bit : levels & ~bit;
+        events.edge(false, input_valid, (button & 31) | (down ? 0x100u : 0), pop, clear_overflow);
+    }
+
+    unsigned read(uint32_t offset, uint32_t& value) const {
+        static const std::vector<RegisterEntry> table{
+            {0x00, Access::ReadOnly, 32}, {0x04, Access::ReadOnly, 32}, {0x08, Access::ReadOnly, 3},
+            {0x0C, Access::ReadOnly, 2},  {0x10, Access::Command, 1},   {0x14, Access::Command, 1}};
+        const unsigned status = register_status_ref(table, offset, false, 0);
+        const uint32_t count = uint32_t(events.words.size());
+        const uint32_t status_bits = (count != 0 ? 1u : 0u) | (events.overflow ? 2u : 0u);
+        value = status ? 0 : offset == 0x00 ? levels : offset == 0x04 ? events.data()
+                           : offset == 0x08 ? count : status_bits;
+        return status;
+    }
+};
+```
+
+This model describes the registers after each edge. It is not a
+registered behavioral implementation.
+
 ## Implementation
 
-The structural form shows the grouped circuit. The compact form runs
-compiled versions of the same groups with characterized storage, register and
-queue models; control delays come from the structural groups. Contract tests
-compare both forms; the `visual` preset selects the compact form.
+### Structural implementation
 
 | Part | Contents |
 | --- | --- |
@@ -75,6 +115,15 @@ compare both forms; the `visual` preset selects the compact form.
 | `EVENT_ENCODING` | Packs the button and the press bit |
 | `EVENTS` | `SynchronousFifo` of 32-bit events |
 | `STATUS_BITS` | `VALID` and `OVERFLOW` side by side |
+
+### Behavioral implementation
+
+No hand-written device rule. The compact device keeps the same groups,
+each a [compiled gate list](../../basic/1.2.md#compact-parts) of its own gates, with its register port,
+queues and counters in their compact forms ([§ 5.4.1](registers.md),
+[§ 5.4.2](state.md)); control delays come from the structural groups.
+Contract tests compare both forms; the `visual` preset selects the compact
+form.
 
 **Timing.** Input pins must settle before the edge that captures the event
 and updates LEVELS. Register reads sample once and hold their response, so

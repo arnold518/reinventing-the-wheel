@@ -116,7 +116,7 @@ Unlike [FFWord&lt;W&gt;](../../memory/technologies/flip-flop.md), this register 
 
 #### Behavioral implementation
 
-[`RegisterBehavioral`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/storage/RegisterBehavioral.cpp) stores one W-bit logic vector and the previous clock value, applying the rules above. Catalog construction attaches gate-derived clock-to-output and setup timing; a supported delay twin can time the current state and inputs. The structural register can instead select behavioral `FlipFlopCell` children. Both choices retain the same external pins. Simulator output history supplies `Q` when scrubbing the timeline.
+[`RegisterBehavioral`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/storage/RegisterBehavioral.cpp) stores one W-bit logic vector and the previous clock value, applying the rules above. Catalog construction attaches gate-derived clock-to-output and setup timing; a supported delay twin can time the current state and inputs. The structural register can instead select behavioral `FlipFlopCell` children. Both choices retain the same external pins. Simulator output history supplies `Q` when scrubbing the timeline. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 **Timing.** A register costs every clock period two delays on top of the logic it feeds
 and is fed by: its output changes up to `CLK ↑ → Q` after the edge, and its
@@ -197,6 +197,32 @@ The sequence checks reset, disabled writes, capture versus clock-high hold, alte
 
 Reset has priority over capture. An uncertain reset (`X` or `Z`) leaves a stored zero unchanged and makes a stored one unknown.
 
+#### C++ example
+
+The register's rule above without the write enable, with the same four-state `Bit`:
+
+```cpp
+namespace register_example {
+class StateBit {
+    Bit stored = Bit::X;  // unknown at power-up
+    Bit previous_clock = Bit::X;
+public:
+    Bit evaluate(Bit data, Bit clock, Bit reset) {
+        if (reset == Bit::H)
+            stored = Bit::L;  // asynchronous, before any edge
+        else if (reset != Bit::L)
+            stored = stored == Bit::L ? Bit::L : Bit::X;  // an uncertain reset
+        else if (previous_clock == Bit::L && clock == Bit::H)
+            stored = known(data);  // capture on a known rising edge
+        previous_clock = clock;
+        return stored;
+    }
+};
+} // namespace register_example
+```
+
+This model describes `Q` after every input change. It is not a registered behavioral implementation.
+
 ### Implementation
 
 #### Structural implementation
@@ -205,7 +231,7 @@ One `DFlipFlop` named `STATE`, with `D`, `CLK`, and `RST` wired straight in and 
 
 #### Behavioral implementation
 
-[`ClockedStateBitBehavioral`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/storage/ClockedStateBit.cpp) stores one logic value and the previous clock level and applies the rules above. A catalog-selected instance uses clock-to-output and setup delays characterized from the structural state bit.
+[`ClockedStateBitBehavioral`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/storage/ClockedStateBit.cpp) stores one logic value and the previous clock level and applies the rules above. A catalog-selected instance uses clock-to-output and setup delays characterized from the structural state bit. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 #### Where it is used
 

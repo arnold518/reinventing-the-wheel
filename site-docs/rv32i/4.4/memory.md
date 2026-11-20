@@ -45,6 +45,8 @@ This stage cannot wait for a delayed response: DONE stays one and there is no pe
 
 #### C++ example
 
+<!-- cpp-example-uses: ../4.3/memory-access.md -->
+
 This binary reference reuses only the combinational lane and alignment examples from [4.3.5](../4.3/memory-access.md).
 
 ```cpp
@@ -67,10 +69,10 @@ struct MemoryOutputs {
 class Memory {
 public:
     MemoryOutputs observe(const MemoryInputs& i) const {
-        const auto l=memory_access_example::lanes(i.ADDR,i.WRITE_DATA,i.DMEM_READ_DATA,i.SIZE,i.SIGN_EXTEND);
-        const bool bad=i.SIZE==3||memory_access_example::misaligned(i.ADDR,i.SIZE);
-        return {l.READ_DATA,true,i.DMEM_FAULT,bad,i.ADDR>>2,l.WORD_WRITE_DATA,l.WRITE_MASK,
-                i.ISSUE,i.ISSUE&&i.MEM_WRITE&&i.COMMIT&&!bad};
+        const auto l = memory_access_example::lanes(i.ADDR, i.WRITE_DATA, i.DMEM_READ_DATA, i.SIZE, i.SIGN_EXTEND);
+        const bool bad = i.SIZE == 3 || memory_access_example::misaligned(i.ADDR, i.SIZE);
+        return {l.READ_DATA, true, i.DMEM_FAULT, bad, i.ADDR>>2, l.WORD_WRITE_DATA, l.WRITE_MASK,
+                i.ISSUE, i.ISSUE && i.MEM_WRITE && i.COMMIT && !bad};
     }
     MemoryOutputs evaluate(const MemoryInputs& i) { return observe(i); }
 };
@@ -89,7 +91,7 @@ LANES performs byte-lane formatting without constructing an unused guarded word-
 
 #### Behavioral implementation
 
-BehavioralStage's Memory branch evaluates the same combinational logic without MemoryRequestState or owned contents. Both implementations are registered as `rv32i.single-cycle.memory`.
+BehavioralStage's Memory branch evaluates the same combinational logic without MemoryRequestState or owned contents. Both implementations are registered as `rv32i.single-cycle.memory`. It is a hand-written rule; the component test runs it and the structural form through the same recorded checkpoints and requires the same outputs.
 
 ### Examples
 
