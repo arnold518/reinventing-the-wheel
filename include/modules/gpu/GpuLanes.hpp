@@ -22,11 +22,25 @@ public:
     void buildInternals(ComponentBuilder&) override;
 };
 
+// gpu.lane.fp32: FADD, FMUL, FFMA (on Part II's pipelined FP32 FMA), FSETP
+// and FMNMX (on its compare unit). Clocked: every result 4 edges after
+// VALID_IN (Volta's latency; the core adds FMNMX's fifth cycle).
+//   in:  CLK, RST, VALID_IN, OPCODE[12], MODS[19], A[32], B[32], C[32], PS
+//   out: Y[32], PD, PD2, VALID_OUT
+class GpuFloatLane : public IOComponent {
+public:
+    explicit GpuFloatLane(std::string name);
+    const char* getTypeName() const override { return "GpuFloatLane"; }
+    void buildInternals(ComponentBuilder&) override;
+};
+
 void integerLanePins(IOComponent* p);
+void floatLanePins(IOComponent* p);
 void registerGpuParts(ComponentCatalog& catalog);
 
 } // namespace circuit::gpu_hw
 
 namespace circuit::families {
 const ComponentFamily& gpuIntegerLane();
+const ComponentFamily& gpuFloatLane();
 }

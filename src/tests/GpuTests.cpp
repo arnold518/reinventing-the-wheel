@@ -11,6 +11,7 @@
 #include "tests/ComponentTestModel.hpp"
 #include "tests/SettledSweep.hpp"
 #include "tests/TestHelpers.hpp"
+#include "tests/AcceleratorTests.hpp"
 
 #include <iostream>
 #include <random>
@@ -131,6 +132,57 @@ void integerLaneSweep(unsigned perOpcode) {
     std::cout << "GpuIntegerLane: " << sweep.gates().componentCount() << " parts at gates; " << sweep.vectors() << " vectors\n";
 }
 
+uint32_t randomFloat(std::mt19937& rng) {
+    static const uint32_t specials[] = {0x00000000, 0x80000000, 0x3f800000, 0xbf800000, 0x7f800000, 0xff800000, 0x7fc00000,
+                                        0x7f800001, 0x00000001, 0x807fffff, 0x00800000, 0x7f7fffff, 0x3f000000, 0x40490fdb};
+    switch (rng() % 3) {
+    case 0: return specials[rng() % (sizeof specials / sizeof specials[0])];
+    case 1: return uint32_t(rng()) & 0x41ffffffu; // values near 1
+    default: return uint32_t(rng());
+    }
+}
+
+// The FP32 lane, issuing a random instruction every edge; each result
+// four edges later against the per-lane meaning.
+void floatLaneSweep(unsigned operations) {
+    const Op ops[] = {Op::FADD, Op::FMUL, Op::FFMA, Op::FSETP, Op::FMNMX};
+    for (bool compact : {false, true}) {
+        circuit::accelerator::test::Rig rig(families::gpuFloatLane(), compact);
+        std::mt19937 rng(32);
+        struct Issued { Instruction in; uint32_t a, b, c; bool ps; };
+        std::vector<Issued> issued;
+        rig.drive({{"RST", 0}, {"VALID_IN", 0}, {"OPCODE", 0}, {"MODS", 0}, {"A", 0}, {"B", 0}, {"C", 0}, {"PS", 0}});
+        for (unsigned i = 0; i < operations + 4; ++i) {
+            Issued x;
+            x.in.op = ops[rng() % 5];
+            x.in.modifiers = randomModifiers(*findOp(x.in.op), rng);
+            x.a = randomFloat(rng);
+            x.b = randomFloat(rng);
+            x.c = randomFloat(rng);
+            x.ps = rng() % 2;
+            rig.drive({{"VALID_IN", 1}, {"OPCODE", uint16_t(x.in.op)}, {"MODS", x.in.modifiers}, {"A", x.a}, {"B", x.b}, {"C", x.c}, {"PS", x.ps}});
+            rig.cycle();
+            issued.push_back(x);
+            if (issued.size() < 4) continue;
+            const Issued& d = issued[issued.size() - 4];
+            const LaneResult want = laneValue(d.in, d.a, d.b, d.c, d.ps);
+            const bool setp = d.in.op == Op::FSETP;
+            const uint32_t y = uint32_t(rig.out("Y"));
+            const bool ok = rig.out("VALID_OUT") == 1 && y == (setp ? 0u : want.value) && rig.out("PD") == uint64_t(setp && want.pd) &&
+                            rig.out("PD2") == uint64_t(setp && want.pd2);
+            if (!ok) {
+                std::ostringstream s;
+                s << "GpuFloatLane " << (compact ? "compact" : "gates") << ": " << findOp(d.in.op)->name << " mods=0x" << std::hex
+                  << d.in.modifiers << " a=0x" << d.a << " b=0x" << d.b << " c=0x" << d.c << std::dec << " ps=" << d.ps << ": got Y=0x"
+                  << std::hex << y << " PD=" << rig.out("PD") << " PD2=" << rig.out("PD2") << ", want 0x" << (setp ? 0u : want.value)
+                  << " " << (setp && want.pd) << " " << (setp && want.pd2);
+                throw std::runtime_error(s.str());
+            }
+        }
+        std::cout << "GpuFloatLane " << (compact ? "compact" : "gates") << ": " << operations << " instructions, latency 4\n";
+    }
+}
+
 void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
     entries.push_back({"GpuIntegerLaneTest", "GpuIntegerLaneTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] { return std::make_unique<CheckCase>("GpuIntegerLaneTest", [] { integerLaneSweep(60); }); }, false});
@@ -138,6 +190,8 @@ void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
         {std::string(families::gpuIntegerLane().id())}, "contract", {"simulation", "gpu-scenario"},
         [] { return std::make_unique<circuit::test::ComponentScenarioTest>(integerLaneScenario(), "contract", circuit::strictAllStructural()); },
         true});
+    entries.push_back({"GpuFloatLaneTest", "GpuFloatLaneTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
+        [] { return std::make_unique<CheckCase>("GpuFloatLaneTest", [] { floatLaneSweep(400); }); }, false});
 }
 
 } // namespace circuit::gpu_test

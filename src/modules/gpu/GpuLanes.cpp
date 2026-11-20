@@ -5,6 +5,7 @@
 #include "components/selection/FamilyRegistration.hpp"
 #include "gpu/GpuIsa.hpp"
 #include "modules/composite/ArrayMultiplier.hpp"
+#include "modules/float/FloatUnits.hpp"
 
 namespace circuit::gpu_hw {
 
@@ -272,11 +273,182 @@ void GpuIntegerLane::buildInternals(ComponentBuilder& b) {
     l.finish();
 }
 
+
+namespace {
+// FP32 helpers on bit vectors (least significant bit first).
+P isNaN32(Logic& l, const V& y) { return l.land({allOf(l, slice(y, 23, 8)), anyOf(l, slice(y, 0, 23))}); }
+P isSubnormal32(Logic& l, const V& y) { return l.land({l.inv(anyOf(l, slice(y, 23, 8))), anyOf(l, slice(y, 0, 23))}); }
+// A subnormal value becomes a zero of its sign when `ftz`.
+V flush32(Logic& l, const V& y, P ftz) {
+    const P sub = l.land({ftz, isSubnormal32(l, y)});
+    V zero = constantBits(l, 0, 31);
+    zero.push_back(y[31]);
+    return choose(l, sub, y, zero);
+}
+// |x| when `abs`, then negated when `neg`.
+V signOf(Logic& l, V x, P neg, P abs) {
+    const P cleared = l.land({x[31], l.inv(abs)});
+    x[31] = l.lx({cleared, neg});
+    return x;
+}
+P modBit(Logic& l, const V& mods, int bit) { return bit >= 0 ? mods[size_t(bit)] : l.bit(false); }
+} // namespace
+
+void floatLanePins(IOComponent* p) {
+    for (auto n : {"CLK", "RST", "VALID_IN"}) p->addPin(n, PinType::INPUT);
+    wordPins(p, "OPCODE", PinType::INPUT, 12);
+    wordPins(p, "MODS", PinType::INPUT, gpu::MODIFIER_BITS);
+    for (auto n : {"A", "B", "C"}) wordPins(p, n, PinType::INPUT, 32);
+    p->addPin("PS", PinType::INPUT);
+    wordPins(p, "Y", PinType::OUTPUT, 32);
+    for (auto n : {"PD", "PD2", "VALID_OUT"}) p->addPin(n, PinType::OUTPUT);
+}
+
+GpuFloatLane::GpuFloatLane(std::string name) : IOComponent(std::move(name), floatLanePins) {}
+
+void GpuFloatLane::buildInternals(ComponentBuilder& b) {
+    Logic l(b);
+    const P clk = readWord(l, *this, "CLK", 1)[0];
+    const P rst = readWord(l, *this, "RST", 1)[0];
+    const P valid = readWord(l, *this, "VALID_IN", 1)[0];
+    const auto opcode = readWord(l, *this, "OPCODE", 12);
+    const auto mods = readWord(l, *this, "MODS", gpu::MODIFIER_BITS);
+    const auto A = readWord(l, *this, "A", 32);
+    const auto B = readWord(l, *this, "B", 32);
+    const auto C = readWord(l, *this, "C", 32);
+    const P ps = readWord(l, *this, "PS", 1)[0];
+
+    // Operands for the FMA (FADD: a·1 + b; FMUL: a·b ± 0; FFMA: a·b + c),
+    // with negation, absolute value and flushing applied.
+    const auto operands = step(b, l, "OPERANDS", "GpuFloatOperands", {{"OPCODE", opcode}, {"MODS", mods}, {"A", A}, {"B", B}, {"C", C}},
+        {{"FA", 32}, {"FB", 32}, {"FC", 32}, {"RM", 3}, {"CA", 32}, {"CB", 32}, {"FADD", 1}, {"FMUL", 1}, {"FFMA", 1}, {"FSETP", 1},
+         {"FMNMX", 1}, {"FTZ", 1}, {"SAT", 1}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            const auto& o = in.at("OPCODE");
+            const auto& m = in.at("MODS");
+            const P fadd = isOp(g, o, Op::FADD), fmul = isOp(g, o, Op::FMUL), ffma = isOp(g, o, Op::FFMA);
+            const P fsetp = isOp(g, o, Op::FSETP), fmnmx = isOp(g, o, Op::FMNMX);
+            // .FTZ: bit 2 (FADD, FMUL, FFMA, FMNMX), bit 6 (FSETP); .SAT: bit 3 (FADD, FMUL, FFMA).
+            const P arith = g.lor({g.lor({fadd, fmul}), ffma});
+            const P ftz = g.lor({g.land({g.lor({arith, fmnmx}), m[2]}), g.land({fsetp, m[6]})});
+            const P sat = g.land({arith, m[3]});
+            // The arithmetic operands: negation bits 4, 5, 6; FADD's absolute values 7, 8.
+            const P absA = g.land({fadd, m[7]}), absB = g.land({fadd, m[8]});
+            const P negC = g.land({ffma, m[6]});
+            const auto a = flush32(g, signOf(g, in.at("A"), m[4], absA), ftz);
+            const auto bb = flush32(g, signOf(g, in.at("B"), m[5], absB), ftz);
+            const auto c = flush32(g, signOf(g, in.at("C"), negC, g.bit(false)), ftz);
+            const auto one = constantBits(g, 0x3f800000u, 32);
+            // Our rounding RN, RM, RP, RZ (0-3) to the FMA's RNE, RTZ, RDN, RUP (0-3).
+            const P r0 = m[0], r1 = m[1];
+            const P rmIsRM = g.land({r0, g.inv(r1)});
+            V zeroAddend = constantBits(g, 0, 31);
+            zeroAddend.push_back(g.inv(rmIsRM)); // -0, or +0 when rounding down
+            const auto fb = choose(g, fadd, bb, one);
+            const auto fc = choose(g, fadd, choose(g, fmul, c, zeroAddend), bb);
+            // RN 0 -> 0, RM 1 -> 2, RP 2 -> 3, RZ 3 -> 1.
+            const V rmFixed = {r1, g.lx({r0, r1}), g.bit(false)};
+            // The compare operands: FSETP's negation 7, 8 and absolute values 9, 10; FMNMX's 4, 5 and 7, 8.
+            const P cNegA = choose(g, fsetp, V{m[4]}, V{m[7]})[0], cNegB = choose(g, fsetp, V{m[5]}, V{m[8]})[0];
+            const P cAbsA = choose(g, fsetp, V{m[7]}, V{m[9]})[0], cAbsB = choose(g, fsetp, V{m[8]}, V{m[10]})[0];
+            const auto ca = flush32(g, signOf(g, in.at("A"), cNegA, cAbsA), ftz);
+            const auto cb = flush32(g, signOf(g, in.at("B"), cNegB, cAbsB), ftz);
+            return {{"FA", a}, {"FB", fb}, {"FC", fc}, {"RM", rmFixed}, {"CA", ca}, {"CB", cb}, {"FADD", {fadd}}, {"FMUL", {fmul}},
+                    {"FFMA", {ffma}}, {"FSETP", {fsetp}}, {"FMNMX", {fmnmx}}, {"FTZ", {ftz}}, {"SAT", {sat}}};
+        });
+
+    // The FMA, four edges.
+    auto fma = part(b, circuit::families::floatFmaPipelined(fp::FP32), "FMA");
+    l.wire(clk, fma->getInputPin("CLK"));
+    l.wire(rst, fma->getInputPin("RST"));
+    l.wire(valid, fma->getInputPin("VALID_IN"));
+    wireWord(l, operands.at("FA"), fma, "A");
+    wireWord(l, operands.at("FB"), fma, "B");
+    wireWord(l, operands.at("FC"), fma, "C");
+    wireWord(l, {l.bit(false)}, fma, "NEG_PRODUCT");
+    wireWord(l, {l.bit(false)}, fma, "NEG_ADDEND");
+    wireWord(l, operands.at("RM"), fma, "RM");
+    const auto fmaY = partWord(l, fma, "Y", 32);
+    const P validOut = partWord(l, fma, "VALID_OUT", 1)[0];
+
+    // FSETP and FMNMX on the compare unit, now; delayed to meet the FMA.
+    auto cmp = part(b, circuit::families::floatCompare(fp::FP32), "COMPARE");
+    wireWord(l, operands.at("CA"), cmp, "A");
+    wireWord(l, operands.at("CB"), cmp, "B");
+    const P eq = partWord(l, cmp, "EQ", 1)[0], lt = partWord(l, cmp, "LT", 1)[0], le = partWord(l, cmp, "LE", 1)[0];
+    const P un = partWord(l, cmp, "UNORDERED", 1)[0];
+    const auto mn = partWord(l, cmp, "MIN", 32), mx = partWord(l, cmp, "MAX", 32);
+    const auto compareOut = step(b, l, "SETP_MNMX", "GpuFloatCompareResult",
+        {{"EQ", {eq}}, {"LT", {lt}}, {"LE", {le}}, {"UN", {un}}, {"MIN", mn}, {"MAX", mx}, {"MODS", mods}, {"PS", {ps}},
+         {"FTZ", operands.at("FTZ")}},
+        {{"Y", 32}, {"PD", 1}, {"PD2", 1}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            const P eq = in.at("EQ")[0], lt = in.at("LT")[0], le = in.at("LE")[0], un = in.at("UN")[0];
+            const auto& m = in.at("MODS");
+            const P ord = g.inv(un);
+            // F LT EQ LE GT NE GE NUM NAN LTU EQU LEU GTU NEU GEU T
+            const P gt = g.land({g.inv(le), ord}), ne = g.land({g.inv(eq), ord}), ge = g.land({g.inv(lt), ord});
+            const V low = {g.bit(false), lt, eq, le, gt, ne, ge, ord};
+            const V high = {un, g.lor({lt, un}), g.lor({eq, un}), g.lor({le, un}), g.inv(le), g.inv(eq), g.inv(lt), g.bit(true)};
+            const P rLow = lut8(g, low, m[2], m[1], m[0]);
+            const P rHigh = lut8(g, high, m[2], m[1], m[0]);
+            const P r = g.choose({m[3], rLow, rHigh});
+            const P p = in.at("PS")[0];
+            const V op = slice(m, 4, 2);
+            const P d = combine(g, op, r, p);
+            const P notR = g.inv(r);
+            const P d2 = combine(g, op, notR, p);
+            auto y = choose(g, p, in.at("MAX"), in.at("MIN"));
+            y = flush32(g, y, in.at("FTZ")[0]);
+            y = choose(g, isNaN32(g, y), y, constantBits(g, 0x7fffffffu, 32));
+            return {{"Y", y}, {"PD", {d}}, {"PD2", {d2}}};
+        });
+    const P one = l.bit(true);
+    V delayed = concat(compareOut.at("Y"), concat(compareOut.at("PD"), compareOut.at("PD2")));
+    V flags = {operands.at("FSETP")[0], operands.at("FMNMX")[0], operands.at("FTZ")[0], operands.at("SAT")[0]};
+    for (int k = 0; k < 4; ++k) {
+        delayed = registerBits(l, "DELAY_" + std::to_string(k), delayed, clk, rst, one);
+        flags = registerBits(l, "OP_" + std::to_string(k), flags, clk, rst, one);
+    }
+    const P isSetp = flags[0], isMnmx = flags[1], ftzOut = flags[2], satOut = flags[3];
+
+    // The FMA's result: flushed, NaN made canonical, saturated.
+    const auto result = step(b, l, "RESULT", "GpuFloatResult",
+        {{"FMA", fmaY}, {"FTZ", {ftzOut}}, {"SAT", {satOut}}, {"FSETP", {isSetp}}, {"FMNMX", {isMnmx}}, {"COMPARE", delayed}},
+        {{"Y", 32}, {"PD", 1}, {"PD2", 1}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            auto y = flush32(g, in.at("FMA"), in.at("FTZ")[0]);
+            const P nan = isNaN32(g, y);
+            y = choose(g, nan, y, constantBits(g, 0x7fffffffu, 32));
+            // .SAT: NaN and negative values to +0, above 1.0 to 1.0.
+            const auto oneBits = constantBits(g, 0x3f800000u, 32);
+            const auto [diff, notAbove] = subtractWide(g, oneBits, y); // 1.0 >= y (as unsigned words)
+            (void)diff;
+            const P toZero = g.lor({nan, y[31]});
+            auto saturated = choose(g, notAbove, oneBits, y);
+            saturated = choose(g, toZero, saturated, constantBits(g, 0, 32));
+            y = choose(g, in.at("SAT")[0], y, saturated);
+            const auto& c = in.at("COMPARE");
+            const P setp = in.at("FSETP")[0], mnmx = in.at("FMNMX")[0];
+            y = choose(g, mnmx, y, slice(c, 0, 32));
+            y = choose(g, setp, y, constantBits(g, 0, 32));
+            const P pd = g.land({setp, c[32]}), pd2 = g.land({setp, c[33]});
+            return {{"Y", y}, {"PD", {pd}}, {"PD2", {pd2}}};
+        });
+    driveWord(l, result.at("Y"), *this, "Y");
+    driveWord(l, result.at("PD"), *this, "PD");
+    driveWord(l, result.at("PD2"), *this, "PD2");
+    driveWord(l, {validOut}, *this, "VALID_OUT");
+    l.finish();
+}
+
 void registerGpuParts(ComponentCatalog& c) {
     using circuit::registration::registerStructural;
     using circuit::registration::registerBehavioral;
     registerStructural(c, circuit::families::gpuIntegerLane(), "GpuIntegerLaneTest");
     registerBehavioral(c, circuit::families::gpuIntegerLane(), "GpuIntegerLaneTest", "GpuIntegerLaneScenarioTest", {}, "stable-after-settle");
+    registerStructural(c, circuit::families::gpuFloatLane(), "GpuFloatLaneTest", "clock-boundary");
+    registerBehavioral(c, circuit::families::gpuFloatLane(), "GpuFloatLaneTest", "GpuFloatLaneTest");
 }
 
 } // namespace circuit::gpu_hw
@@ -286,6 +458,14 @@ const ComponentFamily& gpuIntegerLane() {
     static const ComponentFamily family{"gpu.lane.integer", "GpuIntegerLane", circuit::gpu_hw::integerLanePins,
         [](const std::string& n, const std::shared_ptr<BuildContext>& c) {
             return Component::createWithContext<circuit::gpu_hw::GpuIntegerLane>(c, n);
+        },
+        [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return circuit::detail::createGateListPart(family, n, c); }};
+    return family;
+}
+const ComponentFamily& gpuFloatLane() {
+    static const ComponentFamily family{"gpu.lane.fp32", "GpuFloatLane", circuit::gpu_hw::floatLanePins,
+        [](const std::string& n, const std::shared_ptr<BuildContext>& c) {
+            return Component::createWithContext<circuit::gpu_hw::GpuFloatLane>(c, n);
         },
         [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return circuit::detail::createGateListPart(family, n, c); }};
     return family;

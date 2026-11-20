@@ -185,3 +185,19 @@ the registry's order and it passes.
 
 Not yet: delay tables for the new contract (regenerated once at the end of
 stage 8), a saved layout and the site page.
+
+## 2026-11-21 — 8b, second unit: the FP32 lane
+
+`gpu.lane.fp32` (`GpuFloatLane`): FADD, FMUL and FFMA on Part II's
+pipelined FP32 FMA (FADD as a·1 + b, FMUL as a·b + (−0, or +0 when rounding
+down, so the sign of a zero product survives), FFMA directly), FSETP and
+FMNMX on Part II's compare unit; operand negation, absolute value and
+`.FTZ` flushing before, flushing, the canonical NaN (`0x7fffffff`) and
+`.SAT` after. Clocked: every result four edges after `VALID_IN` (the compare
+results through four registers to meet the FMA); the core adds FMNMX's
+fifth cycle. Steps: OPERANDS, SETP_MNMX, RESULT.
+
+`GpuFloatLaneTest` (registry): 400 random instructions issued on
+consecutive edges (random valid modifiers, special and random values),
+each result four edges later against `gpu::laneValue`, at gates and
+compact: passed (67 s).
