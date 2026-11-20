@@ -7,6 +7,22 @@ history remains in Git and the archived reports.
 
 ## 2026-11-22
 
+### Stage 8: delay tables for the GPU lanes, the warp state view, lane scenarios
+
+- Delay tables for `gpu.lane.integer`, `gpu.lane.fp32` and `gpu.unit.slow`
+  in all three timing profiles (the generated files changed only by these
+  three entries; `--check` of the three: 0 differ). The full `--verify`
+  was not rerun.
+- New capability `GpuWarpStateView` on `GpuSimtCore` (pc, masks, stack,
+  predicates, registers). `GpuSimtCoreTest` and `GpuSimtCoreGateLevelTest`
+  now check it after every retirement against the reference simulator's
+  written values; both passed (35 and 27 minutes).
+- New `GpuFloatLaneScenarioTest` and `GpuSlowUnitScenarioTest`, now the
+  lanes' scenario evidence; all three lane scenarios pass.
+- Not done: a scenario of the core (waits for the visualizer's Block
+  preset); the compact core instance is W 8, not the W 32 the owner chose
+  (recorded as an open question).
+
 ### Stage 8b–8f: the GPU's lane units and the minimal SIMT core
 
 - New parts (`include/modules/gpu`): `gpu.lane.integer` (combinational,

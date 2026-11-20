@@ -17,21 +17,33 @@
 //        MEM_SIZE[3] (U8 S8 U16 S16 32), MEM_SPACE[2] (0 global, 1 local),
 //        MEM_THREAD[6]; a request holds until MEM_READY (read data with it)
 //        RETIRE (one cycle per completed instruction), RETIRE_PC[32],
-//        RETIRE_EXEC[W], DONE, ERROR
+//        RETIRE_EXEC[W], DONE, ERROR, FAULT_CAUSE[8]
+// Capability: GpuWarpStateView (pc, masks, stack, predicates, registers).
 #include "components/IOComponent.hpp"
+#include "components/capabilities/GpuWarpStateView.hpp"
 #include "components/selection/ComponentFamily.hpp"
+#include <map>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace circuit::gpu_hw {
 
-class GpuSimtCore : public IOComponent {
+class GpuSimtCore : public IOComponent, public GpuWarpStateView {
 public:
     GpuSimtCore(std::string name, size_t threads, size_t lanes, size_t registers);
     const char* getTypeName() const override { return type_.c_str(); }
     void buildInternals(ComponentBuilder&) override;
+    WarpState snapshotWarpState() const override;
 private:
+    // A state register as built: its parts (low bits first) and the bits
+    // each one holds.
+    struct Held { std::vector<std::pair<std::weak_ptr<IOComponent>, size_t>> parts; };
+    uint64_t read(const std::string& name) const;
     size_t threads_, lanes_, registers_;
     std::string type_;
+    std::map<std::string, Held> state_;
+    std::vector<std::weak_ptr<IOComponent>> registerFiles_; // copy A of each thread's file
 };
 
 void simtCorePins(IOComponent* p, size_t threads);

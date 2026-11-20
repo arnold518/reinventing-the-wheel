@@ -586,9 +586,9 @@ void registerGpuParts(ComponentCatalog& c) {
     registerStructural(c, circuit::families::gpuIntegerLane(), "GpuIntegerLaneTest");
     registerBehavioral(c, circuit::families::gpuIntegerLane(), "GpuIntegerLaneTest", "GpuIntegerLaneScenarioTest", {}, "stable-after-settle");
     registerStructural(c, circuit::families::gpuFloatLane(), "GpuFloatLaneTest", "clock-boundary");
-    registerBehavioral(c, circuit::families::gpuFloatLane(), "GpuFloatLaneTest", "GpuFloatLaneTest");
+    registerBehavioral(c, circuit::families::gpuFloatLane(), "GpuFloatLaneTest", "GpuFloatLaneScenarioTest");
     registerStructural(c, circuit::families::gpuSlowUnit(), "GpuSlowUnitTest", "clock-boundary");
-    registerBehavioral(c, circuit::families::gpuSlowUnit(), "GpuSlowUnitTest", "GpuSlowUnitTest");
+    registerBehavioral(c, circuit::families::gpuSlowUnit(), "GpuSlowUnitTest", "GpuSlowUnitScenarioTest");
     registerStructural(c, circuit::families::gpuSimtCore(4, 2, 16), "GpuSimtCoreTest", "clock-boundary");
     registerStructural(c, circuit::families::gpuSimtCore(8, 4, 32), "GpuSimtCoreTest", "clock-boundary");
 }

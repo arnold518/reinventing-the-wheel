@@ -340,3 +340,46 @@ The split itself was checked by `TestRegistryCoverageTest`,
 `ComponentCatalogSelectionTest`, `BuiltinComponentCatalogInventoryTest`
 and `VisualizerScenarioCatalogTest` (pass); the two halves were not rerun
 separately after the split (the code they run is unchanged).
+
+## 2026-11-22 — Delay tables, the warp state view, lane scenarios
+
+**Delay tables.** `part_delay_tables --profile=P --write ... --clocked`
+for unit, embedded and desktop (1,148 s, 1,100 s, 1,108 s; one job, capped
+at 2.2 GB): 1,119 tables each; the diff is only the three new ones
+(`gpu.lane.integer`, `gpu.lane.fp32`, `gpu.unit.slow`), every existing
+table unchanged. `--check` of the three after the rebuild: 0 differ. The
+core has no compact form, so no table. The full `--verify` of the three
+files was not rerun (`PartDelayTablesComplete*Test`, label `slow`).
+
+**Warp state view.** New capability `GpuWarpStateView`
+(`include/components/capabilities/GpuWarpStateView.hpp`): pc, active and
+exited masks, the stack (kind, pc, mask), every thread's predicates and
+registers, the stall count, done/fault and the fault cause, read from the
+core's state registers and register files (held as `weak_ptr`s, not by
+part names). This is the owner's "warp capability view" for stage 8;
+barriers are not in it because the stage-8 core has none (one instruction
+at a time). The core tests now check it: after every retirement, the
+registers and predicates the reference simulator wrote must be in the
+view. Results: `GpuSimtCoreTest` passed in 2,099 s (cycle counts as in the
+previous section; one view check per warp instruction, 13,998 in all),
+`GpuSimtCoreGateLevelTest` passed in 1,609 s (63 and 844 view checks).
+
+**Scenarios.** New `GpuFloatLaneScenarioTest` (four instructions on
+consecutive edges, results four edges later) and `GpuSlowUnitScenarioTest`
+(FDIV, FSQRT, MUFU.RCP at 27 edges; I2F, F2I at one; TAKE). Both are the
+lanes' behavioral evidence in the catalog now; the three lane scenarios
+pass. A GPU menu group (`gpu-lane-integer`, `gpu-lane-fp32`,
+`gpu-unit-slow`) is added to `scenarios.json`.
+
+**Not done, with reasons.**
+
+- *A scenario of the core.* The owner's decision was "a Block scenario of
+  the core when 8f exists". Block is not a visualizer preset yet (budget
+  record), and the core at gates (W 4) is above what the browser opens, so
+  the core stays headless until the Block preset exists.
+- *The compact instance's size.* The decisions of 2026-11-21 said compact
+  W 32, L 16 (R 255, then R 32 in the design section). The built instance
+  is W 8, L 4, R 32; this record did not say why. It is a deviation from
+  the owner's decision, to be confirmed or changed (a W 32 instance needs
+  only a new family instance; its run time is not measured).
+

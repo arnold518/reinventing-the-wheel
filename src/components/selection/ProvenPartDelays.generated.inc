@@ -1189,6 +1189,69 @@
     };
     return t;
 }()},
+{"gpu.lane.fp32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on gpu.lane.fp32.structural";
+    t.clock = "CLK";
+    t.launches["PD"] = {4, 5};
+    t.launches["PD2"] = {4, 5};
+    t.launches["VALID_OUT"] = {3, 4};
+    t.launches["Y"] = {5, 46};
+    t.setup["A"] = 77;
+    t.setup["B"] = 77;
+    t.setup["C"] = 34;
+    t.setup["MODS"] = 73;
+    t.setup["OPCODE"] = 81;
+    t.setup["PS"] = 30;
+    t.setup["VALID_IN"] = 8;
+    t.internal_period = 88;
+    t.fixed_inputs["RST"] = 0;
+    return t;
+}()},
+{"gpu.lane.integer.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on gpu.lane.integer.structural";
+    t.arcs = {
+        Arc{"A", "PD", {18, 29}},
+        Arc{"A", "PD2", {19, 30}},
+        Arc{"A", "Y", {6, 64}},
+        Arc{"B", "PD", {18, 30}},
+        Arc{"B", "PD2", {19, 31}},
+        Arc{"B", "Y", {2, 64}},
+        Arc{"C", "Y", {19, 42}},
+        Arc{"MODS", "PD", {4, 30}},
+        Arc{"MODS", "PD2", {4, 31}},
+        Arc{"MODS", "Y", {10, 65}},
+        Arc{"OPCODE", "PD", {5, 36}},
+        Arc{"OPCODE", "PD2", {5, 37}},
+        Arc{"OPCODE", "Y", {6, 36}},
+        Arc{"PQ", "PD", {6, 7}},
+        Arc{"PQ", "PD2", {7, 8}},
+        Arc{"PR", "PD", {8, 9}},
+        Arc{"PR", "PD2", {9, 10}},
+        Arc{"PS", "PD", {4, 7}},
+        Arc{"PS", "PD2", {5, 7}},
+        Arc{"PS", "Y", {6, 14}},
+    };
+    return t;
+}()},
+{"gpu.unit.slow.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on gpu.unit.slow.structural";
+    t.clock = "CLK";
+    t.launches["BUSY"] = {4, 6};
+    t.launches["DONE"] = {4, 5};
+    t.launches["Y"] = {5, 85};
+    t.setup["A"] = 62;
+    t.setup["B"] = 119;
+    t.setup["MODS"] = 113;
+    t.setup["OPCODE"] = 70;
+    t.setup["START"] = 13;
+    t.setup["TAKE"] = 12;
+    t.internal_period = 32;
+    t.fixed_inputs["RST"] = 0;
+    return t;
+}()},
 {"logic.and.10.behavioral", [] {
     PartDelays t;
     t.evidence = "proven on logic.and.10.structural";

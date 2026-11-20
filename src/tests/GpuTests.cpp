@@ -12,6 +12,7 @@
 #include "gpu/GpuReferenceSimulator.hpp"
 #include "gpu/Ptx.hpp"
 #include "gpu/PtxTranslator.hpp"
+#include <bit>
 #include <cstdlib>
 #include <fstream>
 #include "tests/ComponentTestModel.hpp"
@@ -114,6 +115,126 @@ circuit::test::ComponentTestSpec integerLaneScenario() {
         spec.scenarios[0].actions.push_back({c.id, circuit::test::CheckpointKind::Settled, iv, ov, true, c.detail});
     }
     return spec;
+}
+
+// Rows of a clocked scenario: hidden settled steps (the clock's low halves,
+// reset) and shown rows with the outputs they must have.
+class Rows {
+public:
+    circuit::test::ComponentTestSpec spec;
+    Rows(const std::string& name, const std::string& contract, const std::string& instance)
+        : spec{name, contract, instance, {}, {{"contract", {}, {}, {}}}} {
+        for (const auto& p : builtinComponentCatalog().contract(contract).pinsFor({})) widths_[p.name] = p.width;
+    }
+    void hidden(const std::map<std::string, uint64_t>& inputs) { add("", inputs, {}, false, ""); }
+    void row(const std::string& id, const std::map<std::string, uint64_t>& inputs, const std::map<std::string, uint64_t>& outputs,
+             const std::string& detail) {
+        add(id, inputs, outputs, true, detail);
+    }
+private:
+    void add(const std::string& id, const std::map<std::string, uint64_t>& inputs, const std::map<std::string, uint64_t>& outputs, bool shown,
+             const std::string& detail) {
+        NamedValues in, out;
+        for (const auto& [n, v] : inputs) in[n] = logicBits(widths_.at(n), v);
+        for (const auto& [n, v] : outputs) out[n] = logicBits(widths_.at(n), v);
+        spec.scenarios[0].actions.push_back({id, circuit::test::CheckpointKind::Settled, in, out, shown, detail});
+    }
+    std::map<std::string, size_t> widths_;
+};
+
+uint32_t bits(float f) { return std::bit_cast<uint32_t>(f); }
+std::string shown(uint32_t v) {
+    std::ostringstream s;
+    s << std::bit_cast<float>(v);
+    return s.str();
+}
+
+// The FP32 lane: four instructions on consecutive edges, each result four
+// edges after its issue.
+circuit::test::ComponentTestSpec floatLaneScenario() {
+    Rows s("GpuFloatLaneScenarioTest", std::string(families::gpuFloatLane().id()), "GPU_FLOAT_LANE_ROOT");
+    std::map<std::string, uint64_t> in{{"CLK", 0}, {"RST", 1}, {"VALID_IN", 0}, {"OPCODE", 0}, {"MODS", 0},
+                                       {"A", 0},   {"B", 0},   {"C", 0},        {"PS", 0}};
+    s.hidden(in); in["CLK"] = 1; s.hidden(in); in["CLK"] = 0; in["RST"] = 0; s.hidden(in);
+    struct Case { const char* text; float a, b, c; bool ps; std::string what; };
+    const std::vector<Case> cases = {
+        {"FFMA R0, R0, R0, R0", 2, 3, 1, true, "FFMA 2 x 3 + 1"},
+        {"FADD R0, R0, R0", 1.5f, 0.25f, 0, true, "FADD 1.5 + 0.25"},
+        {"FSETP.LT.AND P0, P1, R0, R0, P0", 1, 2, 0, true, "FSETP 1 < 2"},
+        {"FMNMX R0, R0, R0, P0", -1, 3, 0, true, "FMNMX min(-1, 3)"},
+    };
+    const size_t latency = 4;
+    for (size_t edge = 0; edge < cases.size() + latency; ++edge) {
+        const bool issuing = edge < cases.size();
+        if (issuing) {
+            const auto& c = cases[edge];
+            const Instruction instr = assemble(c.text).instructions.at(0);
+            in["OPCODE"] = uint16_t(instr.op);
+            in["MODS"] = instr.modifiers;
+            in["A"] = bits(c.a); in["B"] = bits(c.b); in["C"] = bits(c.c); in["PS"] = c.ps;
+        } else {
+            in["OPCODE"] = in["MODS"] = in["A"] = in["B"] = in["C"] = in["PS"] = 0;
+        }
+        in["VALID_IN"] = issuing;
+        s.hidden(in);
+        in["CLK"] = 1;
+        std::map<std::string, uint64_t> out{{"VALID_OUT", 0}};
+        std::string detail = issuing ? "issue " + cases[edge].what : "idle";
+        if (edge + 1 >= latency && edge + 1 - latency < cases.size()) {
+            const auto& c = cases[edge + 1 - latency];
+            const Instruction instr = assemble(c.text).instructions.at(0);
+            const LaneResult want = laneValue(instr, bits(c.a), bits(c.b), bits(c.c), c.ps);
+            const bool setp = instr.op == Op::FSETP;
+            out = {{"VALID_OUT", 1}, {"Y", setp ? 0u : want.value}, {"PD", setp && want.pd}, {"PD2", setp && want.pd2}};
+            detail += "; out " + c.what + (setp ? std::string(" = ") + (want.pd ? "true" : "false") : " = " + shown(want.value));
+        }
+        s.row("edge-" + std::to_string(edge + 1), in, out, detail);
+        in["CLK"] = 0;
+        s.hidden(in);
+    }
+    return s.spec;
+}
+
+// The slow unit: a division and a square root on Part II's unit (27 edges),
+// then two conversions (one edge); each result held until TAKE.
+circuit::test::ComponentTestSpec slowUnitScenario() {
+    Rows s("GpuSlowUnitScenarioTest", std::string(families::gpuSlowUnit().id()), "GPU_SLOW_UNIT_ROOT");
+    std::map<std::string, uint64_t> in{{"CLK", 0}, {"RST", 1}, {"START", 0}, {"TAKE", 0}, {"OPCODE", 0}, {"MODS", 0}, {"A", 0}, {"B", 0}};
+    s.hidden(in); in["CLK"] = 1; s.hidden(in); in["CLK"] = 0; in["RST"] = 0; s.hidden(in);
+    struct Case { const char* id; const char* text; uint32_t a, b; unsigned edges; std::string what; };
+    const std::vector<Case> cases = {
+        {"fdiv", "FDIV R0, R0, R0", bits(1), bits(3), 27, "1 / 3"},
+        {"fsqrt", "FSQRT R0, R0", 0, bits(2), 27, "sqrt 2"},
+        {"mufu-rcp", "MUFU.RCP R0, R0", 0, bits(8), 27, "1 / 8"},
+        {"i2f", "I2F R0, R0", 0, uint32_t(-7), 1, "-7 to float"},
+        {"f2i", "F2I.S32.TRUNC R0, R0", 0, bits(-2.75f), 1, "-2.75 to integer (toward zero)"},
+    };
+    for (const auto& c : cases) {
+        const Instruction instr = assemble(c.text).instructions.at(0);
+        const uint32_t want = laneValue(instr, c.a, c.b, 0, true).value;
+        in["OPCODE"] = uint16_t(instr.op); in["MODS"] = instr.modifiers; in["A"] = c.a; in["B"] = c.b; in["START"] = 1;
+        s.hidden(in);
+        in["CLK"] = 1;
+        const std::string result = instr.op == Op::F2I ? std::to_string(int32_t(want)) : shown(want);
+        if (c.edges == 1) {
+            s.row(std::string(c.id) + "-done", in, {{"DONE", 1}, {"Y", want}}, c.what + " = " + result + " after 1 edge");
+        } else {
+            s.row(std::string(c.id) + "-start", in, {{"BUSY", 1}, {"DONE", 0}}, c.what);
+        }
+        in["CLK"] = 0; in["START"] = 0; in["OPCODE"] = in["MODS"] = in["A"] = in["B"] = 0;
+        s.hidden(in);
+        if (c.edges > 1) {
+            for (unsigned e = 2; e < c.edges; ++e) { in["CLK"] = 1; s.hidden(in); in["CLK"] = 0; s.hidden(in); }
+            in["CLK"] = 1;
+            s.row(std::string(c.id) + "-done", in, {{"DONE", 1}, {"Y", want}}, c.what + " = " + result + " after " + std::to_string(c.edges) + " edges");
+            in["CLK"] = 0;
+            s.hidden(in);
+        }
+        in["TAKE"] = 1; s.hidden(in); in["CLK"] = 1;
+        s.row(std::string(c.id) + "-take", in, {{"DONE", 0}, {"BUSY", 0}}, "TAKE frees the unit");
+        in["CLK"] = 0; in["TAKE"] = 0; s.hidden(in);
+    }
+    return s.spec;
 }
 
 } // namespace
@@ -255,10 +376,43 @@ void tick(circuit::accelerator::test::Rig& rig) {
     }
 }
 
+using WarpKey = std::pair<uint64_t, unsigned>;
+
+// After an instruction's last write-back: the core's warp state view must
+// hold, in every executing thread, the values the reference simulator wrote.
+uint64_t warpViewChecks = 0;
+void checkWarpView(const circuit::accelerator::test::Rig& rig, const Retirement& r, size_t W) {
+    ++warpViewChecks;
+    const auto view = std::dynamic_pointer_cast<circuit::gpu_hw::GpuWarpStateView>(rig.root);
+    require(view != nullptr, "GpuSimtCore has no warp state view");
+    const auto s = view->snapshotWarpState();
+    require(s.registers.size() == W && s.predicates.size() == W, "GpuSimtCore warp view: wrong thread count");
+    size_t k = 0;
+    for (size_t lane = 0; lane < W; ++lane) {
+        if (!(r.exec >> lane & 1)) continue;
+        for (uint8_t x : r.registers) {
+            const uint32_t want = r.values.at(k++);
+            if (x == 255) continue;
+            if (s.registers[lane].at(x) != want) {
+                std::ostringstream e;
+                e << "GpuSimtCore warp view: pc 0x" << std::hex << r.pc << std::dec << " thread " << lane << " R" << unsigned(x) << " = 0x"
+                  << std::hex << s.registers[lane][x] << ", the reference wrote 0x" << want;
+                throw std::runtime_error(e.str());
+            }
+        }
+        for (uint8_t p : r.predicates) {
+            const uint32_t want = r.values.at(k++);
+            if (p >= 7) continue;
+            require(uint32_t(s.predicates[lane] >> p & 1) == want, "GpuSimtCore warp view: a predicate differs from the reference");
+        }
+    }
+}
+
 // Runs every warp of the launch on a core, one after another; returns the
-// retirements per (block, warp) and the cycles taken.
+// retirements per (block, warp) and the cycles taken. With `reference`, the
+// warp state view is checked after every retirement.
 uint64_t runOnCore(circuit::accelerator::test::Rig& rig, size_t W, const Program& program, const KernelLaunch& launch, GlobalMemory& mem,
-                   std::map<std::pair<uint64_t, unsigned>, std::vector<Retired>>& trace) {
+                   std::map<WarpKey, std::vector<Retired>>& trace, const std::map<WarpKey, std::vector<Retirement>>* reference = nullptr) {
     std::mt19937 rng(5);
     // Constant bank 0 as the reference simulator fills it.
     std::vector<uint32_t> bank(128, 0);
@@ -343,9 +497,16 @@ uint64_t runOnCore(circuit::accelerator::test::Rig& rig, size_t W, const Program
                         } else {
                             waitLeft = -1;
                         }
-                        if (rig.out("RETIRE")) retired.push_back({uint32_t(rig.out("RETIRE_PC")), rig.out("RETIRE_EXEC")});
+                        const bool retiring = rig.out("RETIRE") != 0;
+                        if (retiring) retired.push_back({uint32_t(rig.out("RETIRE_PC")), rig.out("RETIRE_EXEC")});
                         tick(rig);
                         ++cycles;
+                        if (retiring && reference) {
+                            const auto& want = reference->at({blockLinear, unsigned(first / W)});
+                            // A different instruction is reported by the trace comparison.
+                            const size_t i = retired.size() - 1;
+                            if (i < want.size() && want[i].pc == retired[i].pc && want[i].exec == retired[i].exec) checkWarpView(rig, want[i], W);
+                        }
                     }
                 }
     return cycles;
@@ -373,20 +534,23 @@ void coreKernels(size_t W, size_t L, size_t R, bool compact, const std::vector<C
         launch.localBytesPerThread = tk.localBytesPerThread;
         // The reference: same binary, same warp size.
         GlobalMemory reference = base;
-        std::map<std::pair<uint64_t, unsigned>, std::vector<Retired>> want, got;
+        std::map<WarpKey, std::vector<Retired>> want, got;
+        std::map<WarpKey, std::vector<Retirement>> wantFull;
         ReferenceOptions o;
         o.warpSize = unsigned(W);
         o.onRetire = [&](const Retirement& r) {
             const uint64_t blockLinear = (uint64_t(r.block[2]) * launch.grid.y + r.block[1]) * launch.grid.x + r.block[0];
             want[{blockLinear, r.warp}].push_back({r.pc, r.exec});
+            wantFull[{blockLinear, r.warp}].push_back(r);
         };
         const RunStats rs = runKernel(tk.program, launch, reference, o);
         GlobalMemory onCore = base;
-        const uint64_t cycles = runOnCore(rig, W, tk.program, launch, onCore, got);
+        warpViewChecks = 0;
+        const uint64_t cycles = runOnCore(rig, W, tk.program, launch, onCore, got, &wantFull);
         require(onCore.bytes() == reference.bytes(), "GpuSimtCore " + k.kernel + ": GPU memory differs from the reference simulator's");
         require(got == want, "GpuSimtCore " + k.kernel + ": the retired instructions differ from the reference simulator's");
         std::cout << "GpuSimtCore<" << W << "," << L << "," << R << "> " << (compact ? "compact" : "gates") << " " << k.kernel << ": "
-                  << rs.warpInstructions << " warp instructions, " << cycles << " cycles\n";
+                  << rs.warpInstructions << " warp instructions, " << cycles << " cycles, " << warpViewChecks << " warp-view checks\n";
     }
 }
 
@@ -449,8 +613,16 @@ void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
         true});
     entries.push_back({"GpuFloatLaneTest", "GpuFloatLaneTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] { return std::make_unique<CheckCase>("GpuFloatLaneTest", [] { floatLaneSweep(400); }); }, false});
+    entries.push_back({"GpuFloatLaneScenarioTest", "GpuFloatLaneTest", RegisteredTestKind::Sequential,
+        {std::string(families::gpuFloatLane().id())}, "contract", {"simulation", "gpu-scenario"},
+        [] { return std::make_unique<circuit::test::ComponentScenarioTest>(floatLaneScenario(), "contract", circuit::strictAllStructural()); },
+        true});
     entries.push_back({"GpuSlowUnitTest", "GpuSlowUnitTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] { return std::make_unique<CheckCase>("GpuSlowUnitTest", [] { slowUnitSweep(150); }); }, false});
+    entries.push_back({"GpuSlowUnitScenarioTest", "GpuSlowUnitTest", RegisteredTestKind::Sequential,
+        {std::string(families::gpuSlowUnit().id())}, "contract", {"simulation", "gpu-scenario"},
+        [] { return std::make_unique<circuit::test::ComponentScenarioTest>(slowUnitScenario(), "contract", circuit::strictAllStructural()); },
+        true});
     entries.push_back({"GpuSimtCoreTest", "GpuSimtCoreTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] {
             return std::make_unique<CheckCase>("GpuSimtCoreTest", [] {

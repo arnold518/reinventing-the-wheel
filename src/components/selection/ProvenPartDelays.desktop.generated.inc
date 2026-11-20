@@ -1189,6 +1189,69 @@
     };
     return t;
 }()},
+{"gpu.lane.fp32.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on gpu.lane.fp32.structural";
+    t.clock = "CLK";
+    t.launches["PD"] = {126, 155};
+    t.launches["PD2"] = {126, 155};
+    t.launches["VALID_OUT"] = {91, 120};
+    t.launches["Y"] = {162, 1655};
+    t.setup["A"] = 3318;
+    t.setup["B"] = 3294;
+    t.setup["C"] = 1113;
+    t.setup["MODS"] = 3174;
+    t.setup["OPCODE"] = 3443;
+    t.setup["PS"] = 972;
+    t.setup["VALID_IN"] = 231;
+    t.internal_period = 3508;
+    t.fixed_inputs["RST"] = 0;
+    return t;
+}()},
+{"gpu.lane.integer.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on gpu.lane.integer.structural";
+    t.arcs = {
+        Arc{"A", "PD", {719, 1099}},
+        Arc{"A", "PD2", {740, 1120}},
+        Arc{"A", "Y", {213, 3090}},
+        Arc{"B", "PD", {719, 1120}},
+        Arc{"B", "PD2", {740, 1141}},
+        Arc{"B", "Y", {71, 3090}},
+        Arc{"C", "Y", {674, 1732}},
+        Arc{"MODS", "PD", {142, 1156}},
+        Arc{"MODS", "PD2", {142, 1177}},
+        Arc{"MODS", "Y", {355, 3033}},
+        Arc{"OPCODE", "PD", {176, 1338}},
+        Arc{"OPCODE", "PD2", {176, 1359}},
+        Arc{"OPCODE", "Y", {197, 1371}},
+        Arc{"PQ", "PD", {213, 234}},
+        Arc{"PQ", "PD2", {234, 255}},
+        Arc{"PR", "PD", {284, 305}},
+        Arc{"PR", "PD2", {305, 326}},
+        Arc{"PS", "PD", {142, 249}},
+        Arc{"PS", "PD2", {163, 249}},
+        Arc{"PS", "Y", {213, 531}},
+    };
+    return t;
+}()},
+{"gpu.unit.slow.behavioral", [] {
+    PartDelays t;
+    t.evidence = "proven on gpu.unit.slow.structural";
+    t.clock = "CLK";
+    t.launches["BUSY"] = {127, 192};
+    t.launches["DONE"] = {127, 156};
+    t.launches["Y"] = {162, 3187};
+    t.setup["A"] = 2463;
+    t.setup["B"] = 4314;
+    t.setup["MODS"] = 4099;
+    t.setup["OPCODE"] = 2716;
+    t.setup["START"] = 393;
+    t.setup["TAKE"] = 358;
+    t.internal_period = 1130;
+    t.fixed_inputs["RST"] = 0;
+    return t;
+}()},
 {"logic.and.10.behavioral", [] {
     PartDelays t;
     t.evidence = "proven on logic.and.10.structural";

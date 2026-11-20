@@ -161,6 +161,13 @@ void GpuSimtCore::buildInternals(ComponentBuilder& b) {
     const auto memDataIn = readWord(l, *this, "MEM_DATA_IN", 32);
 
     // ---- state ----
+    state_.clear();
+    registerFiles_.clear();
+    auto remember = [&](const std::string& name, const StateReg& r) {
+        Held h;
+        for (size_t i = 0; i < r.parts.size(); ++i) h.parts.push_back({r.parts[i], r.takes[i]});
+        state_[name] = std::move(h);
+    };
     auto state = stateReg(l, "STATE", 3, clk, rst);
     auto pc = stateReg(l, "PC", 32, clk, rst);
     auto ir = stateReg(l, "IR", 128, clk, rst);
@@ -180,6 +187,15 @@ void GpuSimtCore::buildInternals(ComponentBuilder& b) {
     }
     std::vector<StateReg> preds;
     for (size_t t = 0; t < W; ++t) preds.push_back(stateReg(l, "PRED_" + std::to_string(t), 7, clk, rst));
+    for (const auto& [name, r] : std::initializer_list<std::pair<const char*, const StateReg*>>{
+             {"STATE", &state}, {"PC", &pc}, {"ACTIVE", &active}, {"EXITED", &exited}, {"WAIT", &wait}, {"SP", &sp}, {"FAULT_CAUSE", &cause}})
+        remember(name, *r);
+    for (size_t i = 0; i < STACK_DEPTH; ++i) {
+        remember("STACK_KIND_" + std::to_string(i), stackKind[i]);
+        remember("STACK_PC_" + std::to_string(i), stackPc[i]);
+        remember("STACK_MASK_" + std::to_string(i), stackMask[i]);
+    }
+    for (size_t t = 0; t < W; ++t) remember("PRED_" + std::to_string(t), preds[t]);
     const auto& S = state.q;
     const P inIdle = matches(l, S, IDLE), inFetch = matches(l, S, FETCH), inExec = matches(l, S, EXEC), inPop = matches(l, S, POP);
     const P inStall = matches(l, S, STALL), inDone = matches(l, S, DONE), inFault = matches(l, S, FAULT);
@@ -240,6 +256,7 @@ void GpuSimtCore::buildInternals(ComponentBuilder& b) {
     for (size_t t = 0; t < W; ++t) {
         rfA.push_back(part(b, circuit::storage::registerFile(32, R, {false}), "RF_" + std::to_string(t) + "_A"));
         rfB.push_back(part(b, circuit::storage::registerFile(32, R, {false}), "RF_" + std::to_string(t) + "_B"));
+        registerFiles_.push_back(rfA.back());
     }
     // Constant reads: uniform (B's constant) on RS1, per-thread (LDC) on RS2 (address set below).
     for (size_t k = 0; k < 4; ++k) {
@@ -620,6 +637,53 @@ void GpuSimtCore::buildInternals(ComponentBuilder& b) {
     (void)isNop;
     (void)takenAll;
     l.finish();
+}
+
+uint64_t GpuSimtCore::read(const std::string& name) const {
+    const auto it = state_.find(name);
+    if (it == state_.end()) throw std::logic_error("GpuSimtCore is not built");
+    uint64_t value = 0;
+    size_t first = 0;
+    for (const auto& [weak, bits] : it->second.parts) {
+        const auto part = weak.lock();
+        if (!part) throw std::logic_error("GpuSimtCore: a state register is gone");
+        const uint64_t word = part->getOutputPinDynamic("Q")->getValueAsUInt64();
+        value |= (word & ((uint64_t(1) << bits) - 1)) << first;
+        first += bits;
+    }
+    return value;
+}
+
+WarpState GpuSimtCore::snapshotWarpState() const {
+    WarpState s;
+    s.pc = uint32_t(read("PC"));
+    s.active = read("ACTIVE");
+    s.exited = read("EXITED");
+    s.stallLeft = unsigned(read("WAIT"));
+    const uint64_t state = read("STATE");
+    s.done = state == DONE;
+    s.fault = state == FAULT;
+    s.faultCause = uint8_t(read("FAULT_CAUSE"));
+    const uint64_t depth = std::min<uint64_t>(read("SP"), STACK_DEPTH);
+    for (uint64_t i = 0; i < depth; ++i) {
+        const std::string k = std::to_string(i);
+        s.stack.push_back({WarpStackKind(read("STACK_KIND_" + k)), uint32_t(read("STACK_PC_" + k)), read("STACK_MASK_" + k)});
+    }
+    for (size_t t = 0; t < threads_; ++t) {
+        s.predicates.push_back(uint8_t(read("PRED_" + std::to_string(t))));
+        const auto file = std::dynamic_pointer_cast<RegisterStateView>(registerFiles_.at(t).lock());
+        if (!file) throw std::logic_error("GpuSimtCore: a register file has no register-state view");
+        std::vector<uint32_t> words;
+        for (const auto& bits : file->getRegisterStateAtTime(MAX_SIMULATION_TIME)) {
+            uint32_t w = 0;
+            for (size_t i = 0; i < bits.size() && i < 32; ++i)
+                if (bits[i] == LogicValue::HIGH) w |= uint32_t(1) << i;
+            words.push_back(w);
+        }
+        words.resize(registers_, 0);
+        s.registers.push_back(std::move(words));
+    }
+    return s;
 }
 
 } // namespace circuit::gpu_hw

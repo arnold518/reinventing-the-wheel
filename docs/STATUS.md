@@ -300,9 +300,12 @@ work state changes. Keep dated decisions and validation results in
   warp's retirement sequence), compact at both sizes
   (`GpuSimtCoreTest`) and at gate level for SAXPY and Collatz
   (`GpuSimtCoreGateLevelTest`, slow). The translator now emits loop exits
-  as guarded `BRK`. Next: delay tables for the new parts, scenarios and
-  layouts, the site page, the WebAssembly check. Delay tables not yet
-  generated; the full suite not run.
+  as guarded `BRK`. Delay tables for the three lane parts (all profiles),
+  a warp state view (`GpuWarpStateView`, checked after every retirement)
+  and scenarios for the three lane parts are done. Next: layouts, the site
+  chapter (§ 8), the WebAssembly check. Open: the compact core instance is
+  W 8, the owner chose W 32; a core scenario waits for the Block preset.
+  The full suite not run.
 - [Part III stage 7: software foundation](records/2026-11-20-part3-stage7-software-foundation.md)
   (open, 2026-11-20): the starting kernel list is agreed (ten kernels from
   vector add to MLP/CNN inference; it can and will grow). The instruction
