@@ -183,6 +183,48 @@ void floatLaneSweep(unsigned operations) {
     }
 }
 
+// The slow unit: one operation at a time (START, wait for DONE, TAKE),
+// against the per-lane meaning.
+void slowUnitSweep(unsigned operations) {
+    const Op ops[] = {Op::FDIV, Op::FSQRT, Op::MUFU, Op::I2F, Op::F2I};
+    for (bool compact : {false, true}) {
+        circuit::accelerator::test::Rig rig(families::gpuSlowUnit(), compact);
+        std::mt19937 rng(64);
+        rig.drive({{"RST", 0}, {"START", 0}, {"TAKE", 0}, {"OPCODE", 0}, {"MODS", 0}, {"A", 0}, {"B", 0}});
+        rig.cycle();
+        for (unsigned i = 0; i < operations; ++i) {
+            Instruction in;
+            in.op = ops[rng() % 5];
+            in.modifiers = randomModifiers(*findOp(in.op), rng);
+            if (in.op == Op::MUFU) in.modifiers = (in.modifiers & ~0xFu) | (rng() % 2 ? 4u : 8u); // RCP or SQRT
+            const uint32_t a = randomFloat(rng);
+            const uint32_t b = in.op == Op::I2F ? randomValue(rng) : randomFloat(rng);
+            rig.drive({{"START", 1}, {"OPCODE", uint16_t(in.op)}, {"MODS", in.modifiers}, {"A", a}, {"B", b}});
+            rig.cycle();
+            rig.drive({{"START", 0}, {"OPCODE", 0}, {"MODS", 0}, {"A", 0}, {"B", 0}});
+            unsigned edges = 1;
+            while (!rig.out("DONE") && edges < 40) {
+                rig.cycle();
+                ++edges;
+            }
+            const uint32_t want = laneValue(in, a, b, 0, true).value;
+            const uint32_t y = uint32_t(rig.out("Y"));
+            if (!rig.out("DONE") || y != want) {
+                std::ostringstream s;
+                s << "GpuSlowUnit " << (compact ? "compact" : "gates") << ": " << findOp(in.op)->name << " mods=0x" << std::hex << in.modifiers
+                  << " a=0x" << a << " b=0x" << b << ": got 0x" << y << " (DONE " << rig.out("DONE") << " after " << std::dec << edges
+                  << " edges), want 0x" << std::hex << want;
+                throw std::runtime_error(s.str());
+            }
+            rig.drive({{"TAKE", 1}});
+            rig.cycle();
+            rig.drive({{"TAKE", 0}});
+            if (rig.out("DONE") || rig.out("BUSY")) throw std::runtime_error("GpuSlowUnit: TAKE did not free the unit");
+        }
+        std::cout << "GpuSlowUnit " << (compact ? "compact" : "gates") << ": " << operations << " operations\n";
+    }
+}
+
 void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
     entries.push_back({"GpuIntegerLaneTest", "GpuIntegerLaneTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] { return std::make_unique<CheckCase>("GpuIntegerLaneTest", [] { integerLaneSweep(60); }); }, false});
@@ -192,6 +234,8 @@ void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
         true});
     entries.push_back({"GpuFloatLaneTest", "GpuFloatLaneTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] { return std::make_unique<CheckCase>("GpuFloatLaneTest", [] { floatLaneSweep(400); }); }, false});
+    entries.push_back({"GpuSlowUnitTest", "GpuSlowUnitTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
+        [] { return std::make_unique<CheckCase>("GpuSlowUnitTest", [] { slowUnitSweep(150); }); }, false});
 }
 
 } // namespace circuit::gpu_test

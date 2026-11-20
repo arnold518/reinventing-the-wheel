@@ -34,8 +34,23 @@ public:
     void buildInternals(ComponentBuilder&) override;
 };
 
+// gpu.unit.slow: FDIV, FSQRT, MUFU.RCP and MUFU.SQRT (on Part II's divide
+// and square-root unit, 27 edges), I2F and F2I (on its converters, one
+// edge). One per sub-partition, serving the lanes in turn. START for one
+// edge; DONE holds the result until TAKE. MUFU's other functions are not in
+// stage 8 (DONE with Y = 0).
+//   in:  CLK, RST, START, TAKE, OPCODE[12], MODS[19], A[32], B[32]
+//   out: Y[32], DONE, BUSY
+class GpuSlowUnit : public IOComponent {
+public:
+    explicit GpuSlowUnit(std::string name);
+    const char* getTypeName() const override { return "GpuSlowUnit"; }
+    void buildInternals(ComponentBuilder&) override;
+};
+
 void integerLanePins(IOComponent* p);
 void floatLanePins(IOComponent* p);
+void slowUnitPins(IOComponent* p);
 void registerGpuParts(ComponentCatalog& catalog);
 
 } // namespace circuit::gpu_hw
@@ -43,4 +58,5 @@ void registerGpuParts(ComponentCatalog& catalog);
 namespace circuit::families {
 const ComponentFamily& gpuIntegerLane();
 const ComponentFamily& gpuFloatLane();
+const ComponentFamily& gpuSlowUnit();
 }

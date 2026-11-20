@@ -201,3 +201,17 @@ fifth cycle. Steps: OPERANDS, SETP_MNMX, RESULT.
 consecutive edges (random valid modifiers, special and random values),
 each result four edges later against `gpu::laneValue`, at gates and
 compact: passed (67 s).
+
+## 2026-11-21 — 8b, third unit: the slow unit
+
+`gpu.unit.slow` (`GpuSlowUnit`): FDIV, FSQRT, MUFU.RCP (1 / B) and
+MUFU.SQRT on Part II's divide/square-root unit (27 edges), I2F (the low 8
+or 16 bits extended first) and F2I (PTX's rules: NaN gives 0, saturation to
+8-, 16- or 32-bit ranges, on top of Part II's RISC-V converter) in one
+edge; the canonical NaN on division results. START for one edge; DONE holds
+the result until TAKE; BUSY while occupied. MUFU's other functions (COS,
+SIN, EX2, LG2, RSQ) are not in stage 8 (DONE with Y = 0); no kernel of the
+list uses them.
+
+`GpuSlowUnitTest` (registry): 150 random operations against
+`gpu::laneValue`, at gates and compact: passed (57 s).

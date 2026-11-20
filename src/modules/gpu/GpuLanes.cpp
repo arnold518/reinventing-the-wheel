@@ -442,6 +442,143 @@ void GpuFloatLane::buildInternals(ComponentBuilder& b) {
     l.finish();
 }
 
+namespace {
+// a > b for 32-bit words, signed or unsigned.
+P greater(Logic& l, V a, V b, P isSigned) {
+    a[31] = l.lx({a[31], isSigned});
+    b[31] = l.lx({b[31], isSigned});
+    const auto [d, noBorrow] = subtractWide(l, b, a); // b >= a
+    (void)d;
+    return l.inv(noBorrow);
+}
+// Our rounding field (RN, RM, RP, RZ/TRUNC = 0-3) as Part II's RM (RNE 0, RTZ 1, RDN 2, RUP 3).
+V riscvRounding(Logic& l, P r0, P r1) { return {r1, l.lx({r0, r1}), l.bit(false)}; }
+} // namespace
+
+void slowUnitPins(IOComponent* p) {
+    for (auto n : {"CLK", "RST", "START", "TAKE"}) p->addPin(n, PinType::INPUT);
+    wordPins(p, "OPCODE", PinType::INPUT, 12);
+    wordPins(p, "MODS", PinType::INPUT, gpu::MODIFIER_BITS);
+    for (auto n : {"A", "B"}) wordPins(p, n, PinType::INPUT, 32);
+    wordPins(p, "Y", PinType::OUTPUT, 32);
+    p->addPin("DONE", PinType::OUTPUT);
+    p->addPin("BUSY", PinType::OUTPUT);
+}
+
+GpuSlowUnit::GpuSlowUnit(std::string name) : IOComponent(std::move(name), slowUnitPins) {}
+
+void GpuSlowUnit::buildInternals(ComponentBuilder& b) {
+    Logic l(b);
+    const P clk = readWord(l, *this, "CLK", 1)[0];
+    const P rst = readWord(l, *this, "RST", 1)[0];
+    const P start = readWord(l, *this, "START", 1)[0];
+    const P take = readWord(l, *this, "TAKE", 1)[0];
+    const auto opcode = readWord(l, *this, "OPCODE", 12);
+    const auto mods = readWord(l, *this, "MODS", gpu::MODIFIER_BITS);
+    const auto A = readWord(l, *this, "A", 32);
+    const auto B = readWord(l, *this, "B", 32);
+
+    // Which operation, and the divide/square-root unit's operands.
+    const auto setup = step(b, l, "OPERANDS", "GpuSlowOperands", {{"OPCODE", opcode}, {"MODS", mods}, {"A", A}, {"B", B}},
+        {{"QUICK", 1}, {"SQRT", 1}, {"DA", 32}, {"DB", 32}, {"RM", 3}, {"I2F", 1}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            const auto& o = in.at("OPCODE");
+            const auto& m = in.at("MODS");
+            const P fdiv = isOp(g, o, Op::FDIV), fsqrt = isOp(g, o, Op::FSQRT), mufu = isOp(g, o, Op::MUFU);
+            const P i2f = isOp(g, o, Op::I2F), f2i = isOp(g, o, Op::F2I);
+            // MUFU's function: RCP 4, SQRT 8.
+            const auto fn = slice(m, 0, 4);
+            const P rcp = g.land({mufu, matches(g, fn, 4)}), msqrt = g.land({mufu, matches(g, fn, 8)});
+            const P sqrt = g.lor({fsqrt, msqrt});
+            // Signs: FDIV's -A (bit 4) and -B (5); MUFU's -B (5) and |B| (6).
+            const P zero = g.bit(false);
+            const auto a = signOf(g, in.at("A"), g.land({fdiv, m[4]}), zero);
+            const auto bb = signOf(g, in.at("B"), g.land({g.lor({fdiv, mufu}), m[5]}), g.land({mufu, m[6]}));
+            // FDIV: A / B; FSQRT, MUFU.SQRT: sqrt(B); MUFU.RCP: 1 / B.
+            const auto one = constantBits(g, 0x3f800000u, 32);
+            auto da = choose(g, sqrt, a, bb);
+            da = choose(g, rcp, da, one);
+            const P rounding = g.lor({fdiv, fsqrt});
+            const P r0 = g.land({rounding, m[0]}), r1 = g.land({rounding, m[1]});
+            return {{"QUICK", {g.lor({i2f, f2i})}}, {"SQRT", {sqrt}}, {"DA", da}, {"DB", bb}, {"RM", riscvRounding(g, r0, r1)},
+                    {"I2F", {i2f}}};
+        });
+    const P quick = setup.at("QUICK")[0];
+
+    // I2F and F2I, settled in one edge.
+    const auto converted = step(b, l, "CONVERT", "GpuSlowConvert", {{"MODS", mods}, {"B", B}, {"I2F", setup.at("I2F")}}, {{"Y", 32}},
+        [](ComponentBuilder& gb, Logic& g, const StepValues& in) -> Signals {
+            const auto& m = in.at("MODS");
+            const auto& x = in.at("B");
+            const auto type = slice(m, 0, 3); // S8 U8 S16 U16 S32 U32
+            const P isSigned = g.inv(type[0]);
+            const P is8 = g.land({g.inv(type[2]), g.inv(type[1])}), is16 = g.land({g.inv(type[2]), type[1]});
+            const auto rm = riscvRounding(g, m[3], m[4]);
+            // I2F: extend the low 8 or 16 bits, then convert.
+            V e8 = slice(x, 0, 8), e16 = slice(x, 0, 16);
+            const P s8 = g.land({isSigned, x[7]}), s16 = g.land({isSigned, x[15]});
+            while (e8.size() < 32) e8.push_back(s8);
+            while (e16.size() < 32) e16.push_back(s16);
+            const auto value = choose(g, is8, choose(g, is16, x, e16), e8);
+            auto i2f = part(gb, circuit::families::intToFloat(fp::FP32), "I2F");
+            wireWord(g, value, i2f, "A");
+            wireWord(g, rm, i2f, "RM");
+            wireWord(g, {isSigned}, i2f, "SIGNED");
+            const auto fromInt = partWord(g, i2f, "Y", 32);
+            // F2I: PTX's rules: NaN gives 0; out of range saturates to the type.
+            const auto flushed = flush32(g, x, m[5]);
+            auto f2i = part(gb, circuit::families::floatToInt(fp::FP32), "F2I");
+            wireWord(g, flushed, f2i, "A");
+            wireWord(g, rm, f2i, "RM");
+            wireWord(g, {isSigned}, f2i, "SIGNED");
+            auto v = partWord(g, f2i, "Y", 32);
+            const auto hi = choose(g, isSigned, choose(g, is8, choose(g, is16, constantBits(g, 0xffffffffu, 32), constantBits(g, 0xffff, 32)),
+                                                       constantBits(g, 0xff, 32)),
+                                   choose(g, is8, choose(g, is16, constantBits(g, 0x7fffffff, 32), constantBits(g, 0x7fff, 32)),
+                                          constantBits(g, 0x7f, 32)));
+            const auto lo = choose(g, is8, choose(g, is16, constantBits(g, 0x80000000u, 32), constantBits(g, 0xffff8000u, 32)),
+                                   constantBits(g, 0xffffff80u, 32));
+            v = choose(g, greater(g, v, hi, isSigned), v, hi);
+            const P below = g.land({isSigned, greater(g, lo, v, g.bit(true))});
+            v = choose(g, below, v, lo);
+            v = choose(g, isNaN32(g, flushed), v, constantBits(g, 0, 32));
+            return {{"Y", choose(g, in.at("I2F")[0], v, fromInt)}};
+        });
+
+    // FDIV, FSQRT, MUFU.RCP, MUFU.SQRT on the divide/square-root unit.
+    const P startDiv = l.land({start, l.inv(quick)});
+    auto div = part(b, circuit::families::floatDivSqrt(fp::FP32), "DIV_SQRT");
+    l.wire(clk, div->getInputPin("CLK"));
+    l.wire(rst, div->getInputPin("RST"));
+    wireWord(l, {startDiv}, div, "START");
+    wireWord(l, setup.at("SQRT"), div, "OP");
+    wireWord(l, setup.at("DA"), div, "A");
+    wireWord(l, setup.at("DB"), div, "B");
+    wireWord(l, setup.at("RM"), div, "RM");
+    wireWord(l, {take}, div, "TAKE");
+    const auto divY = partWord(l, div, "Y", 32);
+    const P divDone = partWord(l, div, "DONE", 1)[0];
+    const P divBusy = partWord(l, div, "BUSY", 1)[0];
+
+    // The quick result, held until TAKE.
+    const P one = l.bit(true);
+    const P startQuick = l.land({start, quick});
+    const auto quickY = registerBits(l, "QUICK_Y", converted.at("Y"), clk, rst, startQuick);
+    // quickDone' = START·QUICK + quickDone·¬TAKE (built from its own output).
+    auto doneReg = l.reg("QUICK_DONE", 1, clk, rst, one);
+    const P quickDone = l.split(doneReg->getOutputPinDynamic("Q"))[0];
+    const P keep = l.land({quickDone, l.inv(take)});
+    const P nextDone = l.lor({startQuick, keep});
+    l.wire(l.join(V{nextDone}), doneReg->getInputPinDynamic("D"));
+
+    auto y = choose(l, isNaN32(l, divY), divY, constantBits(l, 0x7fffffffu, 32));
+    y = choose(l, quickDone, y, quickY);
+    driveWord(l, y, *this, "Y");
+    driveWord(l, {l.lor({quickDone, divDone})}, *this, "DONE");
+    driveWord(l, {l.lor({l.lor({quickDone, divDone}), divBusy})}, *this, "BUSY");
+    l.finish();
+}
+
 void registerGpuParts(ComponentCatalog& c) {
     using circuit::registration::registerStructural;
     using circuit::registration::registerBehavioral;
@@ -449,6 +586,8 @@ void registerGpuParts(ComponentCatalog& c) {
     registerBehavioral(c, circuit::families::gpuIntegerLane(), "GpuIntegerLaneTest", "GpuIntegerLaneScenarioTest", {}, "stable-after-settle");
     registerStructural(c, circuit::families::gpuFloatLane(), "GpuFloatLaneTest", "clock-boundary");
     registerBehavioral(c, circuit::families::gpuFloatLane(), "GpuFloatLaneTest", "GpuFloatLaneTest");
+    registerStructural(c, circuit::families::gpuSlowUnit(), "GpuSlowUnitTest", "clock-boundary");
+    registerBehavioral(c, circuit::families::gpuSlowUnit(), "GpuSlowUnitTest", "GpuSlowUnitTest");
 }
 
 } // namespace circuit::gpu_hw
@@ -466,6 +605,14 @@ const ComponentFamily& gpuFloatLane() {
     static const ComponentFamily family{"gpu.lane.fp32", "GpuFloatLane", circuit::gpu_hw::floatLanePins,
         [](const std::string& n, const std::shared_ptr<BuildContext>& c) {
             return Component::createWithContext<circuit::gpu_hw::GpuFloatLane>(c, n);
+        },
+        [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return circuit::detail::createGateListPart(family, n, c); }};
+    return family;
+}
+const ComponentFamily& gpuSlowUnit() {
+    static const ComponentFamily family{"gpu.unit.slow", "GpuSlowUnit", circuit::gpu_hw::slowUnitPins,
+        [](const std::string& n, const std::shared_ptr<BuildContext>& c) {
+            return Component::createWithContext<circuit::gpu_hw::GpuSlowUnit>(c, n);
         },
         [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return circuit::detail::createGateListPart(family, n, c); }};
     return family;

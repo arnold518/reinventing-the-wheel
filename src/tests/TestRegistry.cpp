@@ -235,7 +235,7 @@ void markVisualizable(
         "RV32IMFRandomProgramTest", "RV32IMFDiscardTest", "RV32IMFCompiledProgramTest", "RV32IMMachineCoreProgramTest",
         "RV32IMFGateLevelTest",
         // Part III: the GPU hardware.
-        "GpuIntegerLaneTest", "GpuFloatLaneTest",
+        "GpuIntegerLaneTest", "GpuFloatLaneTest", "GpuSlowUnitTest",
     };
     for (auto& entry : entries) {
         if (headless.count(entry.name) != 0) {
