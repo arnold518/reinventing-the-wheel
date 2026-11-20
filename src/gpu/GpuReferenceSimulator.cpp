@@ -1,6 +1,7 @@
 #include "gpu/GpuReferenceSimulator.hpp"
 
 #include "fp/FloatReference.hpp"
+#include "gpu/GpuLaneValue.hpp"
 
 #include <algorithm>
 #include <array>
@@ -79,20 +80,7 @@ struct Warp {
     }
 };
 
-fp::Rounding rounding(uint32_t code) {
-    switch (code & 3) {
-    case 0: return fp::Rounding::NearestEven;
-    case 1: return fp::Rounding::Down;
-    case 2: return fp::Rounding::Up;
-    default: return fp::Rounding::TowardZero;
-    }
-}
 
-uint32_t flushSubnormal(uint32_t bits) { return fp::isSubnormal(fp::FP32, bits) ? (bits & 0x80000000u) : bits; }
-uint32_t canonical(uint32_t bits) { return fp::isNaN(fp::FP32, bits) ? CANONICAL_NAN : bits; }
-float asFloat(uint32_t b) { return std::bit_cast<float>(b); }
-uint32_t asBits(float f) { return std::bit_cast<uint32_t>(f); }
-uint32_t roundDouble(double d) { return canonical(asBits(float(d))); }
 
 unsigned sizeBytes(uint32_t code) {
     static const unsigned b[] = {1, 1, 2, 2, 4, 8, 16};
@@ -483,7 +471,42 @@ struct Runner {
         }
     }
 
+    struct Issued {
+        uint32_t pc;
+        uint64_t active, exec, cycle;
+        const Instruction *in;
+    } issued{};
+
     void step(Warp &w) {
+        issued.in = nullptr;
+        stepInner(w);
+        if (!opt.onRetire || !issued.in) return;
+        Retirement r;
+        std::copy(blockId, blockId + 3, r.block);
+        r.warp = w.index;
+        r.pc = issued.pc;
+        r.op = issued.in->op;
+        r.active = issued.active;
+        r.exec = issued.exec;
+        r.cycle = issued.cycle;
+        const Uses u = uses(w, *issued.in, *findOp(issued.in->op));
+        if (!isControl(issued.in->op)) {
+            r.registers = u.writeRegs;
+            r.predicates = u.writePreds;
+            for (unsigned l = 0; l < opt.warpSize; ++l)
+                if (issued.exec >> l & 1) {
+                    for (uint8_t x : r.registers) r.values.push_back(reg(*w.lanes[l], x));
+                    for (uint8_t p : r.predicates) r.values.push_back(pred(*w.lanes[l], p, false));
+                }
+        }
+        opt.onRetire(r);
+    }
+    static bool isControl(Op op) {
+        return op == Op::BRA || op == Op::EXIT || op == Op::SSY || op == Op::SYNC || op == Op::PBK || op == Op::BRK || op == Op::BSSY ||
+               op == Op::BSYNC || op == Op::BREAK || op == Op::WARPSYNC || op == Op::BAR;
+    }
+
+    void stepInner(Warp &w) {
         if (volta()) selectGroup(w);
         if (w.pc % INSTRUCTION_BYTES || w.pc / INSTRUCTION_BYTES >= program.instructions.size())
             fail(w, "ran outside the program (a missing EXIT?)");
@@ -499,6 +522,7 @@ struct Runner {
         for (unsigned l = 0; l < opt.warpSize; ++l)
             if ((w.active >> l & 1) && pred(*w.lanes[l], in.guard, in.guardNegated)) exec |= laneBit(l);
         stats.threadInstructions += std::popcount(exec);
+        issued = {w.pc, w.active, exec, cycle, &in};
         if (volta()) {
             stepVolta(w, in, info, exec, cycle);
             return;
@@ -561,259 +585,28 @@ struct Runner {
 
     void execute(Warp &w, const Instruction &in, const OpInfo &info, uint64_t exec, uint64_t cycle) {
         const uint32_t m = in.modifiers;
-        auto bit = [&](int8_t b) { return b >= 0 && (m >> b & 1); };
-        auto fpIn = [&](uint32_t v, int k) {
-            if (k <= 1 && bit(info.absBits[k])) v &= 0x7fffffffu;
-            if (bit(info.negBits[k])) v ^= 0x80000000u;
-            return v;
-        };
-        const bool ftz = [&] {
-            for (const auto &g : info.groups)
-                if (g.width == 1 && g.names.size() == 2 && g.names[1] == "FTZ") return bool(modifierBits(m, g.offset, 1));
-            return false;
-        }();
-        auto flushIn = [&](uint32_t v) { return ftz ? flushSubnormal(v) : v; };
-        auto fpOut = [&](uint32_t v) {
-            if (ftz) v = flushSubnormal(v);
-            v = canonical(v);
-            if (info.groups.size() > 2 && info.groups[2].names[1] == "SAT" && modifierBits(m, 3, 1)) {
-                if (fp::isNaN(fp::FP32, v) || (v & 0x80000000u)) v = 0;
-                else if (asFloat(v) > 1.0f) v = asBits(1.0f);
-            }
-            return v;
-        };
         auto lanes = [&](auto &&fn) {
             for (unsigned l = 0; l < opt.warpSize; ++l)
                 if (exec >> l & 1) fn(*w.lanes[l], l);
         };
-        auto combine = [&](bool r, bool p) {
-            switch (modifierBits(m, 4, 2)) {
-            case 0: return r && p;
-            case 1: return r || p;
-            default: return r != p;
-            }
-        };
 
+        if (laneValueHandles(in.op)) {
+            const bool writesPreds = info.format == Format::SetP || info.format == Format::PLop3;
+            lanes([&](Thread &t, unsigned) {
+                const uint32_t q = modifierBits(m, 0, 4), r4 = modifierBits(m, 4, 4);
+                const bool pq = in.op == Op::PLOP3 ? pred(t, uint8_t(q & 7), q >> 3) : true;
+                const bool pr = in.op == Op::PLOP3 ? pred(t, uint8_t(r4 & 7), r4 >> 3) : true;
+                const LaneResult r = laneValue(in, reg(t, in.ra), operandB(w, t, in), reg(t, in.rc), pred(t, in.ps, in.psNegated), pq, pr);
+                if (writesPreds) {
+                    setPred(t, in.pd, r.pd);
+                    setPred(t, in.pd2, r.pd2);
+                } else {
+                    setReg(t, in.rd, r.value);
+                }
+            });
+            return;
+        }
         switch (in.op) {
-        // ---- FP32 ----
-        case Op::FADD:
-        case Op::FMUL:
-        case Op::FFMA:
-        case Op::FDIV:
-            lanes([&](Thread &t, unsigned) {
-                const uint32_t a = flushIn(fpIn(reg(t, in.ra), 0));
-                const uint32_t b = flushIn(fpIn(operandB(w, t, in), 1));
-                const auto rm = rounding(modifierBits(m, 0, 2));
-                uint64_t r = 0;
-                if (in.op == Op::FADD) r = fp::add(fp::FP32, a, b, rm).bits;
-                else if (in.op == Op::FMUL) r = fp::multiply(fp::FP32, a, b, rm).bits;
-                else if (in.op == Op::FDIV) r = fp::divide(fp::FP32, a, b, rm).bits;
-                else r = fp::fusedMultiplyAdd(fp::FP32, a, b, flushIn(fpIn(reg(t, in.rc), 2)), rm).bits;
-                setReg(t, in.rd, fpOut(uint32_t(r)));
-            });
-            return;
-        case Op::FSQRT:
-            lanes([&](Thread &t, unsigned) {
-                setReg(t, in.rd, fpOut(uint32_t(fp::squareRoot(fp::FP32, operandB(w, t, in), rounding(modifierBits(m, 0, 2))).bits)));
-            });
-            return;
-        case Op::FMNMX:
-            lanes([&](Thread &t, unsigned) {
-                const uint32_t a = flushIn(fpIn(reg(t, in.ra), 0)), b = flushIn(fpIn(operandB(w, t, in), 1));
-                const bool min = pred(t, in.ps, in.psNegated);
-                const auto r = min ? fp::minimum(fp::FP32, a, b) : fp::maximum(fp::FP32, a, b);
-                setReg(t, in.rd, fpOut(uint32_t(r.bits)));
-            });
-            return;
-        case Op::FSETP:
-            lanes([&](Thread &t, unsigned) {
-                const float a = asFloat(flushIn(fpIn(reg(t, in.ra), 0))), b = asFloat(flushIn(fpIn(operandB(w, t, in), 1)));
-                const bool un = std::isnan(a) || std::isnan(b);
-                bool r = false;
-                switch (modifierBits(m, 0, 4)) {
-                case 0: r = false; break;
-                case 1: r = !un && a < b; break;
-                case 2: r = !un && a == b; break;
-                case 3: r = !un && a <= b; break;
-                case 4: r = !un && a > b; break;
-                case 5: r = !un && a != b; break;
-                case 6: r = !un && a >= b; break;
-                case 7: r = !un; break;
-                case 8: r = un; break;
-                case 9: r = un || a < b; break;
-                case 10: r = un || a == b; break;
-                case 11: r = un || a <= b; break;
-                case 12: r = un || a > b; break;
-                case 13: r = un || a != b; break;
-                case 14: r = un || a >= b; break;
-                default: r = true; break;
-                }
-                const bool p = pred(t, in.ps, in.psNegated);
-                setPred(t, in.pd, combine(r, p));
-                setPred(t, in.pd2, combine(!r, p));
-            });
-            return;
-        case Op::FSEL:
-        case Op::SEL:
-            lanes([&](Thread &t, unsigned) { setReg(t, in.rd, pred(t, in.ps, in.psNegated) ? reg(t, in.ra) : operandB(w, t, in)); });
-            return;
-        case Op::MUFU:
-            // The special-function unit's precision is decided when it is
-            // designed; until then RCP and SQRT are correctly rounded and the
-            // others are the host's double result rounded to FP32.
-            lanes([&](Thread &t, unsigned) {
-                const uint32_t x = fpIn(operandB(w, t, in), 1);
-                const double d = asFloat(x);
-                uint32_t r = 0;
-                switch (modifierBits(m, 0, 4)) {
-                case 0: r = roundDouble(std::cos(d)); break;
-                case 1: r = roundDouble(std::sin(d)); break;
-                case 2: r = roundDouble(std::exp2(d)); break;
-                case 3: r = roundDouble(std::log2(d)); break;
-                case 4: r = canonical(uint32_t(fp::divide(fp::FP32, asBits(1.0f), x).bits)); break;
-                case 5: r = roundDouble(1.0 / std::sqrt(d)); break;
-                case 8: r = canonical(uint32_t(fp::squareRoot(fp::FP32, x).bits)); break;
-                }
-                setReg(t, in.rd, r);
-            });
-            return;
-
-        // ---- integer ----
-        case Op::IADD3:
-            lanes([&](Thread &t, unsigned) {
-                uint32_t a = reg(t, in.ra), b = operandB(w, t, in), c = reg(t, in.rc);
-                if (m & 1) a = 0u - a;
-                if (m & 2) b = 0u - b;
-                if (m & 4) c = 0u - c;
-                setReg(t, in.rd, a + b + c);
-            });
-            return;
-        case Op::IMAD:
-            lanes([&](Thread &t, unsigned) {
-                const uint32_t a = reg(t, in.ra), b = operandB(w, t, in), c = reg(t, in.rc);
-                uint32_t r;
-                if (!(m & 1)) r = a * b + c;
-                else if (m & 2) r = uint32_t((uint64_t(a) * b) >> 32) + c;
-                else r = uint32_t(uint64_t(int64_t(int32_t(a)) * int32_t(b)) >> 32) + c;
-                setReg(t, in.rd, r);
-            });
-            return;
-        case Op::LEA:
-            lanes([&](Thread &t, unsigned) { setReg(t, in.rd, (reg(t, in.ra) << modifierBits(m, 0, 5)) + operandB(w, t, in)); });
-            return;
-        case Op::LOP3:
-            lanes([&](Thread &t, unsigned) {
-                const uint32_t a = reg(t, in.ra), b = operandB(w, t, in), c = reg(t, in.rc), lut = modifierBits(m, 0, 8);
-                uint32_t r = 0;
-                for (unsigned i = 0; i < 32; ++i) {
-                    const unsigned idx = (a >> i & 1) << 2 | (b >> i & 1) << 1 | (c >> i & 1);
-                    r |= (lut >> idx & 1) << i;
-                }
-                setReg(t, in.rd, r);
-            });
-            return;
-        case Op::SHF:
-            lanes([&](Thread &t, unsigned) {
-                const bool right = m & 1, hi = m >> 3 & 1;
-                const unsigned type = modifierBits(m, 1, 2); // U32, S32, U64, S64
-                const unsigned limit = type >= 2 ? 64 : 32;
-                const unsigned s = std::min<uint32_t>(operandB(w, t, in), limit);
-                const uint64_t v = uint64_t(reg(t, in.rc)) << 32 | reg(t, in.ra);
-                uint64_t r;
-                if (!right) r = s >= 64 ? 0 : v << s;
-                else if (type == 1 || type == 3) r = uint64_t(int64_t(v) >> std::min(s, 63u));
-                else r = s >= 64 ? 0 : v >> s;
-                setReg(t, in.rd, uint32_t(hi ? r >> 32 : r));
-            });
-            return;
-        case Op::ISETP:
-            lanes([&](Thread &t, unsigned) {
-                const uint32_t ua = reg(t, in.ra), ub = operandB(w, t, in);
-                const bool u = m >> 3 & 1;
-                const int64_t a = u ? int64_t(ua) : int64_t(int32_t(ua)), b = u ? int64_t(ub) : int64_t(int32_t(ub));
-                bool r = false;
-                switch (modifierBits(m, 0, 3)) {
-                case 0: r = false; break;
-                case 1: r = a < b; break;
-                case 2: r = a == b; break;
-                case 3: r = a <= b; break;
-                case 4: r = a > b; break;
-                case 5: r = a != b; break;
-                case 6: r = a >= b; break;
-                default: r = true; break;
-                }
-                const bool p = pred(t, in.ps, in.psNegated);
-                setPred(t, in.pd, combine(r, p));
-                setPred(t, in.pd2, combine(!r, p));
-            });
-            return;
-        case Op::IMNMX:
-            lanes([&](Thread &t, unsigned) {
-                const uint32_t a = reg(t, in.ra), b = operandB(w, t, in);
-                const bool min = pred(t, in.ps, in.psNegated), u = m & 1;
-                const bool aLess = u ? a < b : int32_t(a) < int32_t(b);
-                setReg(t, in.rd, (aLess == min) ? a : b);
-            });
-            return;
-        case Op::POPC:
-            lanes([&](Thread &t, unsigned) { setReg(t, in.rd, uint32_t(std::popcount(operandB(w, t, in)))); });
-            return;
-        case Op::FLO:
-            lanes([&](Thread &t, unsigned) {
-                uint32_t x = operandB(w, t, in);
-                if ((m & 1) && int32_t(x) < 0) x = ~x; // S32: the highest bit unlike the sign
-                uint32_t r = x ? uint32_t(31 - std::countl_zero(x)) : 0xffffffffu;
-                if ((m >> 1 & 1) && x) r = 31 - r; // SH: as a shift amount
-                setReg(t, in.rd, r);
-            });
-            return;
-
-        // ---- conversion ----
-        case Op::I2F:
-            lanes([&](Thread &t, unsigned) {
-                const uint32_t x = operandB(w, t, in);
-                const auto rm = rounding(modifierBits(m, 3, 2));
-                uint64_t r;
-                switch (modifierBits(m, 0, 3)) {
-                case 0: r = fp::fromInt32(fp::FP32, int8_t(x), rm).bits; break;
-                case 1: r = fp::fromUint32(fp::FP32, uint8_t(x), rm).bits; break;
-                case 2: r = fp::fromInt32(fp::FP32, int16_t(x), rm).bits; break;
-                case 3: r = fp::fromUint32(fp::FP32, uint16_t(x), rm).bits; break;
-                case 4: r = fp::fromInt32(fp::FP32, int32_t(x), rm).bits; break;
-                default: r = fp::fromUint32(fp::FP32, x, rm).bits; break;
-                }
-                setReg(t, in.rd, uint32_t(r));
-            });
-            return;
-        case Op::F2I:
-            // PTX's cvt rules: NaN gives 0, out-of-range values saturate.
-            lanes([&](Thread &t, unsigned) {
-                uint32_t x = operandB(w, t, in);
-                if (modifierBits(m, 5, 1)) x = flushSubnormal(x);
-                const auto rm = rounding(modifierBits(m, 3, 2));
-                const unsigned type = modifierBits(m, 0, 3);
-                const bool isSigned = type % 2 == 0;
-                uint32_t r = 0;
-                if (!fp::isNaN(fp::FP32, x)) {
-                    if (isSigned) {
-                        int64_t v = int32_t(fp::toInt32(fp::FP32, x, rm).bits);
-                        const int64_t lo = type == 0 ? -128 : type == 2 ? -32768 : INT32_MIN;
-                        const int64_t hi = type == 0 ? 127 : type == 2 ? 32767 : INT32_MAX;
-                        r = uint32_t(int32_t(std::clamp(v, lo, hi)));
-                    } else {
-                        uint64_t v = uint32_t(fp::toUint32(fp::FP32, x, rm).bits);
-                        const uint64_t hi = type == 1 ? 255 : type == 3 ? 65535 : UINT32_MAX;
-                        r = uint32_t(std::min(v, hi));
-                    }
-                }
-                setReg(t, in.rd, r);
-            });
-            return;
-
-        // ---- movement ----
-        case Op::MOV:
-            lanes([&](Thread &t, unsigned) { setReg(t, in.rd, operandB(w, t, in)); });
-            return;
         case Op::SHFL: {
             // PTX shfl.sync: c = clamp | segment mask << 8.
             std::vector<uint32_t> value(opt.warpSize);
@@ -838,17 +631,6 @@ struct Runner {
             });
             return;
         }
-
-        // ---- predicate ----
-        case Op::PLOP3:
-            lanes([&](Thread &t, unsigned) {
-                const uint32_t q = modifierBits(m, 0, 4), r4 = modifierBits(m, 4, 4), lut = modifierBits(m, 8, 8);
-                const bool a = pred(t, in.ps, in.psNegated), b = pred(t, uint8_t(q & 7), q >> 3), c = pred(t, uint8_t(r4 & 7), r4 >> 3);
-                const bool v = lut >> (a << 2 | b << 1 | c) & 1;
-                setPred(t, in.pd, v);
-                setPred(t, in.pd2, !v);
-            });
-            return;
 
         // ---- memory ----
         case Op::LDG: case Op::LDS: case Op::LDL: case Op::LD:

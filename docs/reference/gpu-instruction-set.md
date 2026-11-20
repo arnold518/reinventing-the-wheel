@@ -122,11 +122,14 @@ on Volta [J]:
   ready, so a translator mistake is an error, not a silent wrong value.
 
 Latencies (cycles, [J] Table 4.1). Which instructions count as fixed is our
-rule: the 4-, 5- and 6-cycle groups.
+rule: the 4-, 5- and 6-cycle groups, and `LEA`, `IMNMX`, `FSEL`, `PLOP3` at
+4 cycles from [J]'s general statement "most integer and single-precision
+instructions have a latency of 4 cycles" (§4.1; not measured individually;
+owner, 2026-11-21).
 
 | Fixed latency | Cycles |
 | --- | ---: |
-| `IADD3`, `SHF`, `LOP3`, `SEL`, `MOV`, `FADD`, `FFMA`, `FMUL`, `ISETP`, `FSET`, `FSETP` | 4 |
+| `IADD3`, `SHF`, `LOP3`, `SEL`, `MOV`, `FADD`, `FFMA`, `FMUL`, `ISETP`, `FSET`, `FSETP`; `LEA`, `IMNMX`, `FSEL`, `PLOP3` (from the general statement) | 4 |
 | `IMAD`, `FMNMX` | 5 |
 | `HADD2`, `HMUL2`, `HFMA2` | 6 |
 
@@ -340,8 +343,7 @@ Variable latencies (they set only cycle counts and barrier release times):
 global memory 200, shared 19, local 28, constant 27, global/shared atomics
 36/6, `MUFU` and `FLO` 14, `POPC` 10 (Jia et al.); `FDIV`/`FSQRT` 30 and
 every other instruction without a measured fixed latency 6 (placeholders).
-Under this rule `LEA`, `IMNMX`, `FSEL`, `PLOP3`, `S2R` and the conversions
-need barriers.
+Under this rule `S2R` and the conversions need barriers.
 
 **Reconvergence, Pascal-style.** A warp has a program counter, an active
 mask and a stack:

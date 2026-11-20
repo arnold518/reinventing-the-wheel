@@ -27,7 +27,10 @@ std::vector<OpInfo> buildTable() {
     using F = Format;
     using Bn = Binary;
     // Fixed latencies are the instructions Jia et al. 2018 Table 4.1 measured
-    // at 4, 5 and 6 cycles; every other instruction uses a dependency barrier.
+    // at 4, 5 and 6 cycles, and LEA, IMNMX, FSEL and PLOP3 at 4 from their
+    // general statement ("most integer and single-precision instructions have
+    // a latency of 4 cycles", §4.1; owner, 2026-11-21); every other
+    // instruction uses a dependency barrier.
     add({Op::FADD, "FADD", F::RdRaB, Bn::Both, 4, RIC, {rounding(0), flag(2, "FTZ"), flag(3, "SAT")}, {4, 5, -1}, {7, 8}, -1, 0, true});
     add({Op::FMUL, "FMUL", F::RdRaB, Bn::Both, 4, RIC, {rounding(0), flag(2, "FTZ"), flag(3, "SAT")}, {4, 5, -1}, NO_ABS, -1, 0, true});
     add({Op::FFMA, "FFMA", F::RdRaBRc, Bn::Both, 4, RIC, {rounding(0), flag(2, "FTZ"), flag(3, "SAT")}, {4, 5, 6}, NO_ABS, -1, 0, true});
@@ -37,21 +40,21 @@ std::vector<OpInfo> buildTable() {
           {4, 2, {"AND", "OR", "XOR"}, -1, true},
           flag(6, "FTZ")},
          {7, 8, -1}, {9, 10}, -1, 0, true});
-    add({Op::FSEL, "FSEL", F::RdRaBPs, Bn::Both, 0, RIC, {}, NO_NEG, NO_ABS, -1, 0, true});
+    add({Op::FSEL, "FSEL", F::RdRaBPs, Bn::Both, 4, RIC, {}, NO_NEG, NO_ABS, -1, 0, true});
     add({Op::MUFU, "MUFU", F::RdB, Bn::Both, 0, RIC, {{0, 4, {"COS", "SIN", "EX2", "LG2", "RCP", "RSQ", "", "", "SQRT"}, -1, true}}, {-1, 5, -1}, {-1, 6}, -1, 0, true});
     add({Op::FDIV, "FDIV", F::RdRaB, Bn::Both, 0, RIC, {rounding(0)}, {4, 5, -1}, NO_ABS, -1, 0, true});
     add({Op::FSQRT, "FSQRT", F::RdB, Bn::Both, 0, RIC, {rounding(0)}, NO_NEG, NO_ABS, -1, 0, true});
 
     add({Op::IADD3, "IADD3", F::RdRaBRc, Bn::Both, 4, RIC, {}, {0, 1, 2}, NO_ABS});
     add({Op::IMAD, "IMAD", F::RdRaBRc, Bn::Both, 5, RIC, {flag(0, "HI"), flag(1, "U32")}, NO_NEG, NO_ABS});
-    add({Op::LEA, "LEA", F::RdRaB, Bn::Both, 0, RIC, {}, NO_NEG, NO_ABS, 0, 5});
+    add({Op::LEA, "LEA", F::RdRaB, Bn::Both, 4, RIC, {}, NO_NEG, NO_ABS, 0, 5});
     add({Op::LOP3, "LOP3", F::RdRaBRc, Bn::Both, 4, RIC, {{8, 1, {"LUT"}, 0, true}}, NO_NEG, NO_ABS, 0, 8});
     add({Op::SHF, "SHF", F::RdRaBRc, Bn::Both, 4, RIC,
          {{0, 1, {"L", "R"}, -1, true}, {1, 2, {"U32", "S32", "U64", "S64"}, 0, true}, flag(3, "HI")}, NO_NEG, NO_ABS});
     add({Op::ISETP, "ISETP", F::SetP, Bn::Both, 4, RIC,
          {{0, 3, {"F", "LT", "EQ", "LE", "GT", "NE", "GE", "T"}, -1, true}, flag(3, "U32"), {4, 2, {"AND", "OR", "XOR"}, -1, true}},
          NO_NEG, NO_ABS});
-    add({Op::IMNMX, "IMNMX", F::RdRaBPs, Bn::Both, 0, RIC, {flag(0, "U32")}, NO_NEG, NO_ABS});
+    add({Op::IMNMX, "IMNMX", F::RdRaBPs, Bn::Both, 4, RIC, {flag(0, "U32")}, NO_NEG, NO_ABS});
     add({Op::POPC, "POPC", F::RdB, Bn::Both, 0, RIC, {}, NO_NEG, NO_ABS});
     add({Op::FLO, "FLO", F::RdB, Bn::Both, 0, RIC, {{0, 1, {"U32", "S32"}, 0, true}, flag(1, "SH")}, NO_NEG, NO_ABS});
 
@@ -62,7 +65,7 @@ std::vector<OpInfo> buildTable() {
     add({Op::MOV, "MOV", F::RdB, Bn::Both, 4, RIC, {}, NO_NEG, NO_ABS});
     add({Op::SEL, "SEL", F::RdRaBPs, Bn::Both, 4, RIC, {}, NO_NEG, NO_ABS});
     add({Op::SHFL, "SHFL", F::Shfl, Bn::Both, 0, B_REG | B_IMM, {{0, 2, {"IDX", "UP", "DOWN", "BFLY"}, -1, true}}, NO_NEG, NO_ABS, 2, 13});
-    add({Op::PLOP3, "PLOP3", F::PLop3, Bn::Both, 0, B_NONE, {{16, 1, {"LUT"}, 0, true}}, NO_NEG, NO_ABS, 8, 8});
+    add({Op::PLOP3, "PLOP3", F::PLop3, Bn::Both, 4, B_NONE, {{16, 1, {"LUT"}, 0, true}}, NO_NEG, NO_ABS, 8, 8});
 
     for (auto [op, name] : {std::pair{Op::LDG, "LDG"}, {Op::LDS, "LDS"}, {Op::LDL, "LDL"}, {Op::LD, "LD"}})
         add({op, name, F::Load, Bn::Both, 0, B_IMM, {size(0)}, NO_NEG, NO_ABS});

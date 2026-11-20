@@ -161,6 +161,7 @@ set(CORE_LOGIC_SOURCES
     src/fp/FloatReference.cpp
     src/gpu/GpuIsa.cpp
     src/gpu/GpuAssembler.cpp
+    src/gpu/GpuLaneValue.cpp
     src/gpu/GpuReferenceSimulator.cpp
     src/gpu/Ptx.cpp
     src/gpu/PtxInterpreter.cpp

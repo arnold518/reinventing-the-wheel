@@ -7,6 +7,18 @@ history remains in Git and the archived reports.
 
 ## 2026-11-21
 
+### Stage 8 planned; 8a: one owner of the per-lane meaning, a retirement trace
+
+- New record for stage 8 (the minimal SIMT core) with the plan and the
+  owner's decisions. `LEA`, `IMNMX`, `FSEL`, `PLOP3` are now fixed 4-cycle
+  instructions (Jia et al.'s general statement; reference §4).
+- New `include/gpu/GpuLaneValue.hpp`: the per-lane meaning of 23 opcodes,
+  moved out of the reference simulator, which calls it; the hardware's
+  compact lanes will too. `ReferenceOptions::onRetire` traces every issued
+  warp instruction with the values it wrote.
+- Checks: the three GPU tests pass (the simulator test also checks the
+  trace). The full suite was not run.
+
 ### Stage 7 software: PTX interpreter, PTX translator, Volta-style reconvergence, build path
 
 - The reference simulator runs the Volta-style binary (per-thread program

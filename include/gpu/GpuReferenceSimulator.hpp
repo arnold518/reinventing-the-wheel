@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -96,12 +97,30 @@ struct VariableLatencies {
     unsigned other = 6;        // everything else without a measured fixed latency (placeholder)
 };
 
+// One issued warp instruction and what it wrote, for comparing hardware
+// with the reference simulator instruction by instruction.
+struct Retirement {
+    uint32_t block[3] = {0, 0, 0};
+    unsigned warp = 0;
+    uint32_t pc = 0;
+    Op op = Op::NOP;
+    uint64_t active = 0;            // threads issuing the instruction
+    uint64_t exec = 0;              // of those, the ones whose guard held
+    uint64_t cycle = 0;             // the warp's issue cycle
+    std::vector<uint8_t> registers; // registers written (in order)
+    std::vector<uint8_t> predicates;
+    // For each executing lane (lowest first): its values of `registers`, then
+    // of `predicates` (0 or 1).
+    std::vector<uint32_t> values;
+};
+
 struct ReferenceOptions {
     unsigned warpSize = 32;           // 4, 8, 16, 32 or 64
     bool checkDependencies = true;    // report reads and writes the control bits do not protect
     Binary binary = Binary::Pascal;   // which reconvergence instructions are allowed
     uint64_t maxWarpInstructions = 100'000'000;
     VariableLatencies latencies;
+    std::function<void(const Retirement &)> onRetire; // called after every issued instruction
 };
 
 struct RunStats {

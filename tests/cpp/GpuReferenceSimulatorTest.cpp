@@ -259,6 +259,36 @@ void saxpy() {
             break;
         }
     check(r.stats.blocks == 4 && r.stats.warps == 32, "SAXPY: 4 blocks of 8 warps");
+    // The retirement trace: one record per issued warp instruction; the
+    // FFMA records hold every executing lane's result.
+    {
+        GlobalMemory m2(1 << 20);
+        const uint32_t qx = m2.allocate(4 * n), qy = m2.allocate(4 * n);
+        m2.store(qx, x);
+        m2.store(qy, y);
+        KernelLaunch L2 = L;
+        L2.params.clear();
+        L2.param(a).param(qx).param(qy).param(int32_t(n));
+        ReferenceOptions o;
+        uint64_t records = 0, ffmaLanes = 0;
+        bool valuesOk = true;
+        o.onRetire = [&](const Retirement &rt) {
+            ++records;
+            if (rt.op == Op::FFMA) {
+                ffmaLanes += std::popcount(rt.exec);
+                valuesOk = valuesOk && rt.registers.size() == 1 && rt.values.size() == size_t(std::popcount(rt.exec));
+                unsigned k = 0;
+                for (unsigned l = 0; l < 32 && valuesOk; ++l)
+                    if (rt.exec >> l & 1) {
+                        const uint32_t i = (rt.block[0] * 256) + rt.warp * 32 + l;
+                        valuesOk = rt.values[k++] == uint32_t(fp::fusedMultiplyAdd(fp::FP32, B(x[i]), B(a), B(y[i])).bits);
+                    }
+            }
+        };
+        runKernel(assemble(SAXPY), L2, m2, o);
+        check(records == r.stats.warpInstructions, "trace: one record per warp instruction");
+        check(ffmaLanes == 1000 && valuesOk, "trace: FFMA results per lane");
+    }
     // Threads in range execute 12 instructions (their guarded EXIT does not
     // count); the last 24 threads exit after six.
     check(r.stats.threadInstructions == 1000ull * 12 + 24 * 6, "SAXPY thread instructions: " + std::to_string(r.stats.threadInstructions));

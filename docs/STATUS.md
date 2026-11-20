@@ -287,6 +287,13 @@ work state changes. Keep dated decisions and validation results in
 
 ## In progress
 
+- [Part III stage 8: minimal SIMT core](records/2026-11-21-part3-stage8-simt-core.md)
+  (open, 2026-11-21): plan agreed (sub-stages 8a–8f: lane units,
+  register file, front end with the mask stack, load/store unit, the core
+  running translated kernels). LEA, IMNMX, FSEL, PLOP3 became fixed 4-cycle
+  instructions. 8a done: one owner of the per-lane meaning
+  (`gpu::laneValue`) and a retirement trace from the reference simulator.
+  Next: 8b, the lane units.
 - [Part III stage 7: software foundation](records/2026-11-20-part3-stage7-software-foundation.md)
   (open, 2026-11-20): the starting kernel list is agreed (ten kernels from
   vector add to MLP/CNN inference; it can and will grow). The instruction
