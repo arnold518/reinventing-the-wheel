@@ -300,9 +300,14 @@ work state changes. Keep dated decisions and validation results in
   field positions where known; Volta's FFMA word reproduced bit for bit),
   assembler and disassembler are built (`include/gpu`, `GpuAssemblerTest`
   passes), and the reference simulator runs the Pascal-style binary with
-  the dependency check (`GpuReferenceSimulatorTest` passes: hand-written
-  SAXPY, divergence, reduction, histogram, shuffles). Next: Volta-style
-  reconvergence in the simulator, then the PTX translator (7b).
+  the dependency check (`GpuReferenceSimulatorTest` passes). Stage 7's
+  software is done (2026-11-21): Volta-style reconvergence, a PTX
+  interpreter, the PTX translator (`gpu_translate`) and the build path;
+  nine of the ten kernels run from CUDA source in both binaries, equal to
+  the interpreter and to a host build (`GpuKernelListTest`); `wmma_gemm`
+  waits for stage 11. Next: stage 8, the minimal SIMT core in hardware.
+  (A two-GPU plan with an AMD GPU first was chosen and reverted on
+  2026-11-21; AMD stays a possible later option.)
 - [Documentation revision](records/2026-11-18-documentation-revision.md)
   (open, 2026-11-18): every component page has LaTeX formulas, one
   self-contained C++ example and a real behavioral section, checked by

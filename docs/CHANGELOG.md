@@ -7,6 +7,34 @@ history remains in Git and the archived reports.
 
 ## 2026-11-21
 
+### Stage 7 software: PTX interpreter, PTX translator, Volta-style reconvergence, build path
+
+- The reference simulator runs the Volta-style binary (per-thread program
+  counters, `BSSY`/`BSYNC`/`BREAK`/`WARPSYNC`, deadlock reports).
+- New `include/gpu/Ptx.hpp` (parser), `PtxInterpreter.hpp` (the referee,
+  D5) and `PtxTranslator.hpp` (control flow with reconvergence marks for
+  both binaries, instruction selection, an integer division sequence,
+  register allocation, control bits); tool `gpu_translate`; script
+  `tools/gpu/kernels/build-kernel.sh`; `cuda_host.h` for the host build
+  (D5); the kernels' PTX in `tests/fixtures/gpu`.
+- New `GpuKernelListTest`: 25 launches of 13 kernels; interpreter, both
+  binaries (dependency check on, memory byte for byte) and host build
+  agree; 4,096 integer divisions correct in both binaries. Passed, with
+  `GpuAssemblerTest` and `GpuReferenceSimulatorTest`. `wmma_gemm` waits for
+  stage 11. The full suite was not run.
+- Reference `docs/reference/gpu-instruction-set.md` §10–§11; tests guide.
+
+### Part III plan: an AMD-first two-GPU plan considered and reverted
+
+- The roadmap record planned two GPUs on one shared back half, an AMD-style
+  GPU (CDNA1) first, then returned to NVIDIA only the same day: the AMD
+  route is not simpler on the whole (a larger instruction set, a scalar
+  unit, 64-bit addresses, thinner measurements), and AMD's manual carries a
+  specification agreement that may not fit our use (its content was not
+  used). The A7 record is closed; the stage 7 record resumes. Checked on
+  the way: `clang-18` compiles the kernels (eight of ten) and an `MFMA`
+  instruction for AMD targets with no AMD software.
+
 ### GPU reference simulator, Pascal-style (stage 7a)
 
 - New `include/gpu/GpuReferenceSimulator.hpp` (in `SimulatorLib`):

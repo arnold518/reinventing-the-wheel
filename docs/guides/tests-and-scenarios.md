@@ -408,11 +408,14 @@ ctest --test-dir build-cleanup -L '^gpu$' -j1 --output-on-failure
 | Test | What it runs |
 | --- | --- |
 | `GpuAssemblerTest` | Volta's FFMA word from Jia et al. 2018 encodes bit for bit; a program using every opcode, 200 random instructions per opcode and the reference page's examples survive encode → decode and disassemble → assemble unchanged; malformed text and words are rejected. Under a second |
-| `GpuReferenceSimulatorTest` | The reference simulator: 45 single-instruction cases on 64 lanes of edge and random values against the host and the float reference; SAXPY with full control bits under the dependency check; if/else and a Collatz loop (`BRK`) at warp sizes 32 and 8; a shared-memory reduction with `BAR.SYNC`; a histogram with shared and global atomics; warp shuffles and ballot; local memory; load sizes, register pairs, generic addresses, register-indexed constants and atomics in lane order; 16 error cases (each kind of dependency violation, bad memory accesses, the wrong binary's instructions, stack misuse, an endless loop). Under a second |
+| `GpuReferenceSimulatorTest` | The reference simulator: 45 single-instruction cases on 64 lanes of edge and random values against the host and the float reference; SAXPY with full control bits under the dependency check; if/else and a Collatz loop (`BRK`) at warp sizes 32 and 8; a shared-memory reduction with `BAR.SYNC`; a histogram with shared and global atomics; warp shuffles and ballot; local memory; the Volta-style binary (if/else and Collatz with `BSSY`/`BSYNC`, `BAR.SYNC` and `WARPSYNC` with shuffles, a deadlock reported); load sizes, register pairs, generic addresses, register-indexed constants and atomics in lane order; 16 error cases (each kind of dependency violation, bad memory accesses, the wrong binary's instructions, stack misuse, an endless loop). Under a second |
+| `GpuKernelListTest` | The kernel list from its PTX (`tests/fixtures/gpu`): the PTX interpreter, the translated Pascal-style and Volta-style binaries on the reference simulator with the dependency check (GPU memory equal to the interpreter's byte for byte), and the `.cu` sources compiled for the host (one host thread per CUDA thread; floats within 1e-5). 25 launches of 13 kernels, 4,096 integer divisions in both binaries, `wmma_gemm` rejected for stage 11. About 2 s |
 
-The kernel list (`tools/gpu/kernels`) is compiled to PTX by
-`tools/gpu/kernels/compile-ptx.sh OUT_DIR` (needs `clang-18`); no test
-runs it yet.
+The PTX fixtures come from `clang-18`: after changing a kernel, regenerate
+them with `tools/gpu/kernels/compile-ptx.sh tests/fixtures/gpu` and delete
+the `.forms` files it writes beside them (the lists of PTX forms).
+`tools/gpu/kernels/build-kernel.sh KERNEL.cu OUT_DIR BUILD_DIR` builds one
+kernel to both binaries' assembly with `gpu_translate`.
 
 ### Timing profiles
 

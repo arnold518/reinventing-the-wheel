@@ -53,7 +53,7 @@ struct Warp {
     unsigned index = 0;
     std::vector<Thread *> lanes; // nullptr: no thread in this lane
     uint32_t pc = 0;
-    uint64_t active = 0, exited = 0;
+    uint64_t active = 0, exited = 0, valid = 0;
     std::vector<StackEntry> stack;
     bool done = false, atBarrier = false;
     // Timing and the dependency check (one record per warp: all lanes issue together).
@@ -65,6 +65,13 @@ struct Warp {
     std::array<uint64_t, 8> predReady{};
     std::array<int8_t, 8> predPending;
     std::array<uint64_t, NUM_DEPENDENCY_BARRIERS> barrierRelease{};
+    // Volta-style binary: a program counter and a state per lane, and the
+    // convergence barriers B0-B15 (the lanes each one waits for).
+    enum LaneState : uint8_t { Ready, Exited, AtBsync, AtWarpsync, AtBar };
+    std::vector<uint32_t> lanePc;
+    std::vector<uint8_t> laneState, laneBarrier;
+    std::vector<uint64_t> laneSyncMask;
+    std::array<uint64_t, NUM_CONVERGENCE_BARRIERS> convergence{};
     Warp() {
         regPending.fill(NONE);
         regReadBarrier.fill(NONE);
@@ -354,7 +361,130 @@ struct Runner {
     }
 
     // ---- one instruction ----
+    bool volta() const { return opt.binary == Binary::Volta; }
+
+    // Volta-style: the lanes that are ready and share the lowest program
+    // counter run next (a deterministic choice; the hardware's is not published).
+    void selectGroup(Warp &w) {
+        uint32_t pc = UINT32_MAX;
+        for (unsigned l = 0; l < opt.warpSize; ++l)
+            if (w.lanes[l] && w.laneState[l] == Warp::Ready) pc = std::min(pc, w.lanePc[l]);
+        w.pc = pc;
+        w.active = 0;
+        for (unsigned l = 0; l < opt.warpSize; ++l)
+            if (w.lanes[l] && w.laneState[l] == Warp::Ready && w.lanePc[l] == pc) w.active |= laneBit(l);
+    }
+    bool hasReady(const Warp &w) const {
+        for (unsigned l = 0; l < opt.warpSize; ++l)
+            if (w.lanes[l] && w.laneState[l] == Warp::Ready) return true;
+        return false;
+    }
+    void setPcs(Warp &w, uint64_t lanes, uint32_t pc) {
+        for (unsigned l = 0; l < opt.warpSize; ++l)
+            if (lanes >> l & 1) w.lanePc[l] = pc;
+    }
+    uint64_t lanesIn(const Warp &w, uint8_t state) const {
+        uint64_t m = 0;
+        for (unsigned l = 0; l < opt.warpSize; ++l)
+            if (w.lanes[l] && w.laneState[l] == state) m |= laneBit(l);
+        return m;
+    }
+    // Release the lanes waiting at BSYNC Bn once every lane Bn waits for has
+    // arrived (or exited or left it with BREAK); the same for WARPSYNC masks.
+    void releaseWaiting(Warp &w) {
+        const uint64_t exited = lanesIn(w, Warp::Exited);
+        for (unsigned n = 0; n < NUM_CONVERGENCE_BARRIERS; ++n) {
+            uint64_t waiting = 0;
+            for (unsigned l = 0; l < opt.warpSize; ++l)
+                if (w.lanes[l] && w.laneState[l] == Warp::AtBsync && w.laneBarrier[l] == n) waiting |= laneBit(l);
+            if (!waiting) continue;
+            if ((w.convergence[n] & ~exited & ~waiting) == 0)
+                for (unsigned l = 0; l < opt.warpSize; ++l)
+                    if (waiting >> l & 1) {
+                        w.laneState[l] = Warp::Ready;
+                        w.lanePc[l] += INSTRUCTION_BYTES;
+                    }
+        }
+        const uint64_t atSync = lanesIn(w, Warp::AtWarpsync);
+        for (unsigned l = 0; l < opt.warpSize; ++l) {
+            if (!(atSync >> l & 1)) continue;
+            const uint64_t need = w.laneSyncMask[l] & ~exited;
+            if ((need & ~atSync) == 0)
+                for (unsigned k = 0; k < opt.warpSize; ++k)
+                    if ((need >> k & 1) && w.laneState[k] == Warp::AtWarpsync) {
+                        w.laneState[k] = Warp::Ready;
+                        w.lanePc[k] += INSTRUCTION_BYTES;
+                    }
+        }
+        if (lanesIn(w, Warp::Exited) == w.valid) w.done = true;
+    }
+    void stepVolta(Warp &w, const Instruction &in, const OpInfo &info, uint64_t exec, uint64_t cycle) {
+        const uint64_t group = w.active;
+        const uint32_t next = w.pc + INSTRUCTION_BYTES;
+        const uint32_t target = uint32_t(int64_t(next) + int32_t(in.b));
+        auto unguarded = [&](const char *what) {
+            if (in.guard != PT || in.guardNegated) fail(w, std::string(what) + " cannot be guarded");
+        };
+        switch (in.op) {
+        case Op::BRA:
+            setPcs(w, exec, target);
+            setPcs(w, group & ~exec, next);
+            return;
+        case Op::EXIT:
+            for (unsigned l = 0; l < opt.warpSize; ++l)
+                if (exec >> l & 1) w.laneState[l] = Warp::Exited;
+            for (auto &m : w.convergence) m &= ~exec;
+            setPcs(w, group & ~exec, next);
+            releaseWaiting(w);
+            return;
+        case Op::BSSY:
+            unguarded("BSSY");
+            w.convergence[modifierBits(in.modifiers, 0, 4)] = group;
+            setPcs(w, group, next);
+            return;
+        case Op::BREAK: {
+            const unsigned n = modifierBits(in.modifiers, 0, 4);
+            w.convergence[n] &= ~exec;
+            setPcs(w, group, next);
+            releaseWaiting(w);
+            return;
+        }
+        case Op::BSYNC:
+            unguarded("BSYNC");
+            for (unsigned l = 0; l < opt.warpSize; ++l)
+                if (group >> l & 1) {
+                    w.laneState[l] = Warp::AtBsync;
+                    w.laneBarrier[l] = uint8_t(modifierBits(in.modifiers, 0, 4));
+                }
+            releaseWaiting(w);
+            return;
+        case Op::WARPSYNC: {
+            for (unsigned l = 0; l < opt.warpSize; ++l)
+                if (exec >> l & 1) {
+                    uint64_t mask = operandB(w, *w.lanes[l], in);
+                    if (opt.warpSize > 32 && mask == 0xffffffffu) mask = ~uint64_t(0); // the full mask
+                    w.laneState[l] = Warp::AtWarpsync;
+                    w.laneSyncMask[l] = mask & w.valid;
+                }
+            setPcs(w, group & ~exec, next);
+            releaseWaiting(w);
+            return;
+        }
+        case Op::BAR:
+            if (modifierBits(in.modifiers, 0, 2) != 0) fail(w, "only BAR.SYNC is supported");
+            for (unsigned l = 0; l < opt.warpSize; ++l)
+                if (exec >> l & 1) w.laneState[l] = Warp::AtBar;
+            setPcs(w, group & ~exec, next);
+            return;
+        default:
+            if (exec) execute(w, in, info, exec, cycle);
+            setPcs(w, group, next);
+            return;
+        }
+    }
+
     void step(Warp &w) {
+        if (volta()) selectGroup(w);
         if (w.pc % INSTRUCTION_BYTES || w.pc / INSTRUCTION_BYTES >= program.instructions.size())
             fail(w, "ran outside the program (a missing EXIT?)");
         if (++stats.warpInstructions > opt.maxWarpInstructions) fail(w, "instruction limit reached");
@@ -369,6 +499,10 @@ struct Runner {
         for (unsigned l = 0; l < opt.warpSize; ++l)
             if ((w.active >> l & 1) && pred(*w.lanes[l], in.guard, in.guardNegated)) exec |= laneBit(l);
         stats.threadInstructions += std::popcount(exec);
+        if (volta()) {
+            stepVolta(w, in, info, exec, cycle);
+            return;
+        }
         const uint32_t next = w.pc + INSTRUCTION_BYTES;
         const uint32_t target = uint32_t(int64_t(next) + int32_t(in.b));
 
@@ -412,8 +546,6 @@ struct Runner {
             popUntilActive(w);
             return;
         }
-        case Op::BSSY: case Op::BSYNC: case Op::BREAK: case Op::WARPSYNC:
-            fail(w, "the Volta-style reconvergence instructions are not in the reference simulator yet");
         case Op::BAR:
             if (modifierBits(in.modifiers, 0, 2) != 0) fail(w, "only BAR.SYNC is supported");
             if (exec != w.active) fail(w, "BAR.SYNC reached by only some of the warp's active threads");
@@ -889,26 +1021,56 @@ struct Runner {
                     w.active |= laneBit(l);
                 }
             }
+            w.valid = w.active;
+            w.lanePc.assign(ws, 0);
+            w.laneState.assign(ws, Warp::Ready);
+            w.laneBarrier.assign(ws, 0);
+            w.laneSyncMask.assign(ws, 0);
+            for (unsigned l = 0; l < ws; ++l)
+                if (!w.lanes[l]) w.laneState[l] = Warp::Exited;
         }
         stats.warps += warps.size();
+        // A warp can step if it has threads ready (Volta-style: some lane
+        // ready; Pascal-style: not done and not at BAR.SYNC).
+        auto canStep = [&](const Warp &w) { return !w.done && (volta() ? hasReady(w) : !w.atBarrier); };
+        auto atBar = [&](const Warp &w) {
+            return !w.done && (volta() ? (!hasReady(w) && lanesIn(w, Warp::AtBar) != 0) : w.atBarrier);
+        };
         for (;;) {
             bool stepped = false;
             for (auto &w : warps)
-                if (!w.done && !w.atBarrier) {
+                if (canStep(w)) {
                     step(w);
                     stepped = true;
                 }
             if (stepped) continue;
-            bool waiting = false;
+            bool waiting = false, stuck = false;
             uint64_t arrival = 0;
-            for (auto &w : warps)
-                if (!w.done && w.atBarrier) {
+            for (auto &w : warps) {
+                if (w.done) continue;
+                if (atBar(w)) {
                     waiting = true;
                     arrival = std::max(arrival, w.lastIssue);
+                } else {
+                    stuck = true;
                 }
+            }
+            if (stuck) {
+                for (auto &w : warps)
+                    if (!w.done && !atBar(w)) fail(w, "deadlock: threads wait at BSYNC or WARPSYNC for threads that never arrive");
+            }
             if (!waiting) break;
+            if (volta()) {
+                // Every thread of the block that has not exited is at BAR.SYNC.
+                for (auto &w : warps)
+                    for (unsigned l = 0; l < ws; ++l)
+                        if (w.laneState[l] == Warp::AtBar) {
+                            w.laneState[l] = Warp::Ready;
+                            w.lanePc[l] += INSTRUCTION_BYTES;
+                        }
+            }
             for (auto &w : warps)
-                if (!w.done && w.atBarrier) {
+                if (!w.done) {
                     w.atBarrier = false;
                     w.nextIssue = std::max(w.nextIssue, arrival + 1);
                 }

@@ -1,11 +1,13 @@
-# GPU instruction set (draft)
+# GPU instruction set
 
-Status: **draft for stage 7a, partly implemented.** The encoding (§3),
-the opcodes (§5) and the assembly text (§9) are implemented in
-`include/gpu/GpuIsa.hpp` and `include/gpu/GpuAssembler.hpp` and checked by
-`GpuAssemblerTest`; the reference simulator (§10,
-`include/gpu/GpuReferenceSimulator.hpp`) runs the Pascal-style binary and
-is checked by `GpuReferenceSimulatorTest`. The design and its decisions are in the
+Status: **implemented in software (Part III stage 7); no hardware yet.**
+The encoding (§3), the opcodes (§5) and the assembly text (§9) are in
+`include/gpu/GpuIsa.hpp` and `include/gpu/GpuAssembler.hpp`
+(`GpuAssemblerTest`); the reference simulator (§10,
+`include/gpu/GpuReferenceSimulator.hpp`) runs both binaries
+(`GpuReferenceSimulatorTest`); the PTX translator and interpreter (§11) are
+in `include/gpu/PtxTranslator.hpp` and `include/gpu/PtxInterpreter.hpp`
+(`GpuKernelListTest`). The design and its decisions are in the
 [stage 7 record](../records/2026-11-20-part3-stage7-software-foundation.md).
 
 The GPU runs its own machine code, shaped after NVIDIA Volta's (SASS).
@@ -241,7 +243,7 @@ L_join: STG.32 [R4], R2                 L_join: STG.32 [R4], R2
 | `and.b32` (and other logic) | `LOP3` |
 | `max.s32` / `max.f32` | `IMNMX` / `FMNMX` |
 | `popc.b32` | `POPC` |
-| `div.s32`, `rem.s32` | a sequence, as `ptxas` emits (Volta has no integer divide): `I2F`, `MUFU` reciprocal, `F2I`, `IMAD.HI`, corrections |
+| `div`, `rem` (`.s32`, `.u32`) | a sequence, as `ptxas` emits one (Volta has no integer divide); §11 |
 | `add.f32`, `mul.f32`, `fma.rn.f32` | `FADD`, `FMUL`, `FFMA` |
 | `div.rn.f32`, `sqrt.rn.f32` | `FDIV`, `FSQRT` (exact, D8) |
 | `setp.*` | `ISETP` / `FSETP` |
@@ -249,9 +251,9 @@ L_join: STG.32 [R4], R2                 L_join: STG.32 [R4], R2
 | `or.pred` | `PLOP3` |
 | `mov.*` between registers | `MOV` |
 | `mov` from `%tid`, `%ctaid` | `S2R` |
-| `mov` from `%ntid`, `%nctaid` | constant operand `c[0x0][0x0..0x14]` |
-| `ld.param.*` | constant operand `c[0x0][0x160 + offset]` (no load) |
-| `cvta.to.global.u32`, `cvta.global.u32` | nothing, or `MOV` (global addresses are generic addresses in the global window) |
+| `mov` from `%ntid`, `%nctaid` | `MOV` from `c[0x0][0x0..0x14]` |
+| `ld.param.*` | `MOV` from `c[0x0][0x160 + offset]` (no load) |
+| `cvta.to.global.u32`, `cvta.global.u32` | `IADD3` of 0 (global addresses are generic addresses in the global window); `cvta.local`/`.shared` add or subtract the window |
 | `ld/st.global.*` | `LDG` / `STG` |
 | `ld/st.shared.*` | `LDS` / `STS` |
 | `ld/st.local.*`, `%SP`, `__local_depot` | `LDL` / `STL` relative to `R1` |
@@ -356,8 +358,20 @@ mask and a stack:
 - `BAR.SYNC` must be reached by all the warp's active threads; it waits for
   every warp of the block that has not exited.
 
-The Volta-style instructions (`BSSY`, `BSYNC`, `BREAK`, `WARPSYNC`) are
-rejected for now.
+**Reconvergence, Volta-style.** Every thread has its own program counter
+and a state (ready, waiting at `BSYNC`, waiting at `WARPSYNC`, at
+`BAR.SYNC`, exited):
+
+- each step runs the ready threads that share the lowest program counter
+  (a deterministic choice; Volta's scheduler is not published);
+- `BSSY Bn, L` sets convergence barrier `Bn` to the threads running it;
+  `BREAK Bn` takes the guarded threads out of it;
+- `BSYNC Bn` makes the threads wait until every thread in `Bn` that has not
+  exited waits there too, then all continue together;
+- `WARPSYNC mask` does the same for the threads of the mask;
+- `BAR.SYNC` waits until every thread of the block that has not exited is
+  at a `BAR.SYNC`; threads waiting for each other forever are reported as a
+  deadlock.
 
 **Meanings that are our choice** (Volta's are not published, or not
 checked):
@@ -378,3 +392,58 @@ checked):
 | `VOTE` | the ballot covers lanes 0–31 |
 | memory | one warp instruction's accesses and atomics take effect lane by lane in lane order; `INC`/`DEC` as CUDA's `atomicInc`/`atomicDec`; `CAS` compares with `Rc` and stores `Rc+1` (pairs for 64 bits) |
 | generic addresses | `0xFF000000`–`0xFFFFFFFF` shared, `0xFE000000`–`0xFEFFFFFF` local, the rest global |
+
+## 11. The PTX translator and interpreter
+
+`translate()` (`include/gpu/PtxTranslator.hpp`; the tool `gpu_translate`)
+turns one PTX kernel into either binary, as `ptxas` does:
+
+1. **Control flow.** Basic blocks; natural loops (one entry, one exit
+   target); the reconvergence point of each conditional branch (its
+   immediate post-dominator within its innermost loop, edges leaving the
+   loop and edges back to the header excluded). A branch to a block that only
+   returns becomes a guarded `EXIT`. A branch nested in another with the same
+   reconvergence point gets no marks of its own.
+   - Pascal-style: `SSY join` before the branch, `SYNC` on every edge into
+     the join from inside the branch's region; `PBK exit` in a stub before
+     the loop header, `BRK` on every edge leaving the loop. When a loop's
+     exit is also the join of a branch around the loop (clang's zero-trip
+     check), `BRK` leads to a stub holding that branch's `SYNC`.
+   - Volta-style: `BSSY Bn, join` before the branch or in the loop's stub,
+     one `BSYNC Bn` at the start of the join (innermost first), `WARPSYNC`
+     before every `SHFL` and `VOTE`. Barriers are numbered by nesting depth.
+2. **Instruction selection** by §7's table. Parameters are read with `MOV`
+   from constant bank 0; `R1` is loaded from `c[0x0][0x28]` and lowered by
+   the local frame. Integer division of 32-bit values (our sequence, after
+   the well-known reciprocal method): `I2F.U32.RP` and `MUFU.RCP` of the
+   divisor, `+0x0ffffffe` to the result's bits, `F2I.U32.TRUNC` gives an
+   estimate of 2³²/d below the true value; one refinement with
+   `IMAD.HI.U32`; the quotient from `IMAD.HI.U32`, the remainder from `IMAD`;
+   two corrections; a zero divisor gives quotient `0xffffffff` and remainder
+   the dividend. Signed division divides the magnitudes and applies the signs
+   (truncating, as C). 107 instructions for the four forms together.
+3. **Register allocation:** liveness over the emitted code (a guarded write
+   counts as a read), graph colouring over `R0`, `R2`–`R254` and `P0`–`P6`.
+   No spilling: a kernel needing more fails with an error.
+4. **Control bits:** in program order, no reordering: stall counts for
+   fixed-latency results, a write barrier (round robin over the six) for
+   each variable-latency result, waits before reads and rewrites; at every
+   block boundary all outstanding results are waited for.
+
+Not supported (an error names the PTX line): device functions, 64-bit
+values, vector loads, `wmma` (stage 11, P8), loops with several entries or
+exit targets, leaving two loops at once, guarded instructions that expand to
+guarded steps (integer division under a guard).
+
+`interpret()` (`include/gpu/PtxInterpreter.hpp`) runs the PTX itself,
+thread by thread, switching threads only at `bar.sync` and at warp-wide
+`shfl.sync`/`vote.sync`. It is the referee for the translator (D5's first
+check): a translated kernel must leave GPU memory byte for byte as the
+interpreter does. Results PTX leaves undefined take §10's meanings
+(canonical NaN, division by zero as above). The kernel list is also
+compiled for the host (`tools/gpu/kernels/cuda_host.h`: a host thread per
+CUDA thread), D5's second check.
+
+Build path (stage 7c): `tools/gpu/kernels/build-kernel.sh KERNEL.cu OUT_DIR
+BUILD_DIR` runs clang to PTX and `gpu_translate` to both binaries'
+assembly.

@@ -561,6 +561,155 @@ out:    LEA R6, R0, c[0x0][0x160], 0x2
     }
 }
 
+
+// ---- 2b. the Volta-style binary: per-thread program counters ----
+
+ReferenceOptions voltaUnchecked(unsigned warpSize = 32) {
+    ReferenceOptions o = unchecked();
+    o.binary = Binary::Volta;
+    o.warpSize = warpSize;
+    return o;
+}
+
+const char *COLLATZ_VOLTA = R"(
+        S2R R0, SR_TID.X
+        LEA R2, R0, c[0x0][0x160], 0x2
+        LDG R3, [R2]
+        MOV R4, RZ
+        BSSY B0, done
+loop:   ISETP.LE.AND P0, PT, R3, 0x1, PT
+   @P0  BRA done
+        LOP3.LUT R5, R3, 0x1, RZ, 0xc0
+        ISETP.NE.AND P1, PT, R5, RZ, PT
+        BSSY B1, next
+   @P1  BRA odd
+        SHF.R.S32.HI R3, RZ, 0x1, R3
+        BRA next
+odd:    LEA R3, R3, R3, 0x1
+        IADD3 R3, R3, 0x1, RZ
+next:   BSYNC B1
+        IADD3 R4, R4, 0x1, RZ
+        BRA loop
+done:   BSYNC B0
+        STG [R2], R4
+        EXIT
+)";
+
+void voltaReconvergence() {
+    {
+        const std::string text = R"(
+        S2R R0, SR_TID.X
+        LEA R4, R0, c[0x0][0x160], 0x2
+        LDG R2, [R4]
+        LOP3.LUT R5, R2, 0x1, RZ, 0xc0
+        ISETP.NE.AND P0, PT, R5, RZ, PT
+        BSSY B0, L_join
+  @P0   BRA L_odd
+        SHF.R.S32.HI R2, RZ, 0x1, R2
+        BRA L_join
+L_odd:  LEA R2, R2, R2, 0x1
+        IADD3 R2, R2, 0x1, RZ
+L_join: BSYNC B0
+        STG [R4], R2
+        EXIT
+)";
+        GlobalMemory mem(1 << 16);
+        std::vector<int32_t> v(40);
+        for (int i = 0; i < 40; ++i) v[i] = i * 7 - 50;
+        const uint32_t p = mem.allocate(160);
+        mem.store(p, v);
+        KernelLaunch L;
+        L.block = {40, 1, 1};
+        L.param(p);
+        const Run r = run(text, L, mem, voltaUnchecked());
+        check(r.error.empty(), "Volta if/else: " + r.error);
+        const auto out = mem.load<int32_t>(p, 40);
+        for (int i = 0; i < 40; ++i) check(out[i] == ((v[i] & 1) ? 3 * v[i] + 1 : v[i] >> 1), "Volta if/else element " + std::to_string(i));
+        // Both paths ran and met again: the thread instructions count both.
+        check(r.stats.threadInstructions > 40u * 9, "Volta if/else ran both paths");
+    }
+    for (unsigned ws : {32u, 8u}) {
+        GlobalMemory mem(1 << 16);
+        std::vector<int32_t> v(45);
+        for (int i = 0; i < 45; ++i) v[i] = i == 44 ? 77031 : i + 1;
+        const uint32_t p = mem.allocate(4 * 45);
+        mem.store(p, v);
+        KernelLaunch L;
+        L.block = {45, 1, 1};
+        L.param(p);
+        const Run r = run(COLLATZ_VOLTA, L, mem, voltaUnchecked(ws));
+        check(r.error.empty(), "Volta Collatz: " + r.error);
+        const auto out = mem.load<int32_t>(p, 45);
+        for (int i = 0; i < 45; ++i) {
+            int64_t x = v[i];
+            int steps = 0;
+            while (x > 1) {
+                x = (x & 1) ? 3 * x + 1 : x >> 1;
+                ++steps;
+            }
+            if (out[i] != steps) {
+                check(false, "Volta Collatz warp size " + std::to_string(ws) + " element " + std::to_string(i));
+                break;
+            }
+        }
+    }
+    // BAR.SYNC across warps, and WARPSYNC before warp-wide operations.
+    {
+        const std::string text = R"(
+        S2R R0, SR_TID.X
+        SHF.L.U32 R5, R0, 0x2, RZ
+        STS [R5], R0
+        BAR.SYNC 0x0
+        LOP3.LUT R6, R0, 0x3f, RZ, 0xc0
+        IADD3 R6, -R6, 0x3f, RZ
+        SHF.L.U32 R6, R6, 0x2, RZ
+        LDS R7, [R6]
+        WARPSYNC 0xffffffff
+        SHFL.BFLY PT, R8, R7, 0x1, 0x1f
+        WARPSYNC 0xffffffff
+        ISETP.GT.U32.AND P0, PT, R8, 0x1f, PT
+        VOTE.ANY R9, PT, P0
+        LEA R10, R0, c[0x0][0x160], 0x2
+        STG [R10], R8
+        LEA R11, R0, c[0x0][0x164], 0x2
+        STG [R11], R9
+        EXIT
+)";
+        GlobalMemory mem(1 << 16);
+        const uint32_t p = mem.allocate(256), q = mem.allocate(256);
+        KernelLaunch L;
+        L.block = {64, 1, 1};
+        L.sharedBytes = 256;
+        L.param(p).param(q);
+        const Run r = run(text, L, mem, voltaUnchecked());
+        check(r.error.empty(), "Volta BAR and WARPSYNC: " + r.error);
+        const auto a = mem.load<uint32_t>(p, 64), b = mem.load<uint32_t>(q, 64);
+        for (uint32_t t = 0; t < 64; ++t) {
+            const uint32_t want = 63 - (t ^ 1); // the partner lane's value, read across the barrier
+            check(a[t] == want, "Volta BAR then shuffle, thread " + std::to_string(t));
+            check(b[t] == (t < 32 ? 0xffffffffu : 0u), "Volta ballot, thread " + std::to_string(t));
+        }
+    }
+    // A deadlock: half the lanes wait at B1 for the other half, which wait at B0 for the first.
+    {
+        GlobalMemory mem(1 << 16);
+        KernelLaunch L;
+        L.block = {32, 1, 1};
+        const Run r = run(R"(
+        S2R R0, SR_LANEID
+        ISETP.LT.AND P0, PT, R0, 0x10, PT
+        BSSY B0, x
+        BSSY B1, y
+   @P0  BRA a
+        BSYNC B1
+y:      EXIT
+a:      BSYNC B0
+x:      EXIT
+)", L, mem, voltaUnchecked());
+        check(r.error.find("deadlock") != std::string::npos, "Volta deadlock reported: " + r.error);
+    }
+}
+
 // ---- 3. memory details ----
 
 void memoryDetails() {
@@ -701,13 +850,14 @@ int main() {
     histogram();
     warpOps();
     localMemory();
+    voltaReconvergence();
     memoryDetails();
     errors();
     if (failures) {
         std::cout << failures << " failure(s)\nGpuReferenceSimulatorTest failed\n";
         return 1;
     }
-    std::cout << checks << " checks; 45 operation cases on 64 lanes, 7 kernels, memory details, 16 error cases.\n"
+    std::cout << checks << " checks; 45 operation cases on 64 lanes, 7 kernels (and 4 in the Volta-style binary), memory details, 16 error cases.\n"
               << "GpuReferenceSimulatorTest passed\n";
     return 0;
 }

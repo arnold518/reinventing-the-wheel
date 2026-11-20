@@ -23,9 +23,13 @@ set is drafted in `docs/reference/gpu-instruction-set.md` (accepted by the
 owner, "looks good"). Stage 7a has the encoding (Volta's field positions
 where Jia et al.'s FFMA word shows them), the assembler and the
 disassembler, checked by `GpuAssemblerTest`, and the reference simulator
-for the Pascal-style binary, checked by `GpuReferenceSimulatorTest`. Next:
-the Volta-style reconvergence in the simulator, then 7b (the PTX
-translator).
+for both binaries, checked by `GpuReferenceSimulatorTest`; the PTX
+interpreter, the PTX translator and the build path are done, and nine of
+the ten kernels run from CUDA source on the reference simulator in both
+binaries, equal to the interpreter and the host build (`GpuKernelListTest`).
+`wmma_gemm` waits for stage 11. Next: stage 8 (the minimal SIMT core in
+hardware). (A two-GPU plan with AMD first was chosen and reverted on
+2026-11-21.)
 
 ## 2026-11-20 — Owner: the starting kernel list
 
@@ -306,14 +310,111 @@ overflows 32 bits, atomics expected in lane order across a divergent
 branch, a lookup table), none in the simulator. `GpuAssemblerTest` still
 passes. The full suite was not run.
 
+## 2026-11-21 — Comparison with AMD; NVIDIA stage 7 paused
+
+The owner asked how the AMD route would compare. Eight of the ten kernels
+(all but the warp-operation and tensor-core ones, which use NVIDIA-only
+built-ins) were compiled for AMD's `gfx906` with the local `clang-18 -x hip
+--offload-arch=gfx906 -nogpulib -nogpuinc --cuda-device-only -O2` and an
+AMD variant of the header (scratchpad only): all compile, using **105
+distinct AMD opcodes** (scalar, vector, LDS, global, waits) against 57 PTX
+forms for the same kernels. Static instruction counts per kernel, AMD
+against PTX: vector add 55/42, divergent 73/45, reduction 54/45, histogram
+43/34, normalize 90/29 (a correctly rounded divide is a six-instruction
+sequence), stencil 115/111, tiled matrix multiply 114/125, MLP/CNN 340/194
+(64-bit addresses). Divergence appears as `EXEC`-mask instructions the
+compiler writes (`s_and_saveexec_b64`, `s_or_b64 exec`), not hardware
+reconvergence.
+
+The owner chose to build both GPUs, AMD (CDNA1) first, on one shared back
+half (the [roadmap](2026-11-09-gpu-and-ai-accelerator-roadmap.md),
+2026-11-21). This record's NVIDIA work is **paused** at `5745fb7` and
+resumes as stage N7 after the AMD GPU.
+
+## 2026-11-21 — Resumed: back to NVIDIA only
+
+The two-GPU plan of the previous section was reverted the same day (the
+roadmap, "back to NVIDIA only"). This record's work resumes: next, the
+Volta-style reconvergence in the reference simulator, then 7b.
+
+## 2026-11-21 — Stage 7 software complete: Volta-style reconvergence, PTX interpreter, translator, build path
+
+The owner asked for all the software pieces of stage 7 ("do all until
+software stages"). Two choices made on the way, both easy to change:
+the strict fixed-latency rule is kept (`LEA`, `IMNMX`, `FSEL`, `PLOP3` use
+barriers; the owner's question stays open), and `wmma_gemm` waits for
+stage 11 (its translation needs the tensor-core mapping, P8), so stage 7
+covers the other nine files.
+
+**1. Volta-style reconvergence** in the reference simulator: a program
+counter and a state per thread; each step runs the ready threads sharing the
+lowest program counter; `BSSY`/`BSYNC`/`BREAK`/`WARPSYNC`; `BAR.SYNC` per
+thread across the block; deadlocks reported. Reference §10.
+`GpuReferenceSimulatorTest` gained the Volta-style if/else and Collatz loop
+(warp sizes 32 and 8), `BAR.SYNC` with `WARPSYNC` and shuffles across 64
+threads, and a deadlock (394 checks, passed).
+
+**2. PTX parser and interpreter** (`include/gpu/Ptx.hpp`,
+`PtxInterpreter.hpp`): the PTX of the kernel list; threads run one at a
+time and meet at `bar.sync` and the warp-wide `shfl.sync`/`vote.sync`.
+
+**3. PTX translator** (`include/gpu/PtxTranslator.hpp`, tool
+`gpu_translate`): control flow (loops, reconvergence points, Pascal-style
+`SSY`/`SYNC`/`PBK`/`BRK`, Volta-style `BSSY`/`BSYNC`/`WARPSYNC`),
+instruction selection for every form the nine files use, an integer
+division sequence (107 instructions for the four forms), graph-colouring
+register allocation without spilling, and control bits (stalls and
+barriers, waits at every block boundary). Reference §11.
+
+**4. Build path and host build:** `tools/gpu/kernels/build-kernel.sh`
+(clang, then `gpu_translate` for both binaries); `cuda_host.h` compiles the
+same `.cu` files for the host with a host thread per CUDA thread (D5's
+second check); the PTX is kept in `tests/fixtures/gpu` so tests need no
+clang.
+
+**Check:** `GpuKernelListTest` passed (about 2 s): 25 launches of 13
+kernels (vector add, SAXPY, if/else, Collatz, block sum, histogram,
+normalize, warp sum and ballot, stencil in 5 modes × 2 radii, tiled matrix
+multiply 40 × 40, dense with and without ReLU, convolution, max pooling).
+For each: the interpreter; both translated binaries on the reference
+simulator with the dependency check on, GPU memory equal to the
+interpreter's byte for byte; the host build equal (integers) or within a
+relative 1e-5 (floats). 4,096 division pairs (edge values and random) in
+both binaries equal to the rule, which equals C's for nonzero divisors.
+`wmma_gemm` is rejected with the stage-11 message. `GpuAssemblerTest` and
+`GpuReferenceSimulatorTest` pass. The full suite was not run.
+
+Translated sizes (Pascal / Volta instructions, registers): vector add 24 /
+24, 6; SAXPY 22 / 22, 5; Collatz 34 / 35, 5; block sum 58 / 63, 8;
+histogram 42 / 43, 10; normalize 31 / 31, 7; warp sum 38 / 44, 9; stencil
+132 / 143, 12; tiled matrix multiply 137 / 136, 19; dense 89 / 93, 15;
+convolution 151 / 151, 15; max pooling 127 / 127, 14.
+
+Found on the way:
+
+- clang turns `if_else` into a select (`selp`), so after optimization it
+  has no branch; the Collatz loop, the reduction, histogram, stencil and
+  matrix multiply do diverge.
+- clang's loop shape (a zero-trip check before a rotated loop) makes the
+  loop's exit also the reconvergence point of the check; the Pascal-style
+  binary handles it with a `BRK` to a `SYNC` stub.
+- A first Volta-style version put a `BSYNC` on every edge into a
+  reconvergence point; threads released at different addresses stayed
+  apart, a later `BSSY` overwrote the barrier, and the tiled matrix
+  multiply deadlocked. One `BSYNC` at the reconvergence point itself (as
+  real code does) fixed it.
+- Test-side fixes: `[%r+-4]` offsets, vector operands and instructions
+  spread over lines in the parser; the irreducible-flow check now uses a
+  depth-first search.
+
 ## Open
 
 - Owner review of the instruction-set draft and its own choices (listed
   2026-11-20).
-- The kernels' inputs and expected results (with D5's host build); a
-  check that `compile-ptx.sh` keeps working (not in CTest).
-- Stage 7a: the Volta-style reconvergence in the reference simulator
-  (`BSSY`/`BSYNC`/`BREAK`/`WARPSYNC`, per-thread program counters); a
-  PTX interpreter (one thread) for D5's first check.
+- `compile-ptx.sh` and `build-kernel.sh` are not run by CTest (they need
+  clang).
+- Owner review of stage 7's software and a commit.
+- Translator limits that later kernels may hit: spilling, 64-bit values,
+  vector loads, `wmma` (stage 11), guarded division.
 - Owner: whether unmeasured simple instructions (`LEA`, `IMNMX`, `FSEL`,
   `PLOP3`) count as fixed 4-cycle instructions.

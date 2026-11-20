@@ -4,6 +4,11 @@
 // kernels in this directory use is defined.
 #pragma once
 
+#ifdef CIRCUITSIM_HOST_BUILD
+// The host build (decision D5's second check): tests/cpp/GpuKernelListTest.cpp.
+#include "cuda_host.h"
+#else
+
 #include <__clang_cuda_builtin_vars.h> // threadIdx, blockIdx, blockDim, gridDim
 
 #define __global__ __attribute__((global))
@@ -30,3 +35,5 @@ static __device__ __forceinline__ int __popc(uint x) { return __builtin_popcount
 
 static __device__ __forceinline__ float sqrtf(float x) { return __builtin_sqrtf(x); }
 static __device__ __forceinline__ float fmaxf(float a, float b) { return __builtin_fmaxf(a, b); }
+
+#endif // CIRCUITSIM_HOST_BUILD

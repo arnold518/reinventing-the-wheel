@@ -162,6 +162,9 @@ set(CORE_LOGIC_SOURCES
     src/gpu/GpuIsa.cpp
     src/gpu/GpuAssembler.cpp
     src/gpu/GpuReferenceSimulator.cpp
+    src/gpu/Ptx.cpp
+    src/gpu/PtxInterpreter.cpp
+    src/gpu/PtxTranslator.cpp
     src/modules/float/FloatBlocks.cpp
     src/modules/float/FloatUnits.cpp
     src/modules/float/FloatExecuteUnit.cpp
@@ -569,6 +572,8 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(gpu_cost_probe PRIVATE SimulatorLib)
     add_executable(gpu_lanes_probe tools/gpu/HostLanesProbe.cpp)
     target_link_libraries(gpu_lanes_probe PRIVATE SimulatorLib)
+    add_executable(gpu_translate tools/gpu/GpuTranslate.cpp)
+    target_link_libraries(gpu_translate PRIVATE SimulatorLib)
     add_executable(documentation_timing_data tools/timing/DocumentationTimingData.cpp)
     target_link_libraries(documentation_timing_data PRIVATE SimulatorLib)
     add_executable(documentation_part_facts tools/timing/DocumentationPartFacts.cpp)

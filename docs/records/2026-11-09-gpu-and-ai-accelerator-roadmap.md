@@ -7,7 +7,9 @@ another session's uncommitted games-machine memory changes in the tree
 ## Summary
 
 The owner's grand goal is a general-purpose GPU, with AI accelerators built
-on the way. This record is the plan for that goal; it replaces the GPU and
+on the way. Part III builds the Volta-shaped NVIDIA GPU (a two-GPU plan
+with an AMD GPU first was chosen and reverted on 2026-11-21; AMD stays a
+possible later option). This record is the plan for that goal; it replaces the GPU and
 AI sections of the [future steps plan](2026-10-14-future-steps-plan.md) as
 the place where this work is planned. Part I is built and measured
 ([Part I implementation](2026-11-10-part1-accelerator-implementation.md),
@@ -816,3 +818,87 @@ code (`BSSY`/`BSYNC`, per-thread program counters) for stage 13, as
 `ptxas` does for `sm_60` and `sm_70`. The instruction set follows Volta's
 real rules. Details in the
 [stage 7 record](2026-11-20-part3-stage7-software-foundation.md).
+
+## 2026-11-21 — Owner: two GPUs, AMD first (replaces the Part III stage list)
+
+After comparing the two routes (the stage 7 record, 2026-11-21: the same
+eight kernels compiled for AMD's `gfx906` with the local `clang` need 105
+real AMD opcodes, against 57 PTX forms that our 51 opcodes cover), the owner
+chose to build both GPUs, AMD first, and accepted the three
+recommendations ("go"):
+
+- **AMD generation: CDNA1 (MI100, `gfx908`, 2020)**, for its matrix units
+  (`MFMA`), the counterpart of Volta's tensor cores. Checked 2026-11-21:
+  `clang-18 -x hip --offload-arch=gfx908 -nogpulib -nogpuinc
+  --cuda-device-only` compiles `v_mfma_f32_16x16x16f16` (with its
+  matrix-result registers) and the kernels, with no AMD software installed.
+- **One shared back half, two front ends**, not two separate GPUs. Shared:
+  FP32 lanes, integer ALU, divide/square root, dot-product units,
+  register-file banks, LDS/shared memory, L1, coalescer, L2, memory
+  controllers, the memory protocol, copy engine, command processor, host
+  runtime, behaviour view, tests. Per GPU: decoding, issue (AMD's
+  `s_waitcnt` counters; Volta's stall counts and barriers), register files
+  (scalar, vector and matrix-result registers; one register file),
+  divergence (AMD's compiler-managed `EXEC` mask; Volta's mask stack then
+  per-thread program counters), launch format, reference-simulator
+  meanings, and NVIDIA's PTX translator.
+- **The grand goal becomes both GPUs, Volta second.**
+
+Part III stages (replaces the Part III rows of 2026-11-10's table):
+
+| Stage | Builds | Ends with |
+| --- | --- | --- |
+| A7 | AMD software foundation: the CDNA1 instruction subset the kernel list uses, from AMD's manual; a decoder checked against LLVM's disassembler; the reference simulator with AMD's meanings; a loader for compiled binaries; the kernel list built for AMD | compiled kernels correct on the reference simulator against the host build |
+| A8 | minimal Compute Unit: one SIMD, one wavefront, scalar unit, `EXEC` divergence | divergent kernels on hardware |
+| A9 | many wavefronts: scheduler, `s_waitcnt`, scalar and vector register banks | latency hiding measured |
+| (D7) | memory protocol, shared by both GPUs | |
+| A10 | CU memory: LDS, vector L1, scalar cache, coalescer | memory-heavy kernels measured |
+| A11 | full CU: 4 SIMDs, `s_barrier`, atomics, transcendental unit, matrix cores | one CDNA1-shaped CU |
+| A12 | GPU: several CUs, L2, memory controllers, command processor, copy engine, HIP-style runtime on RV32IM | a whole program on the machine |
+| N7 | NVIDIA software foundation: 7a done (encoding, assembler, Pascal-style reference simulator, `5745fb7`); Volta-style reconvergence, PTX interpreter, translator (7b), CUDA build (7c) | CUDA kernels correct on the reference simulator |
+| N8–N11 | the Volta SM front end on the shared back half; tensor cores (P8) | one Volta-shaped SM |
+| N12 | the system of A12 with the CUDA runtime | a whole CUDA program |
+| N13 | per-thread program counters | Volta's branch handling |
+| 14 | graphics | its own plan |
+
+Campaign 3 (end of Part III) compares both GPUs, the accelerator and the
+CPU.
+
+Decisions D1–D9 per GPU:
+
+| Decision | AMD GPU | NVIDIA GPU |
+| --- | --- | --- |
+| D1 budget | applies | applies |
+| D2 kernel list first | same list with an AMD header; the warp-operation kernel at 64 lanes; the tensor-core kernel as `MFMA` | as recorded |
+| D3 32-bit pointers | **not applicable**: AMD binaries use 64-bit addresses; the RV32 host passes 64-bit device pointers | as recorded |
+| D4 separate memory | applies | applies |
+| D5 correctness | the compiler is trusted; decoder against LLVM's disassembler, reference simulator against the host build | PTX interpreter and the host build |
+| D6 (two binaries since 2026-11-20) | not applicable (no reconvergence hardware) | as recorded |
+| D7 memory protocol | shared | shared |
+| D8 divide and square root | AMD's real instructions and sequences, with the precision AMD's manual states | exact in one unit, as recorded |
+| D9 checks per stage | applies | applies |
+
+The NVIDIA stage-7a work is kept and paused. Work continues in the
+[A7 record](2026-11-21-part3-a7-amd-software-foundation.md).
+
+## 2026-11-21 — Owner: back to NVIDIA only (replaces "two GPUs, AMD first")
+
+Replaces the previous section. Asked whether the AMD route is meaningfully
+simpler, the assessment was no: it removes the instruction-set design and
+the PTX translator, but adds a larger instruction set to match exactly
+(105+ opcodes in about 13 formats for eight kernels), a scalar unit with its
+own register file and matrix-result registers, 64-bit addresses on the
+32-bit host, a more involved launch format, thinner published measurements,
+and a source question: AMD's CDNA1 manual (downloaded 2026-11-21, 14
+December 2020 edition) opens with a specification agreement that limits
+its review to designing products that interface with an AMD product and
+forbids duplicating it; its content was not used. Doing both GPUs would
+also delay Volta behind a whole AMD GPU.
+
+The owner chose to return to NVIDIA only: the Part III stages, D1–D9 (D6 as
+replaced on 2026-11-20) and the stage 7 record stand as before the previous
+section. AMD remains a possible later option (as on 2026-11-10). Work
+resumes in the
+[stage 7 record](2026-11-20-part3-stage7-software-foundation.md) with the
+Volta-style reconvergence in the reference simulator, then the PTX
+translator (7b).
