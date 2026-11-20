@@ -157,3 +157,31 @@ barrier's count at issue and lowers it at write-back; an instruction
 waiting on a barrier issues when the count is zero. Part II's pipelined
 FP32 FMA (4 edges) fits the FFMA rule; IMAD's 5 cycles come from a
 multiplier pipeline built in 8b.
+
+## 2026-11-21 — 8b, first unit: the integer lane
+
+`gpu.lane.integer` (`GpuIntegerLane`, `include/modules/gpu/GpuLanes.hpp`):
+one combinational unit for IADD3, IMAD, LEA, LOP3, SHF, ISETP, IMNMX,
+POPC, FLO, SEL, FSEL, MOV and PLOP3, from named steps (Block level):
+DECODE, ADD3 (three negatable operands), LOGIC (an 8-input table per bit),
+FUNNEL (a 64-bit shifter with Volta's clamping), LEA, COMPARE (signed by
+flipping the sign bits), PREDICATE (ISETP's comparison and boolean
+combination; PLOP3's table), MULTIPLY (Part I's array multiplier, signed
+for IMAD.HI), POPCOUNT, LEADING_ONE (Part II's leading-zero counter) and
+RESULT. 31,691 parts at gate level; the compact form is its compiled gate
+list, as for Part II's units. FSEL sits here (a select) rather than in the
+FP32 lane.
+
+Tests (registry, labels `simulation;gpu`): `GpuIntegerLaneTest` sweeps 60
+random instructions per opcode (random valid modifiers, edge and random
+operands, random predicates) against `gpu::laneValue`, gates and compact,
+the compact form also against the gates (780 vectors, 52 s); a first
+standalone run with 150 per opcode (1,950 vectors) also passed.
+`GpuIntegerLaneScenarioTest` records 15 rows. `BuiltinComponentCatalogInventoryTest`
+lists the new type. `TestRegistryCoverageTest` was already failing on two
+ordering differences unrelated to the GPU (the array multiplier's scenarios
+and `RV32IMFCoreTest` in `tests/CMakeLists.txt`); the CMake lists now follow
+the registry's order and it passes.
+
+Not yet: delay tables for the new contract (regenerated once at the end of
+stage 8), a saved layout and the site page.

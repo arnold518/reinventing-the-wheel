@@ -766,14 +766,25 @@ endforeach()
 
 # The array multiplier and the array M unit (§ 5.1.1.6–5.1.1.7); their code
 # sits with the accelerator parts, where they were first built.
-foreach(test_name ArrayMultiplierTest ArrayMulDivUnitTest ArrayMultiplierWidth4ScenarioTest ArrayMulDivUnitWidth4ScenarioTest)
+foreach(test_name ArrayMultiplierTest ArrayMulDivUnitTest)
     add_test(NAME ${test_name} COMMAND SimulationTestRunner ${test_name})
     set_tests_properties(${test_name} PROPERTIES LABELS "simulation;rv32im" TIMEOUT 3600)
     list(APPEND SIMULATION_TESTS ${test_name})
 endforeach()
 
-# The accelerator parts (§ 6), after the computer system in the registry.
-foreach(test_name MacCellTest RequantizerTest SystolicArrayTest
+# The accelerator parts (§ 6), after the computer system in the registry;
+# the array multiplier's recorded scenarios sit between them (registry order).
+foreach(test_name MacCellTest RequantizerTest SystolicArrayTest)
+    add_test(NAME ${test_name} COMMAND SimulationTestRunner ${test_name})
+    set_tests_properties(${test_name} PROPERTIES LABELS "simulation;accelerator" TIMEOUT 3600)
+    list(APPEND SIMULATION_TESTS ${test_name})
+endforeach()
+foreach(test_name ArrayMultiplierWidth4ScenarioTest ArrayMulDivUnitWidth4ScenarioTest)
+    add_test(NAME ${test_name} COMMAND SimulationTestRunner ${test_name})
+    set_tests_properties(${test_name} PROPERTIES LABELS "simulation;rv32im" TIMEOUT 3600)
+    list(APPEND SIMULATION_TESTS ${test_name})
+endforeach()
+foreach(test_name
     MacCellScenarioTest RequantizerScenarioTest RequantizerPipelinedScenarioTest SystolicArrayWidth2ScenarioTest
     MatrixUnitTest MatrixUnitScenarioTest PipelinedBusTest AcceleratorMachineTest AcceleratorMachineScenarioTest)
     add_test(NAME ${test_name} COMMAND SimulationTestRunner ${test_name})
@@ -800,7 +811,7 @@ foreach(test_name
     FloatExecuteUnitScenarioTest DotProductUnit2ScenarioTest DotProductUnit4ScenarioTest
     DotProductUnitPipelined2ScenarioTest DotProductUnitPipelined4ScenarioTest
     TensorCore2ScenarioTest TensorCore4ScenarioTest FloatConvertWidenScenarioTest
-    FloatConvertNarrowScenarioTest RV32FInstructionOracleTest RV32IMFCoreTest FloatRegisterFileScenarioTest RV32IMFFiveStageCoreScenarioTest)
+    FloatConvertNarrowScenarioTest RV32FInstructionOracleTest FloatRegisterFileScenarioTest RV32IMFFiveStageCoreScenarioTest RV32IMFCoreTest)
     add_test(NAME ${test_name} COMMAND SimulationTestRunner ${test_name})
     set_tests_properties(${test_name} PROPERTIES LABELS "simulation;float" TIMEOUT 3600)
     list(APPEND SIMULATION_TESTS ${test_name})
@@ -822,6 +833,12 @@ list(APPEND SIMULATION_TESTS RV32IMMachineCoreProgramTest)
 add_test(NAME RV32IMFGateLevelTest COMMAND SimulationTestRunner RV32IMFGateLevelTest)
 set_tests_properties(RV32IMFGateLevelTest PROPERTIES LABELS "simulation;float;rv32f;slow" TIMEOUT 7200)
 list(APPEND SIMULATION_TESTS RV32IMFGateLevelTest)
+# The GPU hardware (Part III stage 8), after the RV32IMF tests in the registry.
+foreach(test_name GpuIntegerLaneTest GpuIntegerLaneScenarioTest)
+    add_test(NAME ${test_name} COMMAND SimulationTestRunner ${test_name})
+    set_tests_properties(${test_name} PROPERTIES LABELS "simulation;gpu" TIMEOUT 3600)
+    list(APPEND SIMULATION_TESTS ${test_name})
+endforeach()
 
 add_test(
     NAME VisualizerModuleBindingsTest

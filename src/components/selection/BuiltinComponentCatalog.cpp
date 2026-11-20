@@ -1,3 +1,4 @@
+#include "modules/gpu/GpuLanes.hpp"
 #include "modules/storage/RegisterFile.hpp"
 #include "modules/device/DeviceBus.hpp"
 #include "modules/composite/WordRecipes.hpp"
@@ -873,6 +874,7 @@ std::shared_ptr<ComponentCatalog> createBuiltinComponentCatalog() {
     arithmetic::registerArrayMultipliers(*catalog);
     accelerator::registerMatrixParts(*catalog);
     floating::registerFloatParts(*catalog);
+    gpu_hw::registerGpuParts(*catalog);
     rv32im::registerCore(*catalog);
     rv32imf::registerCore(*catalog);
     device::registerComponents(*catalog);

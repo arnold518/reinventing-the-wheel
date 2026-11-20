@@ -1,5 +1,6 @@
 #include "tests/AcceleratorTests.hpp"
 #include "tests/FloatTests.hpp"
+#include "tests/GpuTests.hpp"
 namespace circuit::rv32f_test { void appendRV32IMFTests(std::vector<TestRegistryEntry>&); }
 #include "tests/TestRegistry.hpp"
 #include "tests/RV32IMPhase3Tests.hpp"
@@ -233,6 +234,8 @@ void markVisualizable(
         // Programs on the new cores (the RV32IMF core; the RV32IM core as the machines build it).
         "RV32IMFRandomProgramTest", "RV32IMFDiscardTest", "RV32IMFCompiledProgramTest", "RV32IMMachineCoreProgramTest",
         "RV32IMFGateLevelTest",
+        // Part III: the GPU hardware.
+        "GpuIntegerLaneTest",
     };
     for (auto& entry : entries) {
         if (headless.count(entry.name) != 0) {
@@ -600,6 +603,7 @@ const std::vector<TestRegistryEntry>& getTestRegistry() {
         appendAcceleratorTests(entries);
         circuit::floating::test::appendFloatTests(entries);
         circuit::rv32f_test::appendRV32IMFTests(entries);
+        circuit::gpu_test::appendGpuTests(entries);
         attachComponentMetadata(entries);
         attachNonComponentMetadata(entries);
         markVisualizable(entries);
