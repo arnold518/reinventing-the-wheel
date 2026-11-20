@@ -5,6 +5,35 @@ what changed and why, what was verified, and any limits or deliberate
 omissions. Entries begin with adoption of this recording workflow; older
 history remains in Git and the archived reports.
 
+## 2026-11-22
+
+### Stage 8b–8f: the GPU's lane units and the minimal SIMT core
+
+- New parts (`include/modules/gpu`): `gpu.lane.integer` (combinational,
+  13 integer opcodes), `gpu.lane.fp32` (on Part II's pipelined FP32 FMA and
+  compare unit, 4 edges), `gpu.unit.slow` (divide and square root, 27
+  edges; converters, 1 edge), and `gpu.simt-core.w4.l2.r16` /
+  `.w8.l4.r32` (`GpuSimtCore`): one warp of the Pascal-style binary, one
+  instruction at a time, per-thread register files from
+  `storage.register-file`, an 8-entry reconvergence stack, constant bank
+  0, an instruction port and a data port; it reports a retirement per
+  instruction, DONE, ERROR and `FAULT_CAUSE`.
+- Translator: a loop exit is now a guarded `BRK` (as real compilers emit
+  it); before, each distinct trip count pushed a stack entry and Collatz
+  overflowed the core's stack at W 8. Reference §11.
+- Tests (registry): `GpuIntegerLaneTest` and its scenario,
+  `GpuFloatLaneTest`, `GpuSlowUnitTest` (each lane against
+  `gpu::laneValue` or the float reference), `GpuSimtCoreTest` (seven
+  translated kernels, both sizes, compact; memory and every warp's
+  retirement sequence equal the reference simulator's) and
+  `GpuSimtCoreGateLevelTest` (SAXPY and Collatz on the gate-level W 4
+  core; label `slow`). All passed: the core tests as one 54-minute run
+  before being split in two; the split was checked by the registry and
+  catalog tests. Cycle counts in the stage 8 record.
+- Not done yet: delay tables for the new parts (until then they have none),
+  scenarios, layouts, the site page, the WebAssembly check. The full suite
+  was not run.
+
 ## 2026-11-21
 
 ### Stage 8 planned; 8a: one owner of the per-lane meaning, a retirement trace

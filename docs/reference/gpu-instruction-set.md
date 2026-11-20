@@ -408,7 +408,10 @@ turns one PTX kernel into either binary, as `ptxas` does:
    reconvergence point gets no marks of its own.
    - Pascal-style: `SSY join` before the branch, `SYNC` on every edge into
      the join from inside the branch's region; `PBK exit` in a stub before
-     the loop header, `BRK` on every edge leaving the loop. When a loop's
+     the loop header, `BRK` on every edge leaving the loop; a conditional
+     branch with a loop exit on one side becomes a guarded `BRK` and an
+     unconditional branch (`@!P0 BRK; BRA head`), so leaving the loop pushes
+     no stack entry for a divergent branch. When a loop's
      exit is also the join of a branch around the loop (clang's zero-trip
      check), `BRK` leads to a stub holding that branch's `SYNC`.
    - Volta-style: `BSSY Bn, join` before the branch or in the loop's stub,

@@ -293,7 +293,16 @@ work state changes. Keep dated decisions and validation results in
   running translated kernels). LEA, IMNMX, FSEL, PLOP3 became fixed 4-cycle
   instructions. 8a done: one owner of the per-lane meaning
   (`gpu::laneValue`) and a retirement trace from the reference simulator.
-  Next: 8b, the lane units.
+  8b done: the integer lane, the FP32 lane and the slow unit
+  (`gpu.lane.integer`, `gpu.lane.fp32`, `gpu.unit.slow`). 8c–8f done
+  (2026-11-22): `GpuSimtCore` at (4, 2, 16) and (8, 4, 32) runs the seven
+  stage 8 kernels equal to the reference simulator (memory and every
+  warp's retirement sequence), compact at both sizes
+  (`GpuSimtCoreTest`) and at gate level for SAXPY and Collatz
+  (`GpuSimtCoreGateLevelTest`, slow). The translator now emits loop exits
+  as guarded `BRK`. Next: delay tables for the new parts, scenarios and
+  layouts, the site page, the WebAssembly check. Delay tables not yet
+  generated; the full suite not run.
 - [Part III stage 7: software foundation](records/2026-11-20-part3-stage7-software-foundation.md)
   (open, 2026-11-20): the starting kernel list is agreed (ten kernels from
   vector add to MLP/CNN inference; it can and will grow). The instruction

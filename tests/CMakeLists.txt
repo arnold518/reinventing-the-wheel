@@ -834,11 +834,14 @@ add_test(NAME RV32IMFGateLevelTest COMMAND SimulationTestRunner RV32IMFGateLevel
 set_tests_properties(RV32IMFGateLevelTest PROPERTIES LABELS "simulation;float;rv32f;slow" TIMEOUT 7200)
 list(APPEND SIMULATION_TESTS RV32IMFGateLevelTest)
 # The GPU hardware (Part III stage 8), after the RV32IMF tests in the registry.
-foreach(test_name GpuIntegerLaneTest GpuIntegerLaneScenarioTest GpuFloatLaneTest GpuSlowUnitTest)
+foreach(test_name GpuIntegerLaneTest GpuIntegerLaneScenarioTest GpuFloatLaneTest GpuSlowUnitTest GpuSimtCoreTest)
     add_test(NAME ${test_name} COMMAND SimulationTestRunner ${test_name})
     set_tests_properties(${test_name} PROPERTIES LABELS "simulation;gpu" TIMEOUT 3600)
     list(APPEND SIMULATION_TESTS ${test_name})
 endforeach()
+add_test(NAME GpuSimtCoreGateLevelTest COMMAND SimulationTestRunner GpuSimtCoreGateLevelTest)
+set_tests_properties(GpuSimtCoreGateLevelTest PROPERTIES LABELS "simulation;gpu;slow" TIMEOUT 7200)
+list(APPEND SIMULATION_TESTS GpuSimtCoreGateLevelTest)
 
 add_test(
     NAME VisualizerModuleBindingsTest

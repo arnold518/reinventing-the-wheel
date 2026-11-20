@@ -160,6 +160,7 @@ set(CORE_LOGIC_SOURCES
     src/modules/accelerator/MatrixParts.cpp
     src/fp/FloatReference.cpp
     src/modules/gpu/GpuLanes.cpp
+    src/modules/gpu/GpuCore.cpp
     src/tests/GpuTests.cpp
     src/gpu/GpuIsa.cpp
     src/gpu/GpuAssembler.cpp
@@ -366,6 +367,7 @@ configure_file(${PROJECT_BINARY_DIR}/generated/AcceleratorPrograms.generated.hpp
                ${PROJECT_BINARY_DIR}/generated/AcceleratorPrograms.generated.hpp COPYONLY)
 
 add_library(SimulatorLib STATIC ${CORE_LOGIC_SOURCES})
+target_compile_definitions(SimulatorLib PRIVATE GPU_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/gpu")
 
 # Make the include directory available to any target that links this library.
 target_include_directories(SimulatorLib PUBLIC

@@ -8,6 +8,12 @@
 #include "gpu/GpuAssembler.hpp"
 #include "gpu/GpuLaneValue.hpp"
 #include "modules/gpu/GpuLanes.hpp"
+#include "modules/gpu/GpuCore.hpp"
+#include "gpu/GpuReferenceSimulator.hpp"
+#include "gpu/Ptx.hpp"
+#include "gpu/PtxTranslator.hpp"
+#include <cstdlib>
+#include <fstream>
 #include "tests/ComponentTestModel.hpp"
 #include "tests/SettledSweep.hpp"
 #include "tests/TestHelpers.hpp"
@@ -225,6 +231,215 @@ void slowUnitSweep(unsigned operations) {
     }
 }
 
+// ---- the SIMT core: kernels warp by warp against the reference simulator ----
+
+std::string readText(const std::string& path) {
+    std::ifstream in(path);
+    if (!in) throw std::runtime_error("cannot read " + path);
+    std::stringstream s;
+    s << in.rdbuf();
+    return s.str();
+}
+
+struct Retired {
+    uint32_t pc;
+    uint64_t exec;
+    bool operator==(const Retired&) const = default;
+};
+
+// One clock period with time for the core's longest paths to settle.
+void tick(circuit::accelerator::test::Rig& rig) {
+    for (uint64_t level : {0u, 1u, 0u}) {
+        rig.drive({{"CLK", level}});
+        rig.sim.advanceAndRecord(rig.now += 9000);
+    }
+}
+
+// Runs every warp of the launch on a core, one after another; returns the
+// retirements per (block, warp) and the cycles taken.
+uint64_t runOnCore(circuit::accelerator::test::Rig& rig, size_t W, const Program& program, const KernelLaunch& launch, GlobalMemory& mem,
+                   std::map<std::pair<uint64_t, unsigned>, std::vector<Retired>>& trace) {
+    std::mt19937 rng(5);
+    // Constant bank 0 as the reference simulator fills it.
+    std::vector<uint32_t> bank(128, 0);
+    bank[0] = launch.block.x; bank[1] = launch.block.y; bank[2] = launch.block.z;
+    bank[3] = launch.grid.x; bank[4] = launch.grid.y; bank[5] = launch.grid.z;
+    bank[CONST_STACK_POINTER / 4] = launch.localBytesPerThread;
+    for (size_t i = 0; i * 4 < launch.params.size(); ++i) {
+        uint32_t v = 0;
+        std::memcpy(&v, launch.params.data() + 4 * i, std::min<size_t>(4, launch.params.size() - 4 * i));
+        bank[CONST_PARAMS / 4 + i] = v;
+    }
+    uint64_t cycles = 0;
+    const uint64_t threadsPerBlock = launch.block.count();
+    for (uint32_t bz = 0; bz < launch.grid.z; ++bz)
+        for (uint32_t by = 0; by < launch.grid.y; ++by)
+            for (uint32_t bx = 0; bx < launch.grid.x; ++bx)
+                for (uint64_t first = 0; first < threadsPerBlock; first += W) {
+                    const uint64_t blockLinear = (uint64_t(bz) * launch.grid.y + by) * launch.grid.x + bx;
+                    auto& retired = trace[{blockLinear, unsigned(first / W)}];
+                    rig.drive({{"RST", 1}, {"VALID_THREADS", 0}});
+                    tick(rig);
+                    rig.drive({{"RST", 0}});
+                    for (size_t i = 0; i < bank.size(); ++i)
+                        if (bank[i] || i < 6) {
+                            rig.drive({{"CONST_WE", 1}, {"CONST_ADDR", i}, {"CONST_DATA", bank[i]}});
+                            tick(rig);
+                        }
+                    rig.drive({{"CONST_WE", 0}});
+                    std::map<std::string, uint64_t> ids = {{"CTAID_X", bx}, {"CTAID_Y", by}, {"CTAID_Z", bz}};
+                    uint64_t valid = 0;
+                    for (size_t t = 0; t < W; ++t) {
+                        const uint64_t i = first + t;
+                        if (i < threadsPerBlock) valid |= uint64_t(1) << t;
+                        ids["TID_X_" + std::to_string(t)] = i % launch.block.x;
+                        ids["TID_Y_" + std::to_string(t)] = (i / launch.block.x) % launch.block.y;
+                        ids["TID_Z_" + std::to_string(t)] = i / (uint64_t(launch.block.x) * launch.block.y);
+                    }
+                    rig.drive(ids);
+                    std::vector<std::vector<uint8_t>> local(W, std::vector<uint8_t>(launch.localBytesPerThread, 0));
+                    rig.drive({{"VALID_THREADS", valid}});
+                    int waitLeft = -1;
+                    for (uint64_t c = 0;; ++c) {
+                        if (c > 200000) throw std::runtime_error("GpuSimtCore: no DONE after 200,000 cycles");
+                        if (rig.out("ERROR")) {
+                            std::ostringstream e;
+                            e << "GpuSimtCore: fault at pc 0x" << std::hex << rig.out("INST_ADDR") << ", cause bits 0x" << rig.out("FAULT_CAUSE")
+                              << std::dec << ", block " << blockLinear << " warp " << first / W << ", after " << retired.size() << " retirements";
+                            throw std::runtime_error(e.str());
+                        }
+                        if (rig.out("DONE")) break;
+                        const uint64_t at = rig.out("INST_ADDR") / 16;
+                        Word128 w{};
+                        if (at < program.instructions.size()) w = encode(program.instructions[at]);
+                        std::map<std::string, uint64_t> in = {{"INST_LO", w.lo}, {"INST_HI", w.hi}, {"MEM_READY", 0}, {"MEM_DATA_IN", 0}};
+                        rig.drive(in);
+                        if (rig.out("MEM_REQ")) {
+                            if (waitLeft < 0) waitLeft = int(rng() % 3);
+                            if (waitLeft-- == 0) {
+                                waitLeft = -1;
+                                static const unsigned sizes[] = {1, 1, 2, 2, 4, 8, 16, 0};
+                                const unsigned bytes = sizes[rig.out("MEM_SIZE")];
+                                const uint32_t addr = uint32_t(rig.out("MEM_ADDR"));
+                                const bool isLocal = rig.out("MEM_SPACE") == 1;
+                                const unsigned thread = unsigned(rig.out("MEM_THREAD"));
+                                uint8_t* p;
+                                if (isLocal) {
+                                    if (addr + bytes > local[thread].size()) throw std::runtime_error("core: local access out of range");
+                                    p = local[thread].data() + addr;
+                                } else {
+                                    if (uint64_t(addr) + bytes > mem.size()) throw std::runtime_error("core: global access out of range");
+                                    p = mem.bytes().data() + addr;
+                                }
+                                uint32_t data = 0;
+                                if (rig.out("MEM_WRITE")) {
+                                    const uint32_t v = uint32_t(rig.out("MEM_DATA_OUT"));
+                                    std::memcpy(p, &v, bytes);
+                                } else {
+                                    std::memcpy(&data, p, bytes);
+                                }
+                                rig.drive({{"MEM_READY", 1}, {"MEM_DATA_IN", data}});
+                            }
+                        } else {
+                            waitLeft = -1;
+                        }
+                        if (rig.out("RETIRE")) retired.push_back({uint32_t(rig.out("RETIRE_PC")), rig.out("RETIRE_EXEC")});
+                        tick(rig);
+                        ++cycles;
+                    }
+                }
+    return cycles;
+}
+
+struct CoreKernel {
+    std::string file, kernel;
+    Dim3 grid, block;
+    std::function<void(GlobalMemory&, KernelLaunch&)> setup;
+};
+
+void coreKernels(size_t W, size_t L, size_t R, bool compact, const std::vector<CoreKernel>& kernels) {
+    circuit::accelerator::test::Rig rig(families::gpuSimtCore(W, L, R), compact);
+    const char* filter = std::getenv("GPU_CORE_FILTER"); // e.g. "8:collatz_steps"
+    for (const auto& k : kernels) {
+        if (filter && std::string(filter) != std::to_string(W) + ":" + k.kernel) continue;
+        const auto module = ptx::parse(readText(std::string(GPU_FIXTURE_DIR) + "/" + k.file + ".ptx"));
+        const auto tk = translate(module.kernel(k.kernel), {Binary::Pascal});
+        GlobalMemory base(1 << 16);
+        KernelLaunch launch;
+        launch.grid = k.grid;
+        launch.block = k.block;
+        k.setup(base, launch);
+        launch.sharedBytes = tk.sharedBytes;
+        launch.localBytesPerThread = tk.localBytesPerThread;
+        // The reference: same binary, same warp size.
+        GlobalMemory reference = base;
+        std::map<std::pair<uint64_t, unsigned>, std::vector<Retired>> want, got;
+        ReferenceOptions o;
+        o.warpSize = unsigned(W);
+        o.onRetire = [&](const Retirement& r) {
+            const uint64_t blockLinear = (uint64_t(r.block[2]) * launch.grid.y + r.block[1]) * launch.grid.x + r.block[0];
+            want[{blockLinear, r.warp}].push_back({r.pc, r.exec});
+        };
+        const RunStats rs = runKernel(tk.program, launch, reference, o);
+        GlobalMemory onCore = base;
+        const uint64_t cycles = runOnCore(rig, W, tk.program, launch, onCore, got);
+        require(onCore.bytes() == reference.bytes(), "GpuSimtCore " + k.kernel + ": GPU memory differs from the reference simulator's");
+        require(got == want, "GpuSimtCore " + k.kernel + ": the retired instructions differ from the reference simulator's");
+        std::cout << "GpuSimtCore<" << W << "," << L << "," << R << "> " << (compact ? "compact" : "gates") << " " << k.kernel << ": "
+                  << rs.warpInstructions << " warp instructions, " << cycles << " cycles\n";
+    }
+}
+
+std::vector<CoreKernel> stageEightKernels(bool small) {
+    auto floats = [](GlobalMemory& m, size_t n, uint32_t seed, float scale) {
+        std::mt19937 rng(seed);
+        std::uniform_real_distribution<float> d(-scale, scale);
+        std::vector<float> v(n);
+        for (auto& x : v) x = d(rng);
+        const uint32_t a = m.allocate(uint32_t(4 * n));
+        m.store(a, v);
+        return a;
+    };
+    std::vector<CoreKernel> ks;
+    const uint32_t n = small ? 10 : 40;
+    ks.push_back({"vector_add", "saxpy", {1, 1, 1}, {n + 2, 1, 1}, [=](GlobalMemory& m, KernelLaunch& l) {
+                      const uint32_t x = floats(m, n, 1, 4), y = floats(m, n, 2, 4);
+                      l.param(1.5f).param(x).param(y).param(int32_t(n));
+                  }});
+    ks.push_back({"divergent", "collatz_steps", {1, 1, 1}, {n, 1, 1}, [=](GlobalMemory& m, KernelLaunch& l) {
+                      std::vector<int32_t> v(n);
+                      for (uint32_t i = 0; i < n; ++i) v[i] = int32_t(i * 7 + 1);
+                      const uint32_t a = m.allocate(4 * n);
+                      m.store(a, v);
+                      l.param(a).param(int32_t(n));
+                  }});
+    if (small) return ks;
+    ks.push_back({"divergent", "if_else", {1, 1, 1}, {n, 1, 1}, [=](GlobalMemory& m, KernelLaunch& l) {
+                      std::vector<int32_t> v(n);
+                      for (uint32_t i = 0; i < n; ++i) v[i] = int32_t(i * 37) - 400;
+                      const uint32_t a = m.allocate(4 * n);
+                      m.store(a, v);
+                      l.param(a).param(int32_t(n));
+                  }});
+    ks.push_back({"normalize", "normalize4", {1, 1, 1}, {12, 1, 1}, [=](GlobalMemory& m, KernelLaunch& l) {
+                      const uint32_t v = floats(m, 4 * 10, 3, 5);
+                      l.param(v).param(int32_t(10));
+                  }});
+    ks.push_back({"mlp_cnn", "dense", {1, 1, 1}, {8, 1, 1}, [=](GlobalMemory& m, KernelLaunch& l) {
+                      const uint32_t W_ = floats(m, 6 * 5, 4, 1), x = floats(m, 5, 5, 1), b = floats(m, 6, 6, 1), y = m.allocate(4 * 6);
+                      l.param(W_).param(x).param(b).param(y).param(int32_t(5)).param(int32_t(6)).param(int32_t(1));
+                  }});
+    ks.push_back({"mlp_cnn", "conv3x3_relu", {1, 1, 1}, {16, 1, 1}, [=](GlobalMemory& m, KernelLaunch& l) {
+                      const uint32_t img = floats(m, 5 * 6, 7, 1), k = floats(m, 9 * 2, 8, 1), b = floats(m, 2, 9, 1), out = m.allocate(4 * 2 * 3 * 4);
+                      l.param(img).param(int32_t(5)).param(int32_t(6)).param(k).param(b).param(out).param(int32_t(2));
+                  }});
+    ks.push_back({"stencil", "stencil5", {1, 1, 1}, {12, 1, 1}, [=](GlobalMemory& m, KernelLaunch& l) {
+                      const uint32_t in = floats(m, 12, 10, 1), out = m.allocate(4 * 12);
+                      l.param(in).param(out).param(int32_t(12)).param(int32_t(2)).param(int32_t(2));
+                  }});
+    return ks;
+}
+
 void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
     entries.push_back({"GpuIntegerLaneTest", "GpuIntegerLaneTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] { return std::make_unique<CheckCase>("GpuIntegerLaneTest", [] { integerLaneSweep(60); }); }, false});
@@ -236,6 +451,23 @@ void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
         [] { return std::make_unique<CheckCase>("GpuFloatLaneTest", [] { floatLaneSweep(400); }); }, false});
     entries.push_back({"GpuSlowUnitTest", "GpuSlowUnitTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] { return std::make_unique<CheckCase>("GpuSlowUnitTest", [] { slowUnitSweep(150); }); }, false});
+    entries.push_back({"GpuSimtCoreTest", "GpuSimtCoreTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
+        [] {
+            return std::make_unique<CheckCase>("GpuSimtCoreTest", [] {
+                coreKernels(4, 2, 16, true, stageEightKernels(false));
+                coreKernels(8, 4, 32, true, stageEightKernels(false));
+            });
+        },
+        false});
+    // The same check on the gate-level core: the two small kernels (about 25
+    // minutes; label "slow").
+    entries.push_back({"GpuSimtCoreGateLevelTest", "GpuSimtCoreGateLevelTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
+        [] {
+            return std::make_unique<CheckCase>("GpuSimtCoreGateLevelTest", [] {
+                coreKernels(4, 2, 16, false, stageEightKernels(true));
+            });
+        },
+        false});
 }
 
 } // namespace circuit::gpu_test

@@ -417,6 +417,21 @@ the `.forms` files it writes beside them (the lists of PTX forms).
 `tools/gpu/kernels/build-kernel.sh KERNEL.cu OUT_DIR BUILD_DIR` builds one
 kernel to both binaries' assembly with `gpu_translate`.
 
+The GPU hardware (stage 8, `include/modules/gpu`) is checked by registry
+tests with the labels `simulation` and `gpu`:
+
+| Test | What it runs |
+| --- | --- |
+| `GpuIntegerLaneTest` | The integer lane against `gpu::laneValue`: 60 random instructions per opcode (random modifiers, operands and predicates), gates and compact |
+| `GpuIntegerLaneScenarioTest` | The integer lane's recorded scenario (`contract` profile) |
+| `GpuFloatLaneTest` | The FP32 lane against `gpu::laneValue`: 400 random FADD, FMUL, FFMA, FSETP and FMNMX instructions (special values included), one issued every edge, each result exactly 4 edges later; gates and compact |
+| `GpuSlowUnitTest` | The slow unit against `gpu::laneValue`: 150 random FDIV, FSQRT, MUFU.RCP, MUFU.SQRT, I2F and F2I operations, one at a time (START, wait for DONE, TAKE frees the unit); gates and compact |
+| `GpuSimtCoreTest` | The core at (W 4, L 2, R 16) and (W 8, L 4, R 32), compact children: seven translated kernels (SAXPY, Collatz, if/else, normalize, dense, convolution, stencil) warp by warp, the test bench as instruction and data memory (0–2 random waits); GPU memory and each warp's retirement sequence must equal the reference simulator's |
+| `GpuSimtCoreGateLevelTest` | The same check on the gate-level W 4 core for SAXPY and Collatz with 10 threads; label `slow` (before the split the two core tests took 54 min together) |
+
+`GPU_CORE_FILTER=W:kernel` (for example `8:collatz_steps`) runs one kernel
+at one warp size; a fault is named on the core's `FAULT_CAUSE` output.
+
 ### Timing profiles
 
 The native suite runs under the `unit` timing profile (the code default:

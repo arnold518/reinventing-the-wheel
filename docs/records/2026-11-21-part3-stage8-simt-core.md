@@ -11,7 +11,13 @@ Pascal-style binary (docs/reference/gpu-instruction-set.md), with the
 mask stack; "ends with divergent kernels on hardware". The plan below is
 agreed (decisions of 2026-11-21). 8a is done: the per-lane meaning has
 one owner (`gpu::laneValue`) and the reference simulator records a
-retirement trace. Next: 8b, the lane units.
+retirement trace. 8b is done: the integer lane, the FP32 lane and the slow
+unit. 8c–8f are built and pass (2026-11-22): `GpuSimtCore` at (W 4, L 2,
+R 16) and (W 8, L 4, R 32) runs the seven stage 8 kernels with GPU memory
+and every warp's retirement sequence equal to the reference simulator's,
+in compact form at both sizes and at gate level (W 4, SAXPY and Collatz).
+Remaining for stage 8: delay tables for the new parts, scenarios and
+saved layouts, the site page, the WebAssembly check.
 
 ## 2026-11-21 — Plan (proposal)
 
@@ -215,3 +221,122 @@ list uses them.
 
 `GpuSlowUnitTest` (registry): 150 random operations against
 `gpu::laneValue`, at gates and compact: passed (57 s).
+
+## 2026-11-21 — 8c–8f: the core's structure (design decisions)
+
+Decided while building (my choices; each stated so it can be revisited):
+
+- **One instruction at a time.** The stage-8 core issues a warp instruction,
+  completes it (every pass, every slow-unit and memory operation, every
+  write-back), then fetches the next, no earlier than its stall count
+  allows. Results are therefore always ready before any later instruction
+  reads them, so the dependency barriers need no counters yet. This is the
+  roadmap's split: stage 9 brings the scheduler and the scoreboard, and with
+  them overlapped issue under the stall counts and barriers. (As the RV32I
+  path went from a single-cycle core to a pipeline.) Consequence: cycle
+  counts are longer than the reference simulator's; results and the order
+  of retired instructions are the same.
+- **Register files per thread** from the existing `storage.register-file`
+  family (32-bit words, up to 32 registers, gates and a compact form that
+  computes on host values): two copies per thread written together, so
+  three operands read in one cycle (replication, a real register-file
+  technique). Every thread's registers are readable at once, which SHFL's
+  crossbar uses. Instances: W 4, L 2, R 16 at gates; W 32, L 16, R 32
+  compact (32 registers covers the kernel list, which needs at most 19;
+  Volta's 255 comes with the banked SRAM file of stage 9).
+- **Passes:** each pass runs L threads through L integer and L FP32 lanes;
+  W / L passes per instruction. One slow unit serves the executing threads
+  in turn.
+- **Interfaces of the stage-8 core** (the test bench plays the rest of the
+  machine until the command processor and the SM memory exist): an
+  instruction port (address out, 128-bit word in, same cycle, as an
+  instruction ROM); a data port (request with address, space, size, data
+  and thread; ready and read data back after any number of cycles; global
+  and local memory); a constant port to fill constant bank 0 before launch;
+  per-thread thread numbers and the block number as inputs.
+- **Not in the stage-8 core:** shared memory and BAR.SYNC across warps (one
+  warp), atomics, 64- and 128-bit loads and stores, MUFU's transcendental
+  functions, the Volta-style binary (stage 13). An instruction it does not
+  execute stops the core with an error output.
+
+## 2026-11-21 — 8c–8f built: the core and its test bench
+
+`gpu.simt-core.w4.l2.r16` and `gpu.simt-core.w8.l4.r32`
+(`GpuSimtCore<W,L,R>`, `include/modules/gpu/GpuCore.hpp`), structural, its
+children selectable (lanes and slow unit: gates or compiled gate lists;
+register files: gates or host values):
+
+- state: a 7-state controller (idle, fetch, execute, pop, stall, done,
+  fault), PC, the 128-bit instruction register, active and exited masks,
+  an 8-entry reconvergence stack (kind, pc, mask) with its pointer, a step
+  counter, the slow unit's phase, a stall counter and a cycle counter (for
+  `SR_CLOCKLO`), and seven predicates per thread;
+- storage: per thread two `storage.register-file` copies (32-bit, R words,
+  writable R0), written together, read for Ra and B (copy A) and Rc (copy
+  B); constant bank 0 as four 32-word files (bytes 0–511), filled through
+  the constant port, read uniformly for B's constant and per thread for
+  LDC;
+- execution: L integer and L FP32 lanes, pass by pass; the slow unit and
+  the data port thread by thread (skipping threads whose guard is false);
+  S2R, SHFL (PTX's rule, a crossbar over the warp) and VOTE for all threads
+  at once; control in one cycle (BRA with divergence, EXIT, SSY, PBK, SYNC,
+  BRK, BAR within the one warp, NOP, MEMBAR), popping one entry per cycle;
+- outputs a retirement per completed instruction (pc, executing threads)
+  for comparison with the reference simulator, DONE and a fault output
+  (unsupported instruction, register beyond R, constant outside bytes
+  0–511, 64/128-bit memory, shared-window address, MUFU's other functions,
+  stack overflow or misuse, BAR in divergent code).
+
+`GpuSimtCoreTest` (registry): the translated Pascal-style kernels
+(SAXPY, Collatz, if/else, normalize, dense, convolution, stencil) launched
+warp by warp on the core, the test bench playing instruction memory and a
+data memory answering after 0–2 random waits; GPU memory and each warp's
+retirement sequence must equal the reference simulator's (same binary, same
+warp size).
+
+## 2026-11-22 — First runs of the core; a translator fix
+
+First run (`build-accel`, compact children): all seven kernels at W 4, L 2,
+R 16 left GPU memory and every warp's retirement sequence equal to the
+reference simulator's (SAXPY 1,156 cycles, Collatz 27,895, if/else 1,042,
+normalize 1,930, dense 871, convolution 4,785, stencil 1,809; 13 min 54 s
+for the whole test including what follows). At W 8 SAXPY passed and Collatz
+faulted: a control fault (the core's new `FAULT_CAUSE` output names it),
+the reconvergence stack overflowing. The translator ended the loop with a
+conditional back edge falling through to `BRK`; in the Pascal-style
+binary every iteration in which some threads left pushed a divergent
+branch's entry, one per distinct trip count (about 10 entries for 8
+threads, more than the core's 8; 6 at W 4). Real compilers emit the exit as
+a guarded `BRK`, so the translator now does: a conditional branch with a
+loop exit (BRK alone) on one side and nothing on the other becomes
+`@g BRK` plus the branch to the other side. `GpuKernelListTest`,
+`GpuReferenceSimulatorTest` and `GpuAssemblerTest` pass with it. Also: a
+faulting BRA no longer moves the PC (the fault report now shows the
+faulting instruction).
+
+## 2026-11-22 — The core passes at both sizes and at gate level
+
+Rerun after the translator fix (`build-accel`, one job, capped at 2.1 GB):
+`GpuSimtCoreTest` passed. Every launch left GPU memory and every warp's
+retirement sequence equal to the reference simulator's.
+
+| Kernel | W4 L2 R16 compact: warp instr. / cycles | W8 L4 R32 compact | W4 gates |
+|---|---|---|---|
+| saxpy | 218 / 1,156 | 113 / 716 | 63 / 324 (10 elements) |
+| collatz_steps | 7,061 / 29,786 | 4,496 / 19,029 | 844 / 3,577 (10 threads) |
+| if_else | 210 / 1,042 | 105 / 602 | — |
+| normalize4 | 90 / 1,930 | 60 / 1,868 | — |
+| dense | 164 / 859 | 82 / 515 | — |
+| conv3x3_relu | 600 / 4,785 | 300 / 3,477 | — |
+| stencil5 | 358 / 1,800 | 240 / 1,394 | — |
+
+Collatz, dense and stencil differ from the first run's cycles because the
+translator change rewrote their loop exits (Collatz now runs more warp
+instructions at W 4, but no longer overflows the stack at W 8). The whole
+run took 54 min 3 s, close to the CTest limit of one hour, so the
+gate-level part is now its own registry test, `GpuSimtCoreGateLevelTest`
+(label `slow`, limit two hours); `GpuSimtCoreTest` keeps the compact runs.
+The split itself was checked by `TestRegistryCoverageTest`,
+`ComponentCatalogSelectionTest`, `BuiltinComponentCatalogInventoryTest`
+and `VisualizerScenarioCatalogTest` (pass); the two halves were not rerun
+separately after the split (the code they run is unchanged).

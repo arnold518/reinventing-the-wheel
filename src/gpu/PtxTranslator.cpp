@@ -1145,7 +1145,7 @@ struct Translator {
         if (code.empty()) return true;
         const Op op = code.back().op;
         const bool guarded = code.back().guard != VPT;
-        if (op == Op::SYNC || op == Op::BRK) return false;
+        if (op == Op::SYNC || (op == Op::BRK && !guarded)) return false;
         if ((op == Op::BRA || op == Op::EXIT) && !guarded) return false;
         return true;
     }
@@ -1307,6 +1307,18 @@ struct Translator {
                     e.comment = term.text;
                     mb.code.push_back(e);
                     go(t, true);
+                } else if (const auto tActs = edgeActions(i, t), fActs = edgeActions(i, f);
+                           !volta() && ((tActs.size() == 1 && tActs[0].op == Op::BRK && fActs.empty()) ||
+                                        (fActs.size() == 1 && fActs[0].op == Op::BRK && tActs.empty()))) {
+                    // A loop exit on one side: the leaving threads BRK under the guard
+                    // (no stack entry for a divergent branch), the others go on.
+                    const bool targetLeaves = !tActs.empty();
+                    VI brk = targetLeaves ? tActs[0] : fActs[0];
+                    brk.guard = g;
+                    brk.guardNeg = targetLeaves ? term.guardNegated : !term.guardNegated;
+                    brk.comment = term.text;
+                    mb.code.push_back(brk);
+                    go(targetLeaves ? f : t, true);
                 } else {
                     auto acts = edgeActions(i, t);
                     std::string label = labelOf(i, t);
@@ -1393,8 +1405,11 @@ struct Translator {
             if (guarded) s.push_back(i + 1);
             break;
         case Op::SYNC:
+            s.push_back(label(v.target));
+            break;
         case Op::BRK:
             s.push_back(label(v.target));
+            if (guarded) s.push_back(i + 1);
             break;
         case Op::SSY:
         case Op::PBK:

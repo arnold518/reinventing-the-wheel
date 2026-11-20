@@ -510,6 +510,8 @@ void BuiltinComponentCatalogInventoryTest::verifyResults() {
     expected_types.insert("GpuIntegerLane");
     expected_types.insert("GpuFloatLane");
     expected_types.insert("GpuSlowUnit");
+    expected_types.insert("GpuSimtCore<4,2,16>");
+    expected_types.insert("GpuSimtCore<8,4,32>");
     expected_types.insert("DotProductUnit<2>");expected_types.insert("DotProductUnit<4>");
     expected_types.insert("DotProductUnitPipelined<2>");expected_types.insert("DotProductUnitPipelined<4>");
     expected_types.insert("TensorCore<2,2,2>");expected_types.insert("TensorCore<4,4,4>");

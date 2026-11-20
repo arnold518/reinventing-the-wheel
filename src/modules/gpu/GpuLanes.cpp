@@ -6,6 +6,7 @@
 #include "gpu/GpuIsa.hpp"
 #include "modules/composite/ArrayMultiplier.hpp"
 #include "modules/float/FloatUnits.hpp"
+#include "modules/gpu/GpuCore.hpp"
 
 namespace circuit::gpu_hw {
 
@@ -588,6 +589,8 @@ void registerGpuParts(ComponentCatalog& c) {
     registerBehavioral(c, circuit::families::gpuFloatLane(), "GpuFloatLaneTest", "GpuFloatLaneTest");
     registerStructural(c, circuit::families::gpuSlowUnit(), "GpuSlowUnitTest", "clock-boundary");
     registerBehavioral(c, circuit::families::gpuSlowUnit(), "GpuSlowUnitTest", "GpuSlowUnitTest");
+    registerStructural(c, circuit::families::gpuSimtCore(4, 2, 16), "GpuSimtCoreTest", "clock-boundary");
+    registerStructural(c, circuit::families::gpuSimtCore(8, 4, 32), "GpuSimtCoreTest", "clock-boundary");
 }
 
 } // namespace circuit::gpu_hw
