@@ -395,6 +395,25 @@ and Clang evaluate in different orders (equal part lists, different
 wiring behind the names); write each part-building call as its own
 statement.
 
+### GPU checks (Part III)
+
+The GPU's reference model (`include/gpu`, contract in
+`docs/reference/gpu-instruction-set.md`) has the CTest labels `gpu` and
+`reference`:
+
+```sh
+ctest --test-dir build-cleanup -L '^gpu$' -j1 --output-on-failure
+```
+
+| Test | What it runs |
+| --- | --- |
+| `GpuAssemblerTest` | Volta's FFMA word from Jia et al. 2018 encodes bit for bit; a program using every opcode, 200 random instructions per opcode and the reference page's examples survive encode → decode and disassemble → assemble unchanged; malformed text and words are rejected. Under a second |
+| `GpuReferenceSimulatorTest` | The reference simulator: 45 single-instruction cases on 64 lanes of edge and random values against the host and the float reference; SAXPY with full control bits under the dependency check; if/else and a Collatz loop (`BRK`) at warp sizes 32 and 8; a shared-memory reduction with `BAR.SYNC`; a histogram with shared and global atomics; warp shuffles and ballot; local memory; load sizes, register pairs, generic addresses, register-indexed constants and atomics in lane order; 16 error cases (each kind of dependency violation, bad memory accesses, the wrong binary's instructions, stack misuse, an endless loop). Under a second |
+
+The kernel list (`tools/gpu/kernels`) is compiled to PTX by
+`tools/gpu/kernels/compile-ptx.sh OUT_DIR` (needs `clang-18`); no test
+runs it yet.
+
 ### Timing profiles
 
 The native suite runs under the `unit` timing profile (the code default:

@@ -296,8 +296,13 @@ work state changes. Keep dated decisions and validation results in
   against Jia et al. 2018 and the Volta Tuning Guide. The ten kernels are
   in `tools/gpu/kernels/` and compile with `clang-18` to 67 PTX forms
   (results not yet checked); the instruction set is drafted in
-  `docs/reference/gpu-instruction-set.md` (not implemented). Next: owner
-  review of the draft, then the assembler and reference simulator.
+  `docs/reference/gpu-instruction-set.md`. 2026-11-21: the encoding (Volta's
+  field positions where known; Volta's FFMA word reproduced bit for bit),
+  assembler and disassembler are built (`include/gpu`, `GpuAssemblerTest`
+  passes), and the reference simulator runs the Pascal-style binary with
+  the dependency check (`GpuReferenceSimulatorTest` passes: hand-written
+  SAXPY, divergence, reduction, histogram, shuffles). Next: Volta-style
+  reconvergence in the simulator, then the PTX translator (7b).
 - [Documentation revision](records/2026-11-18-documentation-revision.md)
   (open, 2026-11-18): every component page has LaTeX formulas, one
   self-contained C++ example and a real behavioral section, checked by

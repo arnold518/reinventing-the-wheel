@@ -1,10 +1,12 @@
 # GPU instruction set (draft)
 
-Status: **draft for stage 7a, not implemented.** Nothing here exists in
-code yet. The design and its decisions are in the
+Status: **draft for stage 7a, partly implemented.** The encoding (§3),
+the opcodes (§5) and the assembly text (§9) are implemented in
+`include/gpu/GpuIsa.hpp` and `include/gpu/GpuAssembler.hpp` and checked by
+`GpuAssemblerTest`; the reference simulator (§10,
+`include/gpu/GpuReferenceSimulator.hpp`) runs the Pascal-style binary and
+is checked by `GpuReferenceSimulatorTest`. The design and its decisions are in the
 [stage 7 record](../records/2026-11-20-part3-stage7-software-foundation.md).
-This page becomes the maintained contract once the assembler and reference
-simulator implement it.
 
 The GPU runs its own machine code, shaped after NVIDIA Volta's (SASS).
 CUDA kernels compile to PTX with `clang`, and our translator turns PTX into
@@ -68,32 +70,36 @@ not documented by NVIDIA; ours to keep):
 
 Every instruction is 128 bits, one per 16-byte address, carrying its own
 control bits [J]. The hardware fetches it as two 64-bit words (a wire
-carries at most 64 bits). Our layout:
+carries at most 64 bits). The fields marked "Volta" sit where Volta has
+them: [J] §2 shows one real word, `FFMA R140, R11, R4, R142` =
+`0x000fc4000000008e_000000040b8c7223`, and our encoder reproduces it bit
+for bit (`GpuAssemblerTest`). The rest of the layout is ours.
 
-| Bits | Field | Meaning |
-| --- | --- | --- |
-| 0–12 | opcode | Volta's opcode number where [J]'s appendix lists one; ours (`0x1Fxx`) otherwise (§5) |
-| 13 | — | zero |
-| 14–15 | B form | 0 register, 1 32-bit immediate, 2 constant `c[bank][offset]`, 3 none |
-| 16–23 | `Rd` | destination register (255 = `RZ`) |
-| 24–31 | `Ra` | first source register |
-| 32–63 | B operand | form 0: `Rb` in bits 32–39; form 1: the immediate; form 2: offset in 32–47, bank in 48–52. Memory instructions: a signed byte offset added to `Ra` |
-| 64–71 | `Rc` | third source register |
-| 72–75 | guard | bits 72–74 a predicate index (7 = `PT`), bit 75 negate: the instruction runs only in threads where the guard holds |
-| 76–78 | `Pd` | destination predicate (7 = none) |
-| 79–81 | `Pd2` | second destination predicate (7 = none) |
-| 82–85 | `Ps` | source predicate and its negate bit (`SEL`, compare combining, `VOTE`) |
-| 86–104 | modifiers | per opcode (§5): comparison, type, size, rounding, operand negation, lookup table |
-| 105–108 | stall | 0–15 cycles before this warp's next instruction [J] |
-| 109 | yield | 1: the scheduler prefers to stay on this warp; 0: prefers another warp, costing a cycle and voiding the reuse flags [J] |
-| 110–112 | write barrier | barrier released when this instruction's result is written (7 = none) [J] |
-| 113–115 | read barrier | barrier released when this instruction's sources have been read (7 = none) [J] |
-| 116–121 | wait mask | barriers this instruction waits for before issuing [J] |
-| 122–125 | reuse | keep source operand slot 0–3 in the reuse cache [J] |
-| 126–127 | — | zero |
+| Bits | Field | Meaning | Position |
+| --- | --- | --- | --- |
+| 0–11 | opcode | Volta's opcode number where [J]'s appendix lists one; ours (`0xFxx`) otherwise (§5) | Volta |
+| 12–15 | guard | bits 12–14 a predicate index (7 = `PT`), bit 15 negate: the instruction runs only in threads where the guard holds | Volta |
+| 16–23 | `Rd` | destination register (255 = `RZ`) | Volta |
+| 24–31 | `Ra` | first source register | Volta |
+| 32–63 | B operand | register form: `Rb` in bits 32–39 (Volta); immediate: the 32-bit value; constant `c[bank][offset]`: offset in 32–47, bank in 48–52. Memory instructions: a signed byte offset added to `Ra`; branches: the target relative to the next instruction | Volta for `Rb` |
+| 64–71 | `Rc` | third source register | Volta |
+| 72–73 | B form | 0 register, 1 immediate, 2 constant (Volta folds this into the opcode number) | ours |
+| 74–76 | `Pd` | destination predicate | ours |
+| 77–79 | `Pd2` | second destination predicate | ours |
+| 80–83 | `Ps` | source predicate (bits 80–82) and its negate bit (83): `SEL`, compare combining, `VOTE` | ours |
+| 84–85 | — | zero | |
+| 86–104 | modifiers | 19 bits per opcode (§5): comparison, type, size, rounding, operand negation and absolute value, lookup table, shift, special register, barrier index | ours |
+| 105–108 | stall | 0–15 cycles before this warp's next instruction [J] | Volta |
+| 109 | yield | 1: the scheduler prefers to stay on this warp; 0: prefers another warp, costing a cycle and voiding the reuse flags [J] | Volta |
+| 110–112 | write barrier | barrier released when this instruction's result is written (7 = none) [J] | Volta |
+| 113–115 | read barrier | barrier released when this instruction's sources have been read (7 = none) [J] | Volta |
+| 116–121 | wait mask | barriers this instruction waits for before issuing [J] | Volta |
+| 122–125 | reuse | keep source operand slot 0 (`Ra`), 1 (B), 2 (`Rc`) in the reuse cache [J] | Volta |
+| 126–127 | — | zero | |
 
-Control bits occupy bits 105–125 as on Volta, 21 bits in the order [J]
-gives (reuse, wait, read, write, yield, stall from high to low).
+A field the opcode does not use is zero, so an `FFMA` has zeros in bits
+72–104 as Volta's word does. A word with a bit outside its opcode's fields
+is not an instruction (the decoder rejects it).
 
 ## 4. Dependencies: who waits for what
 
@@ -138,7 +144,7 @@ Issue: one instruction per cycle per sub-partition, no dual issue; warp
 The set the starting kernel list needs (it grows with the list). "Both"
 means both binaries; "Pascal" and "Volta" are the branch instructions only
 one binary uses (§6). Opcode numbers are Volta's from [J]'s appendix;
-`0x1Fxx` marks ours.
+`0xFxx` marks ours.
 
 | Group | Opcode | Number | Operation | Binary |
 | --- | --- | --- | --- | --- |
@@ -149,8 +155,8 @@ one binary uses (§6). Opcode numbers are Volta's from [J]'s appendix;
 | | `FSETP` | `0x20b` | `Pd = (Ra cmp B) op Ps` | both |
 | | `FSEL` | `0x208` | `Rd = Ps ? Ra : B` | both |
 | | `MUFU` | `0x308` | approximate reciprocal, square root, exp2, log2, sin, cos | both |
-| | `FDIV` | `0x1F01` | `Rd = Ra / B`, rounded as `div.rn.f32` (**not Volta**: D8) | both |
-| | `FSQRT` | `0x1F02` | `Rd = sqrt(Ra)`, rounded as `sqrt.rn.f32` (**not Volta**: D8) | both |
+| | `FDIV` | `0xF01` | `Rd = Ra / B`, rounded as `div.rn.f32` (**not Volta**: D8) | both |
+| | `FSQRT` | `0xF02` | `Rd = sqrt(Ra)`, rounded as `sqrt.rn.f32` (**not Volta**: D8) | both |
 | FP16 / tensor | `HMMA` | `0x236` | one step of a warp's matrix multiply-add (mapping: P8, stage 11) | both |
 | Integer | `IADD3` | `0x210` | `Rd = ±Ra ± B ± Rc` | both |
 | | `IMAD` | `0x224` | `Rd = Ra * B + Rc` (low or `.HI` 32 bits) | both |
@@ -158,15 +164,15 @@ one binary uses (§6). Opcode numbers are Volta's from [J]'s appendix;
 | | `LOP3` | `0x212` | any 3-input logic function by an 8-bit table | both |
 | | `SHF` | `0x219` | funnel shift left or right | both |
 | | `ISETP` | `0x20c` | `Pd = (Ra cmp B) op Ps`, signed or unsigned | both |
-| | `IMNMX` | `0x1F03` | integer min or max (Volta has it [B]; [J] lists no number) | both |
+| | `IMNMX` | `0xF03` | integer min or max (Volta has it [B]; [J] lists no number) | both |
 | | `POPC` | `0x309` | count of one bits | both |
 | | `FLO` | `0x300` | position of the leading one | both |
-| Conversion | `I2F` | `0x1F04` | integer to float (Volta has it [B]; no number in [J]) | both |
-| | `F2I` | `0x1F05` | float to integer | both |
+| Conversion | `I2F` | `0xF04` | integer to float (Volta has it [B]; no number in [J]) | both |
+| | `F2I` | `0xF05` | float to integer | both |
 | Movement | `MOV` | `0x202` | `Rd = B` | both |
 | | `SEL` | `0x207` | `Rd = Ps ? Ra : B` | both |
 | | `SHFL` | `0x989` | read a register of another lane: `IDX`, `UP`, `DOWN`, `BFLY` | both |
-| Predicate | `PLOP3` | `0x1F06` | any 3-input function of predicates (Volta has it [B]) | both |
+| Predicate | `PLOP3` | `0xF06` | any 3-input function of predicates (Volta has it [B]) | both |
 | Load/store | `LDG`, `STG` | `0x381`, `0x386` | global; sizes `U8`, `S8`, `U16`, `S16`, 32, 64, 128 | both |
 | | `LDS`, `STS` | `0x984`, `0x388` | shared | both |
 | | `LDL`, `STL` | `0x983`, `0x387` | local | both |
@@ -178,10 +184,10 @@ one binary uses (§6). Opcode numbers are Volta's from [J]'s appendix;
 | | `MEMBAR` | `0x992` | memory ordering | both |
 | Control | `BRA` | `0x947` | relative branch (guarded) | both |
 | | `EXIT` | `0x94d` | the thread ends | both |
-| | `SSY` | `0x1F10` | push a reconvergence point | Pascal |
-| | `SYNC` | `0x1F11` | reconverge at the stack's top point | Pascal |
-| | `PBK` | `0x1F12` | push a loop-break point | Pascal |
-| | `BRK` | `0x1F13` | leave the loop to the break point | Pascal |
+| | `SSY` | `0xF10` | push a reconvergence point | Pascal |
+| | `SYNC` | `0xF11` | reconverge at the stack's top point | Pascal |
+| | `PBK` | `0xF12` | push a loop-break point | Pascal |
+| | `BRK` | `0xF13` | leave the loop to the break point | Pascal |
 | | `BSSY` | `0x945` | set convergence barrier `Bn` and its join address | Volta |
 | | `BSYNC` | `0x941` | wait at `Bn` until its threads arrive | Volta |
 | | `BREAK` | `0x942` | remove threads from `Bn` | Volta |
@@ -260,11 +266,115 @@ L_join: STG.32 [R4], R2                 L_join: STG.32 [R4], R2
 
 ## 8. Differences from Volta, stated
 
-- The bit layout (§3) is ours; opcode numbers are Volta's where [J] lists
-  them.
+- The bit layout (§3) is Volta's where [J]'s FFMA word shows it and ours
+  elsewhere; opcode numbers are Volta's where [J] lists them. `HMMA` is not
+  in the code yet (stage 11).
 - Addresses are 32-bit (D3); Volta's are 64-bit.
 - `FDIV` and `FSQRT` compute `div.rn`/`sqrt.rn` exactly in one unit (D8);
   Volta runs a software sequence.
 - Fixed-latency hazards are reported by the reference simulator.
 - The Pascal-style binary uses Volta's 128-bit format (Pascal's own is 64
   bits with one control word per three instructions [J]).
+
+## 9. Assembly text
+
+`assemble()` and `disassemble()` (`include/gpu/GpuAssembler.hpp`) read and
+write one instruction per line, in nvdisasm's operand order with the
+control prefix written the way community assemblers for Volta show it:
+
+```
+label:  [B01----:R-:W2:Y:S04] @!P0 FFMA.FTZ R1, -R2.reuse, c[0x0][0x160], R3 ;  // comment
+```
+
+- **Control prefix** (optional; default: no waits, no barriers, no yield,
+  stall 1): `B` then six places, digit *i* at place *i* when barrier *i* is
+  waited on; `R` and `W` the read and write barrier (digit or `-`); `Y` to
+  yield to another warp (yield bit clear) or `-`; `S` and two digits of
+  stall.
+- **Guard**: `@P0` … `@!PT`.
+- **Opcode and modifiers**: `ISETP.GE.U32.AND`; required groups (the
+  comparison, `AND`/`OR`/`XOR`, `SHF`'s direction, `MUFU`'s function, an
+  atomic's operation) must be written, the others default (`RN`, size
+  `32`, type `S32` for conversions).
+- **Operands**: `R0`–`R254`, `RZ`; `P0`–`P6`, `PT`, `!` negates a source;
+  `B0`–`B15`; `c[bank][offset]`, and `c[bank][Rn+offset]` for `LDC`;
+  addresses `[Rn]`, `[Rn+0x10]`, `[Rn-0x4]`, `[0x10]`; integers in decimal
+  or `0x` hex; float literals (`0.5`, `-2e3`, `INF`) for FP32 operands, which
+  disassemble as hex; special registers `SR_TID.X` and the others of §1.
+- **Operand prefixes**: `-R2` negates and `|R2|` takes the absolute value
+  where the opcode has the modifier bit; `.reuse` marks an operand slot for
+  the reuse cache.
+- **Branch targets**: a label or an absolute address (a multiple of 16).
+
+## 10. The reference simulator
+
+`runKernel()` runs a program over a grid and is the meaning of every
+instruction above. It is not a model of the hardware's speed: blocks run one
+after another; the warps of a block take turns one instruction at a time;
+each warp keeps its own cycle count from its control bits.
+
+**Launch.** Constant bank 0 is filled as in §2 (`blockDim`, `gridDim`, the
+stack pointer = local bytes per thread, the parameters from `0x160`); other
+banks are empty. Each block gets zeroed shared memory, each thread zeroed
+local memory; registers and predicates start at 0. A block holds at most
+1,024 threads; the warp size is 4, 8, 16, 32 or 64.
+
+**Dependency check** (on by default; the rules of §4):
+
+- an instruction issues no earlier than the previous one plus its stall
+  (at least 1), and no earlier than the release of every barrier in its wait
+  mask;
+- a fixed-latency result is ready its latency after issue; reading it
+  earlier is an error ("too few stall cycles");
+- a variable-latency instruction that writes a register or predicate must
+  set a write barrier; reading, or writing again, such a register before an
+  instruction has waited on that barrier is an error;
+- a register an instruction reads while it sets a read barrier must not be
+  written before an instruction waits on that barrier. The simulator does
+  not require read barriers (which Volta instructions need one is not
+  known); it holds the code to the ones it sets.
+
+Variable latencies (they set only cycle counts and barrier release times):
+global memory 200, shared 19, local 28, constant 27, global/shared atomics
+36/6, `MUFU` and `FLO` 14, `POPC` 10 (Jia et al.); `FDIV`/`FSQRT` 30 and
+every other instruction without a measured fixed latency 6 (placeholders).
+Under this rule `LEA`, `IMNMX`, `FSEL`, `PLOP3`, `S2R` and the conversions
+need barriers.
+
+**Reconvergence, Pascal-style.** A warp has a program counter, an active
+mask and a stack:
+
+- `SSY L` / `PBK L` push a reconvergence (break) entry for `L` with the
+  active mask;
+- a guarded `BRA` that splits the active threads pushes the not-taken
+  threads at the next instruction and runs the taken ones at the target;
+- `SYNC` ends the current path: the top entry runs next (another path's
+  threads, or all threads of a reconvergence entry at its `L`);
+- `@P BRK` parks the threads that break until their break entry pops;
+  `@P EXIT` ends threads; when no thread is active, entries pop until one
+  has a thread left;
+- `BAR.SYNC` must be reached by all the warp's active threads; it waits for
+  every warp of the block that has not exited.
+
+The Volta-style instructions (`BSSY`, `BSYNC`, `BREAK`, `WARPSYNC`) are
+rejected for now.
+
+**Meanings that are our choice** (Volta's are not published, or not
+checked):
+
+| Instruction | Meaning here |
+| --- | --- |
+| any FP32 result that is NaN | `0x7fffffff` (NVIDIA's canonical NaN as remembered; not checked) |
+| `.FTZ` | subnormal inputs and results become a zero of the same sign |
+| `.SAT` | NaN and negative results become `+0`, results above 1 become 1 |
+| `MUFU` | `RCP` and `SQRT` correctly rounded; `RSQ`, `EX2`, `LG2`, `SIN`, `COS` the host's double result rounded (until the special-function unit is designed) |
+| `FMNMX`, `IMNMX` | `Ps` true: minimum, false: maximum; NaN gives the other operand |
+| `FSETP`, `ISETP` | `Pd = (a cmp b) op Ps`, `Pd2 = (not (a cmp b)) op Ps`; `PLOP3`'s `Pd2` is the complement of `Pd` |
+| `IMAD.HI` | the high 32 bits of the 64-bit product (signed, or `.U32`) plus `Rc` |
+| `SHF` | `{Rc:Ra}` shifted by B clamped to 32 (64 for `.U64`/`.S64`); `.HI` takes the high word; `.S32`/`.S64` shift right arithmetically |
+| `FLO` | index of the highest one bit, `0xffffffff` if none; `.S32` looks at the highest bit unlike the sign; `.SH` returns 31 minus the index |
+| `F2I` | PTX's `cvt` rules: NaN gives 0, out-of-range values saturate |
+| `SHFL` | PTX's `shfl.sync` rule with `c = clamp | segment mask << 8`; an out-of-range source lane gives the lane's own value and `Pd` false |
+| `VOTE` | the ballot covers lanes 0–31 |
+| memory | one warp instruction's accesses and atomics take effect lane by lane in lane order; `INC`/`DEC` as CUDA's `atomicInc`/`atomicDec`; `CAS` compares with `Rc` and stores `Rc+1` (pairs for 64 bits) |
+| generic addresses | `0xFF000000`–`0xFFFFFFFF` shared, `0xFE000000`–`0xFEFFFFFF` local, the rest global |

@@ -159,6 +159,9 @@ set(CORE_LOGIC_SOURCES
     src/modules/composite/ArrayMultiplier.cpp
     src/modules/accelerator/MatrixParts.cpp
     src/fp/FloatReference.cpp
+    src/gpu/GpuIsa.cpp
+    src/gpu/GpuAssembler.cpp
+    src/gpu/GpuReferenceSimulator.cpp
     src/modules/float/FloatBlocks.cpp
     src/modules/float/FloatUnits.cpp
     src/modules/float/FloatExecuteUnit.cpp

@@ -5,6 +5,37 @@ what changed and why, what was verified, and any limits or deliberate
 omissions. Entries begin with adoption of this recording workflow; older
 history remains in Git and the archived reports.
 
+## 2026-11-21
+
+### GPU reference simulator, Pascal-style (stage 7a)
+
+- New `include/gpu/GpuReferenceSimulator.hpp` (in `SimulatorLib`):
+  `runKernel()` runs a program over a grid with constant bank 0, shared,
+  local and global memory, the Pascal-style reconvergence stack and
+  `BAR.SYNC`, and checks the dependency rules (stall counts, write and read
+  barriers). Every opcode has a meaning; FP32 uses the float reference. The
+  meanings that are our choice and the rules are in
+  `docs/reference/gpu-instruction-set.md` §10. The Volta-style
+  reconvergence instructions are rejected for now.
+- New `GpuReferenceSimulatorTest` (labels `gpu`, `reference`): passed (45
+  instruction cases, 7 hand-written kernels against the host, memory
+  details, 16 error cases). The full suite was not run.
+
+### GPU instruction encoding, assembler and disassembler (stage 7a)
+
+- New `include/gpu/GpuIsa.hpp` and `GpuAssembler.hpp` (in `SimulatorLib`):
+  the 51 opcodes the kernel list needs, the 128-bit encoding and decoding,
+  and assembly text with labels, control prefixes, guards, modifiers and
+  operand prefixes (`docs/reference/gpu-instruction-set.md` §3, §5, §9).
+- The layout follows Volta's field positions where Jia et al. 2018 show a
+  real word (opcode, guard, registers, control bits); our encoder
+  reproduces that FFMA word bit for bit. Our opcode numbers are now
+  `0xFxx`. `HMMA` is left for stage 11.
+- New `GpuAssemblerTest` (labels `gpu`, `reference`): the Volta word, an
+  every-opcode program, 10,200 random instructions and the reference
+  examples round-trip through encode/decode and disassemble/assemble;
+  malformed input is rejected. Passed. The full suite was not run.
+
 ## 2026-11-20
 
 ### GPU kernel list and instruction-set draft (stage 7a start)

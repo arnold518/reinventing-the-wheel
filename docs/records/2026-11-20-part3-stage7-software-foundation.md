@@ -19,8 +19,13 @@ two binaries, Pascal-style for stage 8 and Volta-style for stage 13
 2018 and NVIDIA's Volta Tuning Guide (one correction: the yield flag; two
 conventions not documented: the parameter offset and stack-pointer slot).
 The ten kernels are written and compile to 67 PTX forms; the instruction
-set is drafted in `docs/reference/gpu-instruction-set.md`. Next: the
-owner's review of the draft, then the assembler and reference simulator.
+set is drafted in `docs/reference/gpu-instruction-set.md` (accepted by the
+owner, "looks good"). Stage 7a has the encoding (Volta's field positions
+where Jia et al.'s FFMA word shows them), the assembler and the
+disassembler, checked by `GpuAssemblerTest`, and the reference simulator
+for the Pascal-style binary, checked by `GpuReferenceSimulatorTest`. Next:
+the Volta-style reconvergence in the simulator, then 7b (the PTX
+translator).
 
 ## 2026-11-20 — Owner: the starting kernel list
 
@@ -224,10 +229,91 @@ from Volta. Choices made in the draft that are ours (to review):
 
 Not checked against a source: Volta's 16 convergence barriers.
 
+## 2026-11-21 — Stage 7a: encoding, assembler and disassembler
+
+The work committed so far was committed first (`878f649`, owner's "go").
+
+**Layout corrected to Volta's positions (replaces the draft's §3).** Jia
+et al. §2 print one real Volta word, `FFMA R140, R11, R4, R142` =
+`0x000fc4000000008e_000000040b8c7223`. Read field by field it gives
+Volta's positions: opcode bits 0–11 (`0x223`), guard 12–15 (`0x7`, `PT`),
+`Rd` 16–23 (`0x8c` = 140), `Ra` 24–31 (`0x0b`), `Rb` 32–39 (`0x04`), `Rc`
+64–71 (`0x8e` = 142), and the control bits from bit 105 (stall 2, yield
+clear, no barriers), with zeros between. The layout now uses those
+positions and keeps ours only for what the word does not show (B form,
+`Pd`, `Pd2`, `Ps`, modifiers); a field an opcode does not use is zero, as in
+Volta's word. Our opcode numbers became `0xFxx` (12 bits).
+
+**Code** (in `SimulatorLib`):
+
+- `include/gpu/GpuIsa.hpp`, `src/gpu/GpuIsa.cpp`: 51 opcodes (the draft's
+  52 without `HMMA`, left for stage 11) with format, binary, fixed or
+  variable latency, allowed operand forms, modifier groups; `encode()`
+  rejects out-of-range fields and fields the format does not use;
+  `decode()` rejects unknown opcodes and any bit `encode()` would not set.
+- `include/gpu/GpuAssembler.hpp`, `src/gpu/GpuAssembler.cpp`: text to
+  instructions with labels and relative branch targets; instructions to
+  text; the syntax is in the reference's new §9.
+- `tests/cpp/GpuAssemblerTest.cpp` (CTest labels `gpu`, `reference`).
+
+**Check** (`build-accel`, under a 2.2 GB cap): `GpuAssemblerTest` passed:
+Volta's FFMA word encodes bit for bit and disassembles to the same text; a
+program using all 51 opcodes, 200 random instructions per opcode (10,200)
+and the reference's SAXPY and `if_else` listings survive encode → decode
+and disassemble → assemble unchanged; 22 malformed lines and words are
+rejected. The first run found one parser error (a negated absolute
+constant, `-|c[..]|`), fixed. No other test was run; the full suite was
+not run.
+
+## 2026-11-21 — Stage 7a: the reference simulator (Pascal-style)
+
+`include/gpu/GpuReferenceSimulator.hpp`, `src/gpu/GpuReferenceSimulator.cpp`
+(in `SimulatorLib`): `runKernel(program, launch, memory, options)` runs a
+grid; `GlobalMemory` is the GPU's own memory with a bump allocator;
+`KernelLaunch` holds grid, block, shared and local sizes and the
+parameters. Its rules are in the reference's new §10:
+
+- every opcode's meaning, FP32 through the float reference
+  (`include/fp/FloatReference.hpp`); the meanings that are our choice are
+  listed (canonical NaN, `MUFU` precision, `IMAD.HI`, `SHF` clamping, `FLO`,
+  `F2I` saturation, `SHFL`, atomics in lane order, generic windows);
+- the Pascal-style reconvergence stack (`SSY`/`SYNC`/`PBK`/`BRK`, divergent
+  `BRA`, `EXIT`), `BAR.SYNC` across the block's warps; the Volta-style
+  instructions are rejected for now;
+- the dependency check: stall counts against fixed latencies, write
+  barriers on variable-latency results, waits before reads and rewrites,
+  read barriers held to.
+
+A consequence of the fixed-latency rule (only instructions Jia et al.
+measured are fixed): `LEA`, `IMNMX`, `FSEL`, `PLOP3`, `S2R` and the
+conversions need write barriers. Real Volta code very likely treats `LEA`
+and the others as fixed 4-cycle instructions; a measurement or the owner
+may widen the fixed list.
+
+**Check:** `GpuReferenceSimulatorTest` (labels `gpu`, `reference`)
+passed, 220 checks in 0.02 s: 45 single-instruction cases on 64 lanes
+against the host and the float reference; SAXPY (1,000 elements, 4 blocks,
+with control bits as a translator must write them) passes the dependency
+check and equals the host's FMA bit for bit; if/else and a Collatz loop
+with `BRK` at warp sizes 32 and 8; a 256-thread shared-memory reduction
+equal to the same tree on the host bit for bit; a 3-block histogram with
+shared and global atomics; warp shuffle sums and ballot counts; local
+memory with a run-time index; load sizes and sign extension, register
+pairs, generic addresses, register-indexed constants, atomics in lane
+order; 16 error cases. The first runs found four mistakes in the test's
+own expectations (an `LDC` index in lanes not bytes, a Collatz start that
+overflows 32 bits, atomics expected in lane order across a divergent
+branch, a lookup table), none in the simulator. `GpuAssemblerTest` still
+passes. The full suite was not run.
+
 ## Open
 
 - Owner review of the instruction-set draft and its own choices (listed
   2026-11-20).
 - The kernels' inputs and expected results (with D5's host build); a
   check that `compile-ptx.sh` keeps working (not in CTest).
-- Stage 7a's code: assembler, reference simulator with the hazard check.
+- Stage 7a: the Volta-style reconvergence in the reference simulator
+  (`BSSY`/`BSYNC`/`BREAK`/`WARPSYNC`, per-thread program counters); a
+  PTX interpreter (one thread) for D5's first check.
+- Owner: whether unmeasured simple instructions (`LEA`, `IMNMX`, `FSEL`,
+  `PLOP3`) count as fixed 4-cycle instructions.
