@@ -4,6 +4,7 @@
 #include "components/BasicComponent.hpp"
 #include "components/selection/BuiltinComponentCatalog.hpp"
 #include "components/selection/ComponentCatalog.hpp"
+#include "components/selection/FidelityPresets.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "gpu/GpuAssembler.hpp"
 #include "gpu/GpuLaneValue.hpp"
@@ -44,6 +45,27 @@ public:
         require(BasicComponent::setupViolations() == 0, "GPU check observed setup violations");
     }
 };
+
+using circuit::accelerator::test::Rig;
+
+// A part at one of the levels its tests run: "gates", "compact" (the
+// catalog's compact forms) or "block" (the Block preset: each named step
+// one part).
+std::unique_ptr<Rig> rigAt(const ComponentFamily& family, const std::string& level) {
+    if (level == "gates") return std::make_unique<Rig>(family, false);
+    if (level == "compact") {
+        // Compact children; a part with no compact form of its own (the core)
+        // runs its named steps as single parts too, as at Block.
+        const auto profile = BuildProfileBuilder("gpu-compact-children")
+                                 .addRule(preferFidelity(Fidelity::Behavioral, ProfileSelector::any()))
+                                 .addRule(preferFidelity(Fidelity::Behavioral, ProfileSelector::contract("block.step")))
+                                 .unavailablePolicy(UnavailableFidelityPolicy::UseOnlyAvailableAndRecordException)
+                                 .build();
+        return std::make_unique<Rig>(std::string(family.id()), profile);
+    }
+    if (level == "block") return std::make_unique<Rig>(std::string(family.id()), circuit::fidelityPreset("block", builtinComponentCatalog()));
+    throw std::invalid_argument("level is gates, compact or block");
+}
 
 uint32_t randomValue(std::mt19937& rng) {
     static const uint32_t edges[] = {0, 1, 2, 31, 32, 33, 63, 64, 65, 0x7fffffff, 0x80000000, 0xffffffff, 0xfffffffe, 0x12345678,
@@ -257,6 +279,31 @@ void integerLaneSweep(unsigned perOpcode) {
         }
     }
     std::cout << "GpuIntegerLane: " << sweep.gates().componentCount() << " parts at gates; " << sweep.vectors() << " vectors\n";
+    // The same instructions at Block (each named step one part).
+    const auto made = rigAt(families::gpuIntegerLane(), "block");
+    Rig& rig = *made;
+    std::mt19937 again(8);
+    size_t checked = 0;
+    for (Op op : INTEGER_LANE_OPS) {
+        const OpInfo& info = *findOp(op);
+        for (unsigned i = 0; i < perOpcode; ++i) {
+            Instruction in;
+            in.op = op;
+            in.modifiers = randomModifiers(info, again);
+            const uint32_t a = randomValue(again), b = randomValue(again), c = randomValue(again);
+            const bool ps = again() % 2, pq = again() % 2, pr = again() % 2;
+            rig.drive({{"OPCODE", uint16_t(op)}, {"MODS", in.modifiers}, {"A", a}, {"B", b}, {"C", c}, {"PS", ps}, {"PQ", pq}, {"PR", pr}});
+            for (const auto& [pin, value] : integerLaneExpected(in, a, b, c, ps, pq, pr))
+                if (rig.out(pin) != value) {
+                    std::ostringstream e;
+                    e << "GpuIntegerLane block: " << info.name << " mods=0x" << std::hex << in.modifiers << " a=0x" << a << " b=0x" << b
+                      << " c=0x" << c << ": " << pin << " = 0x" << rig.out(pin) << ", want 0x" << value;
+                    throw std::runtime_error(e.str());
+                }
+            ++checked;
+        }
+    }
+    std::cout << "GpuIntegerLane block: " << checked << " instructions equal to the per-lane rule\n";
 }
 
 uint32_t randomFloat(std::mt19937& rng) {
@@ -273,8 +320,9 @@ uint32_t randomFloat(std::mt19937& rng) {
 // four edges later against the per-lane meaning.
 void floatLaneSweep(unsigned operations) {
     const Op ops[] = {Op::FADD, Op::FMUL, Op::FFMA, Op::FSETP, Op::FMNMX};
-    for (bool compact : {false, true}) {
-        circuit::accelerator::test::Rig rig(families::gpuFloatLane(), compact);
+    for (const std::string level : {"gates", "compact", "block"}) {
+        const auto made = rigAt(families::gpuFloatLane(), level);
+        Rig& rig = *made;
         std::mt19937 rng(32);
         struct Issued { Instruction in; uint32_t a, b, c; bool ps; };
         std::vector<Issued> issued;
@@ -299,14 +347,14 @@ void floatLaneSweep(unsigned operations) {
                             rig.out("PD2") == uint64_t(setp && want.pd2);
             if (!ok) {
                 std::ostringstream s;
-                s << "GpuFloatLane " << (compact ? "compact" : "gates") << ": " << findOp(d.in.op)->name << " mods=0x" << std::hex
+                s << "GpuFloatLane " << level << ": " << findOp(d.in.op)->name << " mods=0x" << std::hex
                   << d.in.modifiers << " a=0x" << d.a << " b=0x" << d.b << " c=0x" << d.c << std::dec << " ps=" << d.ps << ": got Y=0x"
                   << std::hex << y << " PD=" << rig.out("PD") << " PD2=" << rig.out("PD2") << ", want 0x" << (setp ? 0u : want.value)
                   << " " << (setp && want.pd) << " " << (setp && want.pd2);
                 throw std::runtime_error(s.str());
             }
         }
-        std::cout << "GpuFloatLane " << (compact ? "compact" : "gates") << ": " << operations << " instructions, latency 4\n";
+        std::cout << "GpuFloatLane " << level << ": " << operations << " instructions, latency 4\n";
     }
 }
 
@@ -314,8 +362,9 @@ void floatLaneSweep(unsigned operations) {
 // against the per-lane meaning.
 void slowUnitSweep(unsigned operations) {
     const Op ops[] = {Op::FDIV, Op::FSQRT, Op::MUFU, Op::I2F, Op::F2I};
-    for (bool compact : {false, true}) {
-        circuit::accelerator::test::Rig rig(families::gpuSlowUnit(), compact);
+    for (const std::string level : {"gates", "compact", "block"}) {
+        const auto made = rigAt(families::gpuSlowUnit(), level);
+        Rig& rig = *made;
         std::mt19937 rng(64);
         rig.drive({{"RST", 0}, {"START", 0}, {"TAKE", 0}, {"OPCODE", 0}, {"MODS", 0}, {"A", 0}, {"B", 0}});
         rig.cycle();
@@ -338,7 +387,7 @@ void slowUnitSweep(unsigned operations) {
             const uint32_t y = uint32_t(rig.out("Y"));
             if (!rig.out("DONE") || y != want) {
                 std::ostringstream s;
-                s << "GpuSlowUnit " << (compact ? "compact" : "gates") << ": " << findOp(in.op)->name << " mods=0x" << std::hex << in.modifiers
+                s << "GpuSlowUnit " << level << ": " << findOp(in.op)->name << " mods=0x" << std::hex << in.modifiers
                   << " a=0x" << a << " b=0x" << b << ": got 0x" << y << " (DONE " << rig.out("DONE") << " after " << std::dec << edges
                   << " edges), want 0x" << std::hex << want;
                 throw std::runtime_error(s.str());
@@ -348,7 +397,7 @@ void slowUnitSweep(unsigned operations) {
             rig.drive({{"TAKE", 0}});
             if (rig.out("DONE") || rig.out("BUSY")) throw std::runtime_error("GpuSlowUnit: TAKE did not free the unit");
         }
-        std::cout << "GpuSlowUnit " << (compact ? "compact" : "gates") << ": " << operations << " operations\n";
+        std::cout << "GpuSlowUnit " << level << ": " << operations << " operations\n";
     }
 }
 
@@ -377,6 +426,20 @@ void tick(circuit::accelerator::test::Rig& rig) {
 }
 
 using WarpKey = std::pair<uint64_t, unsigned>;
+
+// Constant bank 0 as the reference simulator fills it.
+std::vector<uint32_t> constantBank(const KernelLaunch& launch) {
+    std::vector<uint32_t> bank(128, 0);
+    bank[0] = launch.block.x; bank[1] = launch.block.y; bank[2] = launch.block.z;
+    bank[3] = launch.grid.x; bank[4] = launch.grid.y; bank[5] = launch.grid.z;
+    bank[CONST_STACK_POINTER / 4] = launch.localBytesPerThread;
+    for (size_t i = 0; i * 4 < launch.params.size(); ++i) {
+        uint32_t v = 0;
+        std::memcpy(&v, launch.params.data() + 4 * i, std::min<size_t>(4, launch.params.size() - 4 * i));
+        bank[CONST_PARAMS / 4 + i] = v;
+    }
+    return bank;
+}
 
 // After an instruction's last write-back: the core's warp state view must
 // hold, in every executing thread, the values the reference simulator wrote.
@@ -414,16 +477,7 @@ void checkWarpView(const circuit::accelerator::test::Rig& rig, const Retirement&
 uint64_t runOnCore(circuit::accelerator::test::Rig& rig, size_t W, const Program& program, const KernelLaunch& launch, GlobalMemory& mem,
                    std::map<WarpKey, std::vector<Retired>>& trace, const std::map<WarpKey, std::vector<Retirement>>* reference = nullptr) {
     std::mt19937 rng(5);
-    // Constant bank 0 as the reference simulator fills it.
-    std::vector<uint32_t> bank(128, 0);
-    bank[0] = launch.block.x; bank[1] = launch.block.y; bank[2] = launch.block.z;
-    bank[3] = launch.grid.x; bank[4] = launch.grid.y; bank[5] = launch.grid.z;
-    bank[CONST_STACK_POINTER / 4] = launch.localBytesPerThread;
-    for (size_t i = 0; i * 4 < launch.params.size(); ++i) {
-        uint32_t v = 0;
-        std::memcpy(&v, launch.params.data() + 4 * i, std::min<size_t>(4, launch.params.size() - 4 * i));
-        bank[CONST_PARAMS / 4 + i] = v;
-    }
+    const std::vector<uint32_t> bank = constantBank(launch);
     uint64_t cycles = 0;
     const uint64_t threadsPerBlock = launch.block.count();
     for (uint32_t bz = 0; bz < launch.grid.z; ++bz)
@@ -518,8 +572,9 @@ struct CoreKernel {
     std::function<void(GlobalMemory&, KernelLaunch&)> setup;
 };
 
-void coreKernels(size_t W, size_t L, size_t R, bool compact, const std::vector<CoreKernel>& kernels) {
-    circuit::accelerator::test::Rig rig(families::gpuSimtCore(W, L, R), compact);
+void coreKernels(size_t W, size_t L, size_t R, const std::string& level, const std::vector<CoreKernel>& kernels) {
+    const auto made = rigAt(families::gpuSimtCore(W, L, R), level);
+    Rig& rig = *made;
     const char* filter = std::getenv("GPU_CORE_FILTER"); // e.g. "8:collatz_steps"
     for (const auto& k : kernels) {
         if (filter && std::string(filter) != std::to_string(W) + ":" + k.kernel) continue;
@@ -549,7 +604,7 @@ void coreKernels(size_t W, size_t L, size_t R, bool compact, const std::vector<C
         const uint64_t cycles = runOnCore(rig, W, tk.program, launch, onCore, got, &wantFull);
         require(onCore.bytes() == reference.bytes(), "GpuSimtCore " + k.kernel + ": GPU memory differs from the reference simulator's");
         require(got == want, "GpuSimtCore " + k.kernel + ": the retired instructions differ from the reference simulator's");
-        std::cout << "GpuSimtCore<" << W << "," << L << "," << R << "> " << (compact ? "compact" : "gates") << " " << k.kernel << ": "
+        std::cout << "GpuSimtCore<" << W << "," << L << "," << R << "> " << level << " " << k.kernel << ": "
                   << rs.warpInstructions << " warp instructions, " << cycles << " cycles, " << warpViewChecks << " warp-view checks\n";
     }
 }
@@ -604,6 +659,166 @@ std::vector<CoreKernel> stageEightKernels(bool small) {
     return ks;
 }
 
+// The core's recorded scenario (site § 8.3): one warp of four threads runs
+// an if/else that splits the warp. The program is gpu_translate's
+// Pascal-style output for this PTX body (a branch, not clang's select):
+//   if (i < n) { v = x[i]; if (v & 1) v = 3 * v + 1; else v = v >> 1; x[i] = v; }
+const char* const IF_ELSE_BRANCH = R"(
+        [B------:R-:W-:-:S01] MOV R1, c[0x0][0x28] ;
+        [B------:R-:W-:-:S01] MOV R0, c[0x0][0x164] ;
+        [B------:R-:W0:-:S01] S2R R2, SR_CTAID.X ;
+        [B------:R-:W-:-:S01] MOV R3, c[0x0][0x0] ;
+        [B------:R-:W1:-:S03] S2R R4, SR_TID.X ;
+        [B01----:R-:W-:-:S05] IMAD R2, R2, R3, R4 ;
+        [B------:R-:W-:-:S04] ISETP.GE.AND P0, PT, R2, R0, PT ;
+        [B------:R-:W-:-:S01] @P0 EXIT ;
+BB1:
+        [B------:R-:W-:-:S04] MOV R0, c[0x0][0x160] ;
+        [B------:R-:W-:-:S01] IADD3 R0, R0, 0x0, RZ ;
+        [B------:R-:W-:-:S04] SHF.L.U32 R2, R2, 0x2, RZ ;
+        [B------:R-:W-:-:S04] IADD3 R0, R0, R2, RZ ;
+        [B------:R-:W2:-:S01] LDG R2, [R0] ;
+        [B--2---:R-:W-:-:S04] LOP3.LUT R3, R2, 0x1, RZ, 0xc0 ;
+        [B------:R-:W-:-:S01] ISETP.EQ.U32.AND P0, PT, R3, 0x1, PT ;
+        [B------:R-:W-:-:S03] SSY BB4 ;
+        [B------:R-:W-:-:S01] @P0 BRA BB3 ;
+BB2:
+        [B------:R-:W-:-:S01] SHF.R.S32.HI R5, RZ, 0x1, R2 ;
+        [B------:R-:W-:-:S03] SYNC ;
+BB3:
+        [B------:R-:W-:-:S04] MOV R3, 0x1 ;
+        [B------:R-:W-:-:S01] IMAD R5, R2, 0x3, R3 ;
+        [B------:R-:W-:-:S04] SYNC ;
+BB4:
+        [B------:R-:W-:-:S01] STG [R0], R5 ;
+        [B------:R-:W-:-:S01] EXIT ;
+)";
+
+std::string threadList(uint64_t mask, size_t W) {
+    std::string out;
+    for (size_t t = 0; t < W; ++t)
+        if (mask >> t & 1) out += (out.empty() ? "" : ",") + std::to_string(t);
+    return out.empty() ? "none" : out;
+}
+
+// Recorded on the compact core with a memory that answers in the same
+// cycle; every retirement is checked against the reference simulator while
+// recording and becomes a checkpoint. The replay (any fidelity) must
+// reproduce those outputs.
+circuit::test::ComponentTestSpec coreScenario() {
+    constexpr size_t W = 4;
+    const std::string contract = std::string(families::gpuSimtCore(4, 2, 16).id());
+    const Program program = assemble(IF_ELSE_BRANCH);
+    GlobalMemory base(1 << 14);
+    const std::vector<int32_t> values{7, 10, 3, 8};
+    const uint32_t x = base.allocate(4 * values.size());
+    base.store(x, values);
+    KernelLaunch launch;
+    launch.grid = {1, 1, 1};
+    launch.block = {uint32_t(W), 1, 1};
+    launch.param(x).param(int32_t(values.size()));
+    std::vector<Retirement> want;
+    {
+        GlobalMemory reference = base;
+        ReferenceOptions o;
+        o.warpSize = unsigned(W);
+        o.onRetire = [&](const Retirement& r) { want.push_back(r); };
+        runKernel(program, launch, reference, o);
+    }
+
+    circuit::test::ComponentTestSpec spec{"GpuSimtCoreScenarioTest", contract, "GPU_SIMT_CORE_ROOT", {}, {{"contract", {}, {}, {}}}};
+    spec.scenarios[0].limits.max_events_per_action = 50'000'000;
+    std::map<std::string, size_t> widths;
+    circuit::test::NamedValues state;
+    for (const auto& pin : builtinComponentCatalog().contract(contract).pinsFor({})) {
+        widths[pin.name] = pin.width;
+        if (pin.direction == PinType::INPUT) state[pin.name] = logicBits(pin.width, 0);
+    }
+    auto& actions = spec.scenarios[0].actions;
+    const auto made = rigAt(families::gpuSimtCore(4, 2, 16), "compact");
+    Rig& rig = *made;
+    // Every input change is one settled action, driven on the recording rig too.
+    const auto drive = [&](const std::map<std::string, uint64_t>& changes) {
+        for (const auto& [n, v] : changes) state[n] = logicBits(widths.at(n), v);
+        actions.push_back({"", circuit::test::CheckpointKind::Settled, state, {}, false, ""});
+        rig.drive(changes);
+    };
+    const auto show = [&](const std::string& id, const std::map<std::string, uint64_t>& expected, const std::string& detail) {
+        auto& a = actions.back();
+        a.checkpoint_id = id;
+        a.emit_checkpoint = true;
+        a.detail = detail;
+        for (const auto& [n, v] : expected) a.expected_outputs[n] = logicBits(widths.at(n), v);
+    };
+    const auto edge = [&] {
+        drive({{"CLK", 1}});
+        drive({{"CLK", 0}});
+    };
+    drive({{"RST", 1}});
+    show("reset", {{"DONE", 0}, {"ERROR", 0}, {"RETIRE", 0}}, "reset: no warp, an empty stack");
+    edge();
+    drive({{"RST", 0}});
+    const auto bank = constantBank(launch);
+    for (size_t i = 0; i < bank.size(); ++i)
+        if (bank[i] || i < 6) {
+            drive({{"CONST_WE", 1}, {"CONST_ADDR", i}, {"CONST_DATA", bank[i]}});
+            edge();
+        }
+    std::map<std::string, uint64_t> ids{{"CONST_WE", 0}, {"CTAID_X", 0}, {"CTAID_Y", 0}, {"CTAID_Z", 0}};
+    for (size_t t = 0; t < W; ++t) ids["TID_X_" + std::to_string(t)] = t;
+    drive(ids);
+    show("launch", {{"DONE", 0}}, "constant bank 0 holds the launch: block size 4, x at 0x" + [&] {
+        std::ostringstream h; h << std::hex << x; return h.str(); }() + ", n = 4; thread numbers 0-3");
+    drive({{"VALID_THREADS", (1u << W) - 1}});
+    GlobalMemory memory = base;
+    size_t retired = 0;
+    for (unsigned cycle = 0; cycle < 2000; ++cycle) {
+        require(!rig.out("ERROR"), "core scenario: the core faulted");
+        if (rig.out("DONE")) {
+            require(retired == want.size(), "core scenario: DONE before every instruction retired");
+            show("done", {{"DONE", 1}, {"ERROR", 0}}, "every thread has exited: x = " + [&] {
+                std::string v; for (int32_t e : memory.load<int32_t>(x, values.size())) v += (v.empty() ? "" : ", ") + std::to_string(e);
+                return v; }());
+            break;
+        }
+        const uint64_t at = rig.out("INST_ADDR") / 16;
+        const Word128 w = at < program.instructions.size() ? encode(program.instructions[at]) : Word128{};
+        drive({{"INST_LO", w.lo}, {"INST_HI", w.hi}, {"MEM_READY", 0}, {"MEM_DATA_IN", 0}});
+        if (rig.out("MEM_REQ")) {
+            static const unsigned sizes[] = {1, 1, 2, 2, 4, 8, 16, 0};
+            const unsigned bytes = sizes[rig.out("MEM_SIZE")];
+            const uint32_t address = uint32_t(rig.out("MEM_ADDR"));
+            require(rig.out("MEM_SPACE") == 0 && uint64_t(address) + bytes <= memory.size(), "core scenario: unexpected memory access");
+            uint32_t data = 0;
+            if (rig.out("MEM_WRITE")) {
+                const uint32_t v = uint32_t(rig.out("MEM_DATA_OUT"));
+                memory.write(address, &v, bytes);
+            } else {
+                memory.read(address, &data, bytes);
+            }
+            drive({{"MEM_READY", 1}, {"MEM_DATA_IN", data}});
+        }
+        if (rig.out("RETIRE")) {
+            require(retired < want.size(), "core scenario: more retirements than the reference");
+            const Retirement& r = want[retired];
+            const uint32_t pc = uint32_t(rig.out("RETIRE_PC"));
+            const uint64_t exec = rig.out("RETIRE_EXEC");
+            require(pc == r.pc && exec == r.exec, "core scenario: retirement differs from the reference at pc " + std::to_string(pc));
+            ++retired;
+            std::string text = disassemble(program.instructions[pc / 16], pc);
+            text = text.substr(text.find(']') + 2);
+            while (!text.empty() && (text.back() == ' ' || text.back() == ';')) text.pop_back();
+            std::ostringstream id;
+            id << "retire-" << retired;
+            show(id.str(), {{"RETIRE", 1}, {"RETIRE_PC", pc}, {"RETIRE_EXEC", exec}},
+                 text + " (threads " + threadList(exec, W) + ")");
+        }
+        edge();
+    }
+    require(retired == want.size(), "core scenario: the warp did not finish");
+    return spec;
+}
+
 void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
     entries.push_back({"GpuIntegerLaneTest", "GpuIntegerLaneTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] { return std::make_unique<CheckCase>("GpuIntegerLaneTest", [] { integerLaneSweep(60); }); }, false});
@@ -626,8 +841,9 @@ void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
     entries.push_back({"GpuSimtCoreTest", "GpuSimtCoreTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] {
             return std::make_unique<CheckCase>("GpuSimtCoreTest", [] {
-                coreKernels(4, 2, 16, true, stageEightKernels(false));
-                coreKernels(8, 4, 32, true, stageEightKernels(false));
+                coreKernels(4, 2, 16, "compact", stageEightKernels(false));
+                coreKernels(4, 2, 16, "block", stageEightKernels(false));
+                coreKernels(8, 4, 32, "compact", stageEightKernels(false));
             });
         },
         false});
@@ -636,8 +852,24 @@ void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
     entries.push_back({"GpuSimtCoreGateLevelTest", "GpuSimtCoreGateLevelTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] {
             return std::make_unique<CheckCase>("GpuSimtCoreGateLevelTest", [] {
-                coreKernels(4, 2, 16, false, stageEightKernels(true));
+                coreKernels(4, 2, 16, "gates", stageEightKernels(true));
             });
+        },
+        false});
+    entries.push_back({"GpuSimtCoreScenarioTest", "GpuSimtCoreTest", RegisteredTestKind::Program,
+        {std::string(families::gpuSimtCore(4, 2, 16).id())}, "contract", {"simulation", "gpu-scenario"},
+        // At Block, the scenario's own fidelity: at gates the recorded history of
+        // about 175,000 parts is more than 3.2 GB (GpuSimtCoreGateLevelTest
+        // checks the gates, without history).
+        [] {
+            return std::make_unique<circuit::test::ComponentScenarioTest>(coreScenario(), "contract",
+                                                                         circuit::fidelityPreset("block", builtinComponentCatalog()));
+        },
+        true});
+    // Volta's warp: 32 threads on 16 lanes, compact children.
+    entries.push_back({"GpuSimtCoreW32Test", "GpuSimtCoreW32Test", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
+        [] {
+            return std::make_unique<CheckCase>("GpuSimtCoreW32Test", [] { coreKernels(32, 16, 32, "compact", stageEightKernels(false)); });
         },
         false});
 }

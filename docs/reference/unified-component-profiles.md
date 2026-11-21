@@ -117,6 +117,7 @@ are ordinary build profiles, independent of unit/embedded/desktop timing.
 | `gate` | Strict structural; unsupported storage capacity fails |
 | `logic` | Structural logic, behavioral state/register/RF storage; behavioral native memory above 4,096 logical bit cells |
 | `visual` | Behavioral full memory/register/device visual abstractions; structural remaining logic |
+| `block` | As `logic`, plus every named step (the `block.step` selector that `step()` asks, `src/modules/float/FloatLogic.hpp`) as one part running its compiled gate list; validated as `logic` (steps carry no contract) |
 | `compact` | Prefer behavioral; record structural-only exceptions |
 
 Every visualizer scenario opens in one preset, its `fidelity` in

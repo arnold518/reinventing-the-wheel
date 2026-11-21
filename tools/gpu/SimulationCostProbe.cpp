@@ -63,7 +63,7 @@ circuit::BuildProfile blockProfile(const std::optional<std::string>& gate_subtre
     using namespace circuit;
     BuildProfileBuilder b("fidelity-block-prototype");
     b.addRule(preferFidelity(Fidelity::Structural, ProfileSelector::any(), "block: structure"));
-    b.addRule(preferFidelity(Fidelity::Behavioral, ProfileSelector::contract("float.step"), "block: a step is one part"));
+    b.addRule(preferFidelity(Fidelity::Behavioral, ProfileSelector::contract("block.step"), "block: a step is one part"));
     for (const auto& contract : builtinComponentCatalog().contracts())
         if (registerStorage(contract.id))
             b.addRule(preferFidelity(Fidelity::Behavioral, ProfileSelector::contract(contract.id), "block: a register is one part"));

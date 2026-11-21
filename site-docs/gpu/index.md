@@ -34,11 +34,10 @@ Three ideas carry the chapter.
 
 Component sections follow the pattern of the earlier chapters: **IO pins →
 behavior → implementation → examples → source and tests**. The lane units
-open in the simulator's **GPU** menu group, after Floating point. The core
-does not open in the simulator yet: even its smallest form (4 threads) is
-larger than the browser plays well at gate level, and the level between
-gates and compact parts that it needs is still to be added to the
-visualizer.
+and the core open in the simulator's **GPU** menu group, after Floating
+point. The core opens at **Block**, the fidelity between gates and compact
+parts: each named step of a unit is one part, so the 4-thread core is
+about 1,400 parts instead of every gate.
 
 What exists today is stage 8 of the plan: one core running one warp at a
 time. Several warps, shared memory, the scheduler and the memory system

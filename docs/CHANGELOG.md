@@ -7,6 +7,44 @@ history remains in Git and the archived reports.
 
 ## 2026-11-22
 
+### The Block fidelity; the GPU core in steps, at 32 threads, and in the visualizer
+
+- New preset **Block** (`fidelityPreset("block")`; menus in C++, Python and
+  JavaScript: Gate, Logic, Visual, Block, Compact): Logic plus every named
+  step as one compiled part. The step selector is renamed `float.step` →
+  `block.step`. Logic's preset check now accepts a register store that has
+  no compact form (it is built structurally under Logic's own policy).
+- `GpuSimtCore` rebuilt in named steps (decode, operands, lane inputs,
+  memory, load, crossbar, control, stack, write-back, constant reads),
+  with each thread's registers and constant bank 0 as `storage.register`
+  words instead of register files (no compact form at those sizes): 1,365
+  parts at Block for W 4. Steps with the same logic share one compiled
+  program (`step(..., shared)`). Part names no longer depend on the
+  compiler's argument order.
+- New instance `gpu.simt-core.w32.l16.r32` and `GpuSimtCoreW32Test` (seven
+  kernels, compact children; label `slow`).
+- New scenario `GpuSimtCoreScenarioTest` (`gpu-simt-core`, an if/else that
+  splits one warp; opens at Block), saved layouts under Block; § 8.3 shows
+  it; the site's visualizer page and the profiles reference describe Block.
+- Tests: the lane tests also run at Block; `GpuSimtCoreTest` also runs the
+  W 4 core at Block. Passed: the three lane tests and their scenarios,
+  `GpuSimtCoreTest` (21 min), `GpuSimtCoreW32Test` (29 min, 0.9 GB),
+  `GpuSimtCoreGateLevelTest` (28 min, 1.3 GB), `GpuSimtCoreScenarioTest`,
+  the catalog, registry and documentation tests, static layouts.
+  `VisualizerScenarioCatalogTest`'s limit raised to 600 s (389 s on a
+  loaded machine; the core's steps compile when it is built).
+- WebAssembly: `tools/build-pages.sh` passed (after freeing memory);
+  `GpuWasmParityTest` (the core at Block equal to native) and
+  `FidelityPresetWasmParityTest` (with Block) pass. The core takes 101.6 s
+  to load in WebAssembly (its steps compile and prove their delays at
+  load): too slow for the page, to fix next.
+- The local preview (`mkdocs.preview.yml`, port 8893) now serves
+  `build-wasm/pages/simulator`, as its service drop-in already expected;
+  it had served an 18 November bundle without the GPU pages' rows and
+  failed every rebuild since chapter 8 was added.
+- **Not run:** `FloatWasmParityTest`, `VisualizerScenarioWasmParityTest`
+  and `VisualizerScenarioBrowserTest` after this change; the full suite.
+
 ### Stage 8: the GPU chapter on the site, GPU menu group, WebAssembly parity
 
 - New site chapter § 8 (`site-docs/gpu/`): from CUDA to the binary, the

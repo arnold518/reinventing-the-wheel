@@ -705,6 +705,9 @@
     ],
     "GpuSlowUnitScenarioTest": [
       "gpu-unit-slow"
+    ],
+    "GpuSimtCoreScenarioTest": [
+      "gpu-simt-core"
     ]
   },
   "components": {
@@ -2329,6 +2332,13 @@
       "root": "GPU_SLOW_UNIT_ROOT",
       "order": 2,
       "fidelity": "gate"
+    },
+    "GpuSimtCoreScenarioTest": {
+      "title": "GpuSimtCore<4,2,16>",
+      "group": "gpu",
+      "root": "GPU_SIMT_CORE_ROOT",
+      "order": 3,
+      "fidelity": "block"
     }
   },
   "programs": [

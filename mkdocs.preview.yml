@@ -5,7 +5,7 @@ INHERIT: mkdocs.yml
 site_url: http://127.0.0.1:8893/
 
 extra:
-  preview_simulator_dir: build-wasm-milestone/pages/simulator
+  preview_simulator_dir: build-wasm/pages/simulator
 
 hooks:
   - tools/mkdocs_recordings.py
@@ -16,4 +16,4 @@ hooks:
   - tools/mkdocs_preview.py
 
 watch:
-  - build-wasm-milestone/pages/simulator
+  - build-wasm/pages/simulator

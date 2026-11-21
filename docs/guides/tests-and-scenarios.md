@@ -422,13 +422,15 @@ tests with the labels `simulation` and `gpu`:
 
 | Test | What it runs |
 | --- | --- |
-| `GpuIntegerLaneTest` | The integer lane against `gpu::laneValue`: 60 random instructions per opcode (random modifiers, operands and predicates), gates and compact |
+| `GpuIntegerLaneTest` | The integer lane against `gpu::laneValue`: 60 random instructions per opcode (random modifiers, operands and predicates), gates and compact, then the same at Block |
 | `GpuIntegerLaneScenarioTest` | The integer lane's recorded scenario (`contract` profile) |
 | `GpuFloatLaneScenarioTest`, `GpuSlowUnitScenarioTest` | The FP32 lane's and the slow unit's recorded scenarios (`contract` profile; menu group GPU, aliases `gpu-lane-fp32`, `gpu-unit-slow`; the integer lane's is `gpu-lane-integer`) |
-| `GpuFloatLaneTest` | The FP32 lane against `gpu::laneValue`: 400 random FADD, FMUL, FFMA, FSETP and FMNMX instructions (special values included), one issued every edge, each result exactly 4 edges later; gates and compact |
-| `GpuSlowUnitTest` | The slow unit against `gpu::laneValue`: 150 random FDIV, FSQRT, MUFU.RCP, MUFU.SQRT, I2F and F2I operations, one at a time (START, wait for DONE, TAKE frees the unit); gates and compact |
-| `GpuSimtCoreTest` | The core at (W 4, L 2, R 16) and (W 8, L 4, R 32), compact children: seven translated kernels (SAXPY, Collatz, if/else, normalize, dense, convolution, stencil) warp by warp, the test bench as instruction and data memory (0–2 random waits); GPU memory and each warp's retirement sequence must equal the reference simulator's; after each retirement the core's warp state view (`GpuWarpStateView`) must hold the registers and predicates the reference wrote (the output line counts these checks) |
-| `GpuSimtCoreGateLevelTest` | The same check on the gate-level W 4 core for SAXPY and Collatz with 10 threads; label `slow` (before the split the two core tests took 54 min together) |
+| `GpuFloatLaneTest` | The FP32 lane against `gpu::laneValue`: 400 random FADD, FMUL, FFMA, FSETP and FMNMX instructions (special values included), one issued every edge, each result exactly 4 edges later; gates, compact and Block |
+| `GpuSlowUnitTest` | The slow unit against `gpu::laneValue`: 150 random FDIV, FSQRT, MUFU.RCP, MUFU.SQRT, I2F and F2I operations, one at a time (START, wait for DONE, TAKE frees the unit); gates, compact and Block |
+| `GpuSimtCoreTest` | The core at (W 4, L 2, R 16), compact children and at Block, and at (W 8, L 4, R 32), compact children (the GPU tests' compact profile also runs the core's steps as single parts): seven translated kernels (SAXPY, Collatz, if/else, normalize, dense, convolution, stencil) warp by warp, the test bench as instruction and data memory (0–2 random waits); GPU memory and each warp's retirement sequence must equal the reference simulator's; after each retirement the core's warp state view (`GpuWarpStateView`) must hold the registers and predicates the reference wrote (the output line counts these checks) |
+| `GpuSimtCoreGateLevelTest` | The same check on the gate-level W 4 core for SAXPY and Collatz with 10 threads; label `slow`, about 28 min, 1.3 GB |
+| `GpuSimtCoreW32Test` | The same check on the (W 32, L 16, R 32) core, compact children, all seven kernels; label `slow`, about 29 min, 0.9 GB |
+| `GpuSimtCoreScenarioTest` | The core's recorded scenario (`gpu-simt-core`, an if/else that splits one warp), replayed at Block; recorded on the compact core with every retirement checked against the reference simulator |
 
 `GPU_CORE_FILTER=W:kernel` (for example `8:collatz_steps`) runs one kernel
 at one warp size; a fault is named on the core's `FAULT_CAUSE` output.

@@ -42,8 +42,7 @@ private:
     uint64_t read(const std::string& name) const;
     size_t threads_, lanes_, registers_;
     std::string type_;
-    std::map<std::string, Held> state_;
-    std::vector<std::weak_ptr<IOComponent>> registerFiles_; // copy A of each thread's file
+    std::map<std::string, Held> state_; // state registers, the threads' registers, the constant bank
 };
 
 void simtCorePins(IOComponent* p, size_t threads);
@@ -51,6 +50,6 @@ void simtCorePins(IOComponent* p, size_t threads);
 } // namespace circuit::gpu_hw
 
 namespace circuit::families {
-// Instances: (4, 2, 16) and (8, 4, 32).
+// Instances: (4, 2, 16), (8, 4, 32) and (32, 16, 32) (Volta's warp on its 16 lanes).
 const ComponentFamily& gpuSimtCore(size_t threads, size_t lanes, size_t registers);
 }

@@ -6,7 +6,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const [js,wasm,probe]=process.argv.slice(2),cases=[];
 for(const [test,scenario,presets] of [
-  ['RegisterTest','register32',['gate','logic','visual','compact']],
+  ['RegisterTest','register32',['gate','logic','visual','block','compact']],
   ...['ConsoleDevice','TimerDevice','ButtonDevice','FramebufferDisplay'].map(name=>[
     name+'ScenarioTest',name.replace(/([a-z])([A-Z])/g,'$1-$2').toLowerCase(),['visual']])]){
   for(const preset of presets){

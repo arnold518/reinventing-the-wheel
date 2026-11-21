@@ -61,7 +61,7 @@ class VisualizerScenarioCatalogTest(unittest.TestCase):
             'float-convert-fp16-to-fp32', 'float-convert-fp32-to-fp16', 'dot-product-2', 'dot-product-4',
             'dot-product-pipelined-2', 'dot-product-pipelined-4', 'tensor-core-2', 'tensor-core-4', 'float-execute-unit',
             'float-register-file', 'rv32imf-core'])
-        self.assertEqual(aliases('gpu'), ['gpu-lane-integer', 'gpu-lane-fp32', 'gpu-unit-slow'])
+        self.assertEqual(aliases('gpu'), ['gpu-lane-integer', 'gpu-lane-fp32', 'gpu-unit-slow', 'gpu-simt-core'])
 
     def test_explicit_ranks_are_complete_and_registry_order_independent(self):
         groups = [group['id'] for group in catalog.CATALOG['groups']]

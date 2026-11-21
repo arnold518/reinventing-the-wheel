@@ -21,7 +21,7 @@ _PATH_PATTERN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-\[\]]*$")
 _FIDELITIES = {"structural", "behavioral"}
 # Every scenario opens in one of these (its catalog `fidelity`); there is no
 # separate scenario-defined profile in the visualizer.
-FIDELITY_PRESETS = ('gate', 'logic', 'visual', 'compact')
+FIDELITY_PRESETS = ('gate', 'logic', 'visual', 'block', 'compact')
 
 
 def normalize_fidelity(value):

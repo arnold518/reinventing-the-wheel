@@ -159,7 +159,7 @@ add_test(NAME WebTestRunnerTest COMMAND ${Python3_EXECUTABLE}
 set_tests_properties(WebTestRunnerTest PROPERTIES LABELS "cleanup;infrastructure;visualizer" TIMEOUT 30)
 add_test(NAME VisualizerScenarioCatalogTest COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/checks/VisualizerScenarioCatalogTest.py)
-set_tests_properties(VisualizerScenarioCatalogTest PROPERTIES LABELS "visualizer;framework;cleanup" TIMEOUT 240 RUN_SERIAL TRUE)
+set_tests_properties(VisualizerScenarioCatalogTest PROPERTIES LABELS "visualizer;framework;cleanup" TIMEOUT 600 RUN_SERIAL TRUE)
 add_test(NAME VisualizerLegacySmokeTest COMMAND ${Python3_EXECUTABLE}
     -c "import runpy; runpy.run_path('${PROJECT_SOURCE_DIR}/visualizer/smoke_test.py', run_name='__main__')")
 set_tests_properties(VisualizerLegacySmokeTest PROPERTIES LABELS "visualizer;bindings;cleanup" TIMEOUT 30)
@@ -843,6 +843,12 @@ endforeach()
 add_test(NAME GpuSimtCoreGateLevelTest COMMAND SimulationTestRunner GpuSimtCoreGateLevelTest)
 set_tests_properties(GpuSimtCoreGateLevelTest PROPERTIES LABELS "simulation;gpu;slow" TIMEOUT 7200)
 list(APPEND SIMULATION_TESTS GpuSimtCoreGateLevelTest)
+add_test(NAME GpuSimtCoreScenarioTest COMMAND SimulationTestRunner GpuSimtCoreScenarioTest)
+set_tests_properties(GpuSimtCoreScenarioTest PROPERTIES LABELS "simulation;gpu" TIMEOUT 3600)
+list(APPEND SIMULATION_TESTS GpuSimtCoreScenarioTest)
+add_test(NAME GpuSimtCoreW32Test COMMAND SimulationTestRunner GpuSimtCoreW32Test)
+set_tests_properties(GpuSimtCoreW32Test PROPERTIES LABELS "simulation;gpu;slow" TIMEOUT 7200)
+list(APPEND SIMULATION_TESTS GpuSimtCoreW32Test)
 
 add_test(
     NAME VisualizerModuleBindingsTest

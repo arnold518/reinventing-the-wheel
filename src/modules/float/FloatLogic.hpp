@@ -319,10 +319,14 @@ private:
     StepBody body_;
 };
 // The selector a profile names to run steps as single parts (the Block
-// level): a step is then one part running its own compiled gate list.
-inline constexpr const char* stepSelector = "float.step";
+// preset, FidelityPresets.hpp): a step is then one part running its own
+// compiled gate list. Every unit built from steps uses it (float, GPU).
+inline constexpr const char* stepSelector = "block.step";
+// `shared`: steps of one unit with the same type, pins and shared name have
+// the same gates (a body that does not depend on which copy it is), so one
+// compiled program serves them all; empty keeps one program per step name.
 inline StepValues step(ComponentBuilder& b, Logic& l, const std::string& name, const std::string& type, const Signals& inputs,
-                       const Widths& outputs, StepBody body) {
+                       const Widths& outputs, StepBody body, const std::string& shared = {}) {
     Widths input_widths;
     for (const auto& [pin, bits] : inputs) input_widths.emplace_back(pin, bits.size());
     std::shared_ptr<IOComponent> part;
@@ -337,7 +341,7 @@ inline StepValues step(ComponentBuilder& b, Logic& l, const std::string& name, c
         context->profile().decide(context->childPath(name), context->childDepth(), stepSelector, {}).fidelity == Fidelity::Behavioral) {
         // The step's gates depend on the unit (contract and parameters), the
         // step's name and its pins.
-        std::string identity = type + "|" + name;
+        std::string identity = type + "|" + (shared.empty() ? name : "shared:" + shared);
         for (const auto& [pin, width] : input_widths) identity += "|" + pin + ":" + std::to_string(width);
         for (const auto& [pin, width] : outputs) identity += "|>" + pin + ":" + std::to_string(width);
         if (const auto& s = context->selection()) identity += "|" + s->contract_id + "|" + canonicalizeParameters(context->parameters());

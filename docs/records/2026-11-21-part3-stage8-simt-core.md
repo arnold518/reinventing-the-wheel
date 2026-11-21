@@ -1,6 +1,6 @@
 # Part III stage 8: the minimal SIMT core
 
-Started: 2026-11-21. Status: open. Code state:
+Started: 2026-11-21. Status: closed (2026-11-22). Code state:
 `alpha` at `e7a6d7a`.
 
 ## Summary
@@ -17,9 +17,9 @@ R 16) and (W 8, L 4, R 32) runs the seven stage 8 kernels with GPU memory
 and every warp's retirement sequence equal to the reference simulator's,
 in compact form at both sizes and at gate level (W 4, SAXPY and Collatz).
 Delay tables, the warp state view, lane scenarios and layouts, the site
-chapter (§ 8) and the WebAssembly check followed (2026-11-22). Open: two
-owner questions (the compact instance is W 8, the decision said W 32; the
-core's scenario waits for the Block preset).
+chapter (§ 8) and the WebAssembly check followed (2026-11-22). The owner
+then asked for the 32-thread core, Block and the core's scenario: done in
+the [Block fidelity record](2026-11-22-block-fidelity.md). Closed.
 
 ## 2026-11-21 — Plan (proposal)
 
@@ -447,4 +447,13 @@ tables, scenarios, layouts, the site chapter, the WebAssembly check).
 Two owner questions remain before the record closes: the compact
 instance's size (W 8 built, W 32 decided) and the core's scenario (waits
 for the Block preset). The full suite was not run.
+
+## 2026-11-22 — The two owner questions answered (owner: build both)
+
+The owner asked for the 32-thread core, the Block fidelity and the core's
+scenario. Done in the [Block fidelity record](2026-11-22-block-fidelity.md):
+`gpu.simt-core.w32.l16.r32` passes the seven kernels
+(`GpuSimtCoreW32Test`), the core is rebuilt in named steps with its own
+register and constant words, and `GpuSimtCoreScenarioTest` opens at Block.
+Stage 8 is complete; this record is closed. Status: closed.
 

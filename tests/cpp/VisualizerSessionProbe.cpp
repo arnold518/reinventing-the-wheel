@@ -30,7 +30,7 @@ void usage() {
         << "  VisualizerSessionProbe --list\n"
         << "  VisualizerSessionProbe <topology|state|component|slice|examples|preview> "
            "<registered-test> <scenario> [command arguments] "
-           "[--revision N] [--fidelity gate|logic|visual|compact|test] [--override PATH FID]...\n";
+           "[--revision N] [--fidelity gate|logic|visual|block|compact|test] [--override PATH FID]...\n";
 }
 
 } // namespace

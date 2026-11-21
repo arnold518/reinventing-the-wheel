@@ -6,7 +6,7 @@
 #include "gpu/GpuIsa.hpp"
 #include "gpu/GpuReferenceSimulator.hpp"
 #include "modules/gpu/GpuLanes.hpp"
-#include "modules/storage/RegisterFile.hpp"
+#include "modules/storage/Register.hpp"
 
 #include <map>
 
@@ -75,7 +75,6 @@ P bitAt(Logic& l, const V& bits, const V& index) {
     for (const auto& b : bits) options.push_back({b});
     return select(l, options, index)[0];
 }
-V counterBits(Logic& l, uint64_t v, size_t w) { return constantBits(l, v, w); }
 V add(Logic& l, const V& a, const V& b) { return slice(addWide(l, a, b, l.bit(false)), 0, a.size()); }
 V increment(Logic& l, const V& a) { return slice(addWide(l, a, constantBits(l, 0, a.size()), l.bit(true)), 0, a.size()); }
 V decrementOrZero(Logic& l, const V& a) {
@@ -89,7 +88,33 @@ V notWord(Logic& l, const V& a) { return invertAll(l, a); }
 
 enum State : uint64_t { IDLE = 0, FETCH = 1, EXEC = 2, POP = 3, DONE = 4, FAULT = 5, STALL = 6 };
 constexpr size_t STACK_DEPTH = 8;
+constexpr size_t CONST_WORDS = 128; // constant bank 0: bytes 0-511
+constexpr size_t CONST_GROUP = 16;  // words per read group
 enum Kind : uint64_t { SYNC_ENTRY = 0, DIV_ENTRY = 1, BRK_ENTRY = 2 };
+
+// The two constants before anything else: Logic creates them on first use,
+// and a first use inside a call's arguments would make their names depend
+// on the compiler's argument order.
+void constantsFirst(Logic& l) {
+    l.bit(false);
+    l.bit(true);
+}
+
+// A 32-bit register whose enable and data are wired later.
+std::shared_ptr<IOComponent> wordRegister(Logic& l, ComponentBuilder& b, const std::string& name, P clk, P rst, P enable) {
+    auto word = part(b, families::registerWord(32), name);
+    l.wire(clk, word->getInputPin("CLK"));
+    l.wire(rst, word->getInputPin("RST"));
+    l.wire(enable, word->getInputPin("WE"));
+    return word;
+}
+
+// One-bit outputs of a step, by name.
+Widths bitWidths(std::initializer_list<const char*> names) {
+    Widths w;
+    for (const char* n : names) w.emplace_back(n, 1);
+    return w;
+}
 
 size_t log2Exact(size_t n) {
     size_t b = 0;
@@ -138,12 +163,19 @@ GpuSimtCore::GpuSimtCore(std::string name, size_t threads, size_t lanes, size_t 
 }
 
 void GpuSimtCore::buildInternals(ComponentBuilder& b) {
+    // The core is its state registers, register files, constant banks, lanes
+    // and slow unit, joined by named steps (the parts the Block fidelity
+    // shows as single parts). Inside the steps, every call takes at most one
+    // argument that makes parts: GCC and Clang order arguments differently,
+    // and part names must not depend on the compiler.
     Logic l(b);
+    constantsFirst(l);
     const size_t W = threads_, L = lanes_, R = registers_, passes = W / L;
     const size_t aw = log2Exact(R);
+    const size_t pw = std::max<size_t>(1, log2Exact(passes)); // pass index bits
+    const size_t tw = std::max<size_t>(1, log2Exact(W));      // thread index bits
     const P clk = readWord(l, *this, "CLK", 1)[0];
     const P rst = readWord(l, *this, "RST", 1)[0];
-    const P zero = l.bit(false), one = l.bit(true);
     const auto validThreads = readWord(l, *this, "VALID_THREADS", W);
     std::vector<V> tid[3];
     for (size_t t = 0; t < W; ++t) {
@@ -162,7 +194,6 @@ void GpuSimtCore::buildInternals(ComponentBuilder& b) {
 
     // ---- state ----
     state_.clear();
-    registerFiles_.clear();
     auto remember = [&](const std::string& name, const StateReg& r) {
         Held h;
         for (size_t i = 0; i < r.parts.size(); ++i) h.parts.push_back({r.parts[i], r.takes[i]});
@@ -196,446 +227,784 @@ void GpuSimtCore::buildInternals(ComponentBuilder& b) {
         remember("STACK_MASK_" + std::to_string(i), stackMask[i]);
     }
     for (size_t t = 0; t < W; ++t) remember("PRED_" + std::to_string(t), preds[t]);
-    const auto& S = state.q;
-    const P inIdle = matches(l, S, IDLE), inFetch = matches(l, S, FETCH), inExec = matches(l, S, EXEC), inPop = matches(l, S, POP);
-    const P inStall = matches(l, S, STALL), inDone = matches(l, S, DONE), inFault = matches(l, S, FAULT);
 
-    // ---- decode ----
+    // ---- the instruction's fields: wires of the instruction register ----
     const auto& I = ir.q;
     const auto opcode = slice(I, 0, 12);
     const auto guardIdx = slice(I, 12, 3);
-    const P guardNeg = I[15];
     const auto rd = slice(I, 16, 8), ra = slice(I, 24, 8), bField = slice(I, 32, 32), rc = slice(I, 64, 8);
-    const auto bForm = slice(I, 72, 2);
     const auto pdIdx = slice(I, 74, 3), pd2Idx = slice(I, 77, 3), psIdx = slice(I, 80, 3);
-    const P psNeg = I[83];
     const auto mods = slice(I, 86, gpu::MODIFIER_BITS);
-    const auto stallField = slice(I, 105, 4);
-    const P bReg = matches(l, bForm, 0), bImm = matches(l, bForm, 1), bConst = matches(l, bForm, 2);
-    const auto rb = slice(bField, 0, 8);
-
-    const P isInt = anyOp(l, opcode, {Op::IADD3, Op::IMAD, Op::LEA, Op::LOP3, Op::SHF, Op::ISETP, Op::IMNMX, Op::POPC, Op::FLO,
-                                      Op::SEL, Op::FSEL, Op::MOV, Op::PLOP3});
-    const P isFp = anyOp(l, opcode, {Op::FADD, Op::FMUL, Op::FFMA, Op::FSETP, Op::FMNMX});
-    const P isSlow = anyOp(l, opcode, {Op::FDIV, Op::FSQRT, Op::MUFU, Op::I2F, Op::F2I});
-    const P isS2R = isOp(l, opcode, Op::S2R), isShfl = isOp(l, opcode, Op::SHFL), isVote = isOp(l, opcode, Op::VOTE);
-    const P isXbar = anyOf(l, {isS2R, isShfl, isVote});
-    const P isLdc = isOp(l, opcode, Op::LDC);
-    const P isLoad = anyOp(l, opcode, {Op::LDG, Op::LDL, Op::LD});
-    const P isStore = anyOp(l, opcode, {Op::STG, Op::STL, Op::ST});
-    const P isMem = anyOf(l, {isLoad, isStore, isLdc});
-    const P isBra = isOp(l, opcode, Op::BRA), isExit = isOp(l, opcode, Op::EXIT), isSsy = isOp(l, opcode, Op::SSY);
-    const P isPbk = isOp(l, opcode, Op::PBK), isSync = isOp(l, opcode, Op::SYNC), isBrk = isOp(l, opcode, Op::BRK);
-    const P isBar = isOp(l, opcode, Op::BAR), isNop = anyOp(l, opcode, {Op::NOP, Op::MEMBAR});
-    const P isControl = anyOf(l, {isBra, isExit, isSsy, isPbk, isSync, isBrk, isBar, isNop});
-    const P known = anyOf(l, {isInt, isFp, isSlow, isXbar, isMem, isControl});
-    const P writesPred = anyOp(l, opcode, {Op::ISETP, Op::PLOP3, Op::FSETP, Op::SHFL, Op::VOTE});
-    const P writesRd = l.land({anyOf(l, {isInt, isFp, isSlow, isXbar, isLoad, isLdc}), l.inv(anyOp(l, opcode, {Op::ISETP, Op::PLOP3, Op::FSETP}))});
-    const P rdIsRz = matches(l, rd, 255);
-    // Faults: registers beyond R; unsupported forms.
-    auto beyond = [&](const V& r) { return l.land({l.inv(matches(l, r, 255)), anyOf(l, slice(r, aw, 8 - aw))}); };
     const auto memSizeCode = slice(mods, 0, 3);
-    const P wideMem = l.land({isMem, l.lor({matches(l, memSizeCode, 5), matches(l, memSizeCode, 6)})});
-    const P constBad = l.land({bConst, l.lor({anyOf(l, slice(bField, 16, 5)), anyOf(l, slice(bField, 9, 7))})});
-    const auto mufuFn = slice(mods, 0, 4);
-    const P mufuBad = l.land({isOp(l, opcode, Op::MUFU), l.inv(l.lor({matches(l, mufuFn, 4), matches(l, mufuFn, 8)}))});
-    const P regBeyond = anyOf(l, {beyond(rd), beyond(ra), beyond(rc), l.land({bReg, beyond(rb)})});
-    const P decodeFault = anyOf(l, {l.inv(known), regBeyond, wideMem, constBad, mufuBad});
-
-    // ---- constant bank 0: four 32-word files ----
-    std::vector<std::shared_ptr<IOComponent>> constBanks;
+    const auto rb = slice(bField, 0, 8);
     const auto bWord = slice(bField, 2, 7); // B's constant offset as a word index
-    std::vector<V> constUniform, constIndexed;
-    for (size_t k = 0; k < 4; ++k) constBanks.push_back(part(b, circuit::storage::registerFile(32, 32, {false}), "CONST_" + std::to_string(k)));
-    (void)constIndexed;
 
-    // ---- register files: two copies per thread, written together ----
-    std::vector<std::shared_ptr<IOComponent>> rfA, rfB;
-    std::vector<V> aVal, bVal, cVal, guard, psVal, pqVal, prVal;
-    const P raRz = matches(l, ra, 255), rbRz = matches(l, rb, 255), rcRz = matches(l, rc, 255);
-    for (size_t t = 0; t < W; ++t) {
-        rfA.push_back(part(b, circuit::storage::registerFile(32, R, {false}), "RF_" + std::to_string(t) + "_A"));
-        rfB.push_back(part(b, circuit::storage::registerFile(32, R, {false}), "RF_" + std::to_string(t) + "_B"));
-        registerFiles_.push_back(rfA.back());
+    // ---- STATE_DECODE: which state the controller is in ----
+    const auto st = step(b, l, "STATE_DECODE", "GpuCoreStateDecode", {{"STATE", state.q}},
+        bitWidths({"IDLE", "FETCH", "EXEC", "POP", "STALL", "DONE", "FAULT"}),
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            const auto& s = in.at("STATE");
+            return {{"IDLE", {matches(g, s, IDLE)}}, {"FETCH", {matches(g, s, FETCH)}}, {"EXEC", {matches(g, s, EXEC)}},
+                    {"POP", {matches(g, s, POP)}},   {"STALL", {matches(g, s, STALL)}}, {"DONE", {matches(g, s, DONE)}},
+                    {"FAULT", {matches(g, s, FAULT)}}};
+        });
+
+    // ---- DECODE: what kind of instruction the register holds ----
+    const auto dec = step(b, l, "DECODE", "GpuCoreDecode", {{"IR", I}},
+        bitWidths({"INT", "FP", "SLOW", "S2R", "SHFL", "VOTE", "XBAR", "LDC", "LOAD", "STORE", "MEM", "BRA", "EXIT", "SSY", "PBK",
+                   "SYNC", "BRK", "BAR", "CONTROL", "LOCAL_OP", "GENERIC_OP", "WRITES_PRED", "WRITES_RD", "RD_RZ", "RA_RZ", "RB_RZ",
+                   "RC_RZ", "B_IMM", "B_CONST", "GUARDED", "U8", "S8", "U16", "S16", "UNKNOWN", "REG_BEYOND", "WIDE_MEM",
+                   "CONST_BAD", "MUFU_BAD", "DECODE_FAULT"}),
+        [aw](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            const auto& I = in.at("IR");
+            const auto opcode = slice(I, 0, 12), guardIdx = slice(I, 12, 3);
+            const P guardNeg = I[15];
+            const auto rd = slice(I, 16, 8), ra = slice(I, 24, 8), bField = slice(I, 32, 32), rc = slice(I, 64, 8);
+            const auto bForm = slice(I, 72, 2), mods = slice(I, 86, gpu::MODIFIER_BITS);
+            const auto rb = slice(bField, 0, 8);
+            const P bReg = matches(g, bForm, 0), bImm = matches(g, bForm, 1), bConst = matches(g, bForm, 2);
+            const P isInt = anyOp(g, opcode, {Op::IADD3, Op::IMAD, Op::LEA, Op::LOP3, Op::SHF, Op::ISETP, Op::IMNMX, Op::POPC, Op::FLO,
+                                              Op::SEL, Op::FSEL, Op::MOV, Op::PLOP3});
+            const P isFp = anyOp(g, opcode, {Op::FADD, Op::FMUL, Op::FFMA, Op::FSETP, Op::FMNMX});
+            const P isSlow = anyOp(g, opcode, {Op::FDIV, Op::FSQRT, Op::MUFU, Op::I2F, Op::F2I});
+            const P isS2R = isOp(g, opcode, Op::S2R), isShfl = isOp(g, opcode, Op::SHFL), isVote = isOp(g, opcode, Op::VOTE);
+            const P isXbar = anyOf(g, {isS2R, isShfl, isVote});
+            const P isLdc = isOp(g, opcode, Op::LDC);
+            const P isLoad = anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD});
+            const P isStore = anyOp(g, opcode, {Op::STG, Op::STL, Op::ST});
+            const P isMem = anyOf(g, {isLoad, isStore, isLdc});
+            const P isBra = isOp(g, opcode, Op::BRA), isExit = isOp(g, opcode, Op::EXIT), isSsy = isOp(g, opcode, Op::SSY);
+            const P isPbk = isOp(g, opcode, Op::PBK), isSync = isOp(g, opcode, Op::SYNC), isBrk = isOp(g, opcode, Op::BRK);
+            const P isBar = isOp(g, opcode, Op::BAR), isNop = anyOp(g, opcode, {Op::NOP, Op::MEMBAR});
+            const P isControl = anyOf(g, {isBra, isExit, isSsy, isPbk, isSync, isBrk, isBar, isNop});
+            const P known = anyOf(g, {isInt, isFp, isSlow, isXbar, isMem, isControl});
+            const P writesPred = anyOp(g, opcode, {Op::ISETP, Op::PLOP3, Op::FSETP, Op::SHFL, Op::VOTE});
+            const P writesAny = anyOf(g, {isInt, isFp, isSlow, isXbar, isLoad, isLdc});
+            const P writesOnlyPred = anyOp(g, opcode, {Op::ISETP, Op::PLOP3, Op::FSETP});
+            const P writesRd = g.land({writesAny, g.inv(writesOnlyPred)});
+            const P raRz = matches(g, ra, 255), rbRz = matches(g, rb, 255), rcRz = matches(g, rc, 255), rdRz = matches(g, rd, 255);
+            // A register beyond R (RZ excepted) is a fault.
+            auto beyond = [&](const V& r, P rz) {
+                const P high = anyOf(g, slice(r, aw, 8 - aw));
+                return g.land({g.inv(rz), high});
+            };
+            const P rdBeyond = beyond(rd, rdRz), raBeyond = beyond(ra, raRz), rcBeyond = beyond(rc, rcRz), rbBeyond = beyond(rb, rbRz);
+            const P regBeyond = anyOf(g, {rdBeyond, raBeyond, rcBeyond, g.land({bReg, rbBeyond})});
+            const auto memSizeCode = slice(mods, 0, 3);
+            const P wideMem = g.land({isMem, g.lor({matches(g, memSizeCode, 5), matches(g, memSizeCode, 6)})});
+            const P constHigh = g.lor({anyOf(g, slice(bField, 16, 5)), anyOf(g, slice(bField, 9, 7))});
+            const P constBad = g.land({bConst, constHigh});
+            const auto mufuFn = slice(mods, 0, 4);
+            const P mufuKnown = g.lor({matches(g, mufuFn, 4), matches(g, mufuFn, 8)});
+            const P mufuBad = g.land({isOp(g, opcode, Op::MUFU), g.inv(mufuKnown)});
+            const P unknown = g.inv(known);
+            const P decodeFault = anyOf(g, {unknown, regBeyond, wideMem, constBad, mufuBad});
+            const P alwaysTrue = g.land({matches(g, guardIdx, 7), g.inv(guardNeg)});
+            return {{"INT", {isInt}}, {"FP", {isFp}}, {"SLOW", {isSlow}}, {"S2R", {isS2R}}, {"SHFL", {isShfl}}, {"VOTE", {isVote}},
+                    {"XBAR", {isXbar}}, {"LDC", {isLdc}}, {"LOAD", {isLoad}}, {"STORE", {isStore}}, {"MEM", {isMem}},
+                    {"BRA", {isBra}}, {"EXIT", {isExit}}, {"SSY", {isSsy}}, {"PBK", {isPbk}}, {"SYNC", {isSync}},
+                    {"BRK", {isBrk}}, {"BAR", {isBar}}, {"CONTROL", {isControl}},
+                    {"LOCAL_OP", {anyOp(g, opcode, {Op::LDL, Op::STL})}}, {"GENERIC_OP", {anyOp(g, opcode, {Op::LD, Op::ST})}},
+                    {"WRITES_PRED", {writesPred}}, {"WRITES_RD", {writesRd}}, {"RD_RZ", {rdRz}}, {"RA_RZ", {raRz}},
+                    {"RB_RZ", {rbRz}}, {"RC_RZ", {rcRz}}, {"B_IMM", {bImm}}, {"B_CONST", {bConst}},
+                    {"GUARDED", {g.inv(alwaysTrue)}}, {"U8", {matches(g, memSizeCode, 0)}}, {"S8", {matches(g, memSizeCode, 1)}},
+                    {"U16", {matches(g, memSizeCode, 2)}}, {"S16", {matches(g, memSizeCode, 3)}}, {"UNKNOWN", {unknown}},
+                    {"REG_BEYOND", {regBeyond}}, {"WIDE_MEM", {wideMem}}, {"CONST_BAD", {constBad}}, {"MUFU_BAD", {mufuBad}},
+                    {"DECODE_FAULT", {decodeFault}}};
+        });
+    auto D = [&](const char* name) { return dec.at(name)[0]; };
+    auto S = [&](const char* name) { return st.at(name)[0]; };
+
+    // ---- constant bank 0: 128 words (bytes 0-511), written before the launch ----
+    Widths constEnables;
+    for (size_t i = 0; i < CONST_WORDS; ++i) constEnables.push_back({"WE_" + std::to_string(i), 1});
+    const auto constWrite = step(b, l, "CONST_WRITE", "GpuCoreConstWrite", {{"WE", {constWe}}, {"ADDR", constAddr}}, constEnables,
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            Signals out;
+            for (size_t i = 0; i < CONST_WORDS; ++i) {
+                const P here = matches(g, in.at("ADDR"), i);
+                out.push_back({"WE_" + std::to_string(i), {g.land({in.at("WE")[0], here})}});
+            }
+            return out;
+        });
+    std::vector<V> constWords;
+    for (size_t i = 0; i < CONST_WORDS; ++i) {
+        const std::string n = "CONST_" + std::to_string(i);
+        auto word = wordRegister(l, b, n, clk, rst, constWrite.at("WE_" + std::to_string(i))[0]);
+        wireWord(l, constData, word, "D");
+        constWords.push_back(partWord(l, word, "Q", 32));
+        remember(n, StateReg{{word}, {32}, {32}, constWords.back()});
     }
-    // Constant reads: uniform (B's constant) on RS1, per-thread (LDC) on RS2 (address set below).
-    for (size_t k = 0; k < 4; ++k) {
-        auto& bank = constBanks[k];
-        l.wire(clk, bank->getInputPin("CLK"));
-        l.wire(rst, bank->getInputPin("RST"));
-        const P bankSel = matches(l, slice(constAddr, 5, 2), k);
-        wireWord(l, {l.land({constWe, bankSel})}, bank, "REG_WRITE");
-        wireWord(l, slice(constAddr, 0, 5), bank, "RD_ADDR");
-        wireWord(l, constData, bank, "WRITE_DATA");
-        wireWord(l, slice(bWord, 0, 5), bank, "RS1_ADDR");
-        constUniform.push_back(partWord(l, bank, "RS1_DATA", 32));
-    }
-    const auto constB = select(l, constUniform, slice(bWord, 5, 2));
-    for (size_t t = 0; t < W; ++t) {
-        for (auto* rf : {&rfA[t], &rfB[t]}) {
-            l.wire(clk, (*rf)->getInputPin("CLK"));
-            l.wire(rst, (*rf)->getInputPin("RST"));
+    // A read of the constant bank by a 7-bit word index: eight groups of 16
+    // words, then one of eight (every group and every final choice share one
+    // compiled program). Two reads: B's constant for the whole warp, here,
+    // and the served thread's LDC, below.
+    auto readConstant = [&](const std::string& prefix, const V& index) {
+        std::vector<V> groups;
+        for (size_t gi = 0; gi < CONST_WORDS / CONST_GROUP; ++gi) {
+            Signals in{{"INDEX", slice(index, 0, 4)}};
+            for (size_t i = 0; i < CONST_GROUP; ++i) in.push_back({"WORD_" + std::to_string(i), constWords[gi * CONST_GROUP + i]});
+            groups.push_back(step(b, l, prefix + "_READ_" + std::to_string(gi), "GpuCoreConstRead", in, {{"Y", 32}},
+                [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+                    constantsFirst(g);
+                    std::vector<V> words;
+                    for (size_t i = 0; i < CONST_GROUP; ++i) words.push_back(in.at("WORD_" + std::to_string(i)));
+                    return {{"Y", select(g, words, in.at("INDEX"))}};
+                },
+                "group").at("Y"));
         }
-        wireWord(l, slice(ra, 0, aw), rfA[t], "RS1_ADDR");
-        wireWord(l, slice(rb, 0, aw), rfA[t], "RS2_ADDR");
-        wireWord(l, slice(rc, 0, aw), rfB[t], "RS1_ADDR");
-        wireWord(l, slice(rc, 0, aw), rfB[t], "RS2_ADDR");
-        const auto rs1 = partWord(l, rfA[t], "RS1_DATA", 32), rs2 = partWord(l, rfA[t], "RS2_DATA", 32);
-        const auto rcData = partWord(l, rfB[t], "RS1_DATA", 32);
-        aVal.push_back(andWith(l, rs1, l.inv(raRz)));
-        const auto rbValue = andWith(l, rs2, l.inv(rbRz));
-        bVal.push_back(choose(l, bConst, choose(l, bImm, rbValue, bField), constB));
-        cVal.push_back(andWith(l, rcData, l.inv(rcRz)));
-        // Predicates (index 7: PT).
-        V p = preds[t].q;
-        p.push_back(one);
-        guard.push_back({l.lx({bitAt(l, p, guardIdx), guardNeg})});
-        psVal.push_back({l.lx({bitAt(l, p, psIdx), psNeg})});
-        pqVal.push_back({l.lx({bitAt(l, p, slice(mods, 0, 3)), mods[3]})});
-        prVal.push_back({l.lx({bitAt(l, p, slice(mods, 4, 3)), mods[7]})});
+        Signals in{{"INDEX", slice(index, 4, 3)}};
+        for (size_t gi = 0; gi < groups.size(); ++gi) in.push_back({"GROUP_" + std::to_string(gi), groups[gi]});
+        return step(b, l, prefix + "_SELECT", "GpuCoreConstSelect", in, {{"Y", 32}},
+            [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+                constantsFirst(g);
+                std::vector<V> groups;
+                for (size_t gi = 0; gi < CONST_WORDS / CONST_GROUP; ++gi) groups.push_back(in.at("GROUP_" + std::to_string(gi)));
+                return {{"Y", select(g, groups, in.at("INDEX"))}};
+            },
+            "select").at("Y");
+    };
+    const auto constB = readConstant("CONST_B", bWord);
+
+    // ---- each thread's R registers (R0 writable; RZ is not a register) and its operands ----
+    std::vector<std::vector<std::shared_ptr<IOComponent>>> regs(W);
+    std::vector<V> aVal, bVal, cVal, guard, psVal, pqVal, prVal;
+    for (size_t t = 0; t < W; ++t) {
+        Signals opIn{{"RA", slice(ra, 0, aw)}, {"RB", slice(rb, 0, aw)}, {"RC_INDEX", slice(rc, 0, aw)}};
+        for (size_t r = 0; r < R; ++r) {
+            const std::string n = "R_" + std::to_string(t) + "_" + std::to_string(r);
+            regs[t].push_back(part(b, families::registerWord(32), n));
+            l.wire(clk, regs[t][r]->getInputPin("CLK"));
+            l.wire(rst, regs[t][r]->getInputPin("RST"));
+            const auto q = partWord(l, regs[t][r], "Q", 32);
+            remember(n, StateReg{{regs[t][r]}, {32}, {32}, q});
+            opIn.push_back({"R_" + std::to_string(r), q});
+        }
+        for (auto& [pin, bits] : Signals{{"CONST_B", constB}, {"B_FIELD", bField}, {"PRED", preds[t].q}, {"RA_RZ", {D("RA_RZ")}},
+                                         {"RB_RZ", {D("RB_RZ")}}, {"RC_RZ", {D("RC_RZ")}}, {"B_IMM", {D("B_IMM")}},
+                                         {"B_CONST", {D("B_CONST")}}, {"GUARD", slice(I, 12, 4)}, {"PS", slice(I, 80, 4)},
+                                         {"PQ_PR", slice(mods, 0, 8)}})
+            opIn.push_back({pin, bits});
+        const auto ops = step(b, l, "OPERANDS_" + std::to_string(t), "GpuCoreOperands", opIn,
+            {{"A", 32}, {"B", 32}, {"C", 32}, {"GUARD", 1}, {"PS", 1}, {"PQ", 1}, {"PR", 1}},
+            [R](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+                constantsFirst(g);
+                // Three reads of the thread's registers.
+                std::vector<V> words;
+                for (size_t r = 0; r < R; ++r) words.push_back(in.at("R_" + std::to_string(r)));
+                const auto rs1 = select(g, words, in.at("RA"));
+                const auto rs2 = select(g, words, in.at("RB"));
+                const auto rcData = select(g, words, in.at("RC_INDEX"));
+                const auto a = andWith(g, rs1, g.inv(in.at("RA_RZ")[0]));
+                const auto rbValue = andWith(g, rs2, g.inv(in.at("RB_RZ")[0]));
+                const auto immOrReg = choose(g, in.at("B_IMM")[0], rbValue, in.at("B_FIELD"));
+                const auto bv = choose(g, in.at("B_CONST")[0], immOrReg, in.at("CONST_B"));
+                const auto c = andWith(g, rcData, g.inv(in.at("RC_RZ")[0]));
+                // Predicates; index 7 is PT.
+                V p = in.at("PRED");
+                p.push_back(g.bit(true));
+                auto predicate = [&](const V& field) {
+                    const P chosen = bitAt(g, p, slice(field, 0, 3));
+                    return g.lx({chosen, field[3]});
+                };
+                const auto& pqpr = in.at("PQ_PR");
+                return {{"A", a}, {"B", bv}, {"C", c}, {"GUARD", {predicate(in.at("GUARD"))}}, {"PS", {predicate(in.at("PS"))}},
+                        {"PQ", {predicate(slice(pqpr, 0, 4))}}, {"PR", {predicate(slice(pqpr, 4, 4))}}};
+            },
+            "thread");
+        aVal.push_back(ops.at("A"));
+        bVal.push_back(ops.at("B"));
+        cVal.push_back(ops.at("C"));
+        guard.push_back(ops.at("GUARD"));
+        psVal.push_back(ops.at("PS"));
+        pqVal.push_back(ops.at("PQ"));
+        prVal.push_back(ops.at("PR"));
     }
-    V guardBits, exec;
+    V guardBits;
     for (size_t t = 0; t < W; ++t) guardBits.push_back(guard[t][0]);
-    exec = andWords(l, active.q, guardBits);
+    const auto exec = step(b, l, "EXEC", "GpuCoreExec", {{"ACTIVE", active.q}, {"GUARD", guardBits}}, {{"EXEC", W}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            return {{"EXEC", andWords(g, in.at("ACTIVE"), in.at("GUARD"))}};
+        }).at("EXEC");
 
     // ---- integer and FP32 lanes, pass by pass ----
-    const auto passBits = slice(sub.q, 0, std::max<size_t>(1, log2Exact(passes)));
-    auto passOf = [&](const std::vector<V>& perThread, size_t j, const V& passIndex) {
-        std::vector<V> options;
-        for (size_t k = 0; k < passes; ++k) options.push_back(perThread[k * L + j]);
-        return select(l, options, passIndex);
-    };
+    const auto passBits = slice(sub.q, 0, pw);
     std::vector<V> intY, fpY;
     std::vector<P> intPd, intPd2, fpPd, fpPd2;
-    // FP results come out four cycles later: the pass being written is sub − 4.
-    const auto fpOutPass = slice(slice(addWide(l, sub.q, constantBits(l, 64 - 4, 6), zero), 0, 6), 0, passBits.size());
-    const P fpIssuing = l.land({l.land({inExec, isFp}), l.inv(anyOf(l, slice(sub.q, passBits.size(), 6 - passBits.size())))});
-    const P fpInPassRange = matches(l, slice(sub.q, passBits.size(), 6 - passBits.size()), 0);
-    const P fpOut = subtractWide(l, sub.q, constantBits(l, 4, 6)).second; // sub >= 4
+    std::vector<std::shared_ptr<IOComponent>> fpLanes;
     for (size_t j = 0; j < L; ++j) {
+        Signals laneIn{{"PASS", passBits}};
+        for (size_t k = 0; k < passes; ++k) {
+            const size_t t = k * L + j;
+            const std::string n = std::to_string(k);
+            laneIn.push_back({"A_" + n, aVal[t]});
+            laneIn.push_back({"B_" + n, bVal[t]});
+            laneIn.push_back({"C_" + n, cVal[t]});
+            laneIn.push_back({"PS_" + n, psVal[t]});
+            laneIn.push_back({"PQ_" + n, pqVal[t]});
+            laneIn.push_back({"PR_" + n, prVal[t]});
+        }
+        const auto li = step(b, l, "LANE_INPUTS_" + std::to_string(j), "GpuCoreLaneInputs", laneIn,
+            {{"A", 32}, {"B", 32}, {"C", 32}, {"PS", 1}, {"PQ", 1}, {"PR", 1}},
+            [passes](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+                Signals out;
+                for (const char* name : {"A", "B", "C", "PS", "PQ", "PR"}) {
+                    std::vector<V> options;
+                    for (size_t k = 0; k < passes; ++k) options.push_back(in.at(std::string(name) + "_" + std::to_string(k)));
+                    out.push_back({name, select(g, options, in.at("PASS"))});
+                }
+                return out;
+            },
+            "lane");
         auto lane = part(b, circuit::families::gpuIntegerLane(), "INT_LANE_" + std::to_string(j));
         wireWord(l, opcode, lane, "OPCODE");
         wireWord(l, mods, lane, "MODS");
-        wireWord(l, passOf(aVal, j, passBits), lane, "A");
-        wireWord(l, passOf(bVal, j, passBits), lane, "B");
-        wireWord(l, passOf(cVal, j, passBits), lane, "C");
-        wireWord(l, passOf(psVal, j, passBits), lane, "PS");
-        wireWord(l, passOf(pqVal, j, passBits), lane, "PQ");
-        wireWord(l, passOf(prVal, j, passBits), lane, "PR");
+        for (const char* name : {"A", "B", "C", "PS", "PQ", "PR"}) wireWord(l, li.at(name), lane, name);
         intY.push_back(partWord(l, lane, "Y", 32));
         intPd.push_back(partWord(l, lane, "PD", 1)[0]);
         intPd2.push_back(partWord(l, lane, "PD2", 1)[0]);
         auto fpl = part(b, circuit::families::gpuFloatLane(), "FP_LANE_" + std::to_string(j));
         l.wire(clk, fpl->getInputPin("CLK"));
         l.wire(rst, fpl->getInputPin("RST"));
-        wireWord(l, {l.land({fpIssuing, fpInPassRange})}, fpl, "VALID_IN");
         wireWord(l, opcode, fpl, "OPCODE");
         wireWord(l, mods, fpl, "MODS");
-        wireWord(l, passOf(aVal, j, passBits), fpl, "A");
-        wireWord(l, passOf(bVal, j, passBits), fpl, "B");
-        wireWord(l, passOf(cVal, j, passBits), fpl, "C");
-        wireWord(l, passOf(psVal, j, passBits), fpl, "PS");
+        for (const char* name : {"A", "B", "C", "PS"}) wireWord(l, li.at(name), fpl, name);
         fpY.push_back(partWord(l, fpl, "Y", 32));
         fpPd.push_back(partWord(l, fpl, "PD", 1)[0]);
         fpPd2.push_back(partWord(l, fpl, "PD2", 1)[0]);
+        fpLanes.push_back(fpl);
     }
 
-    // ---- the thread being served (slow unit, memory, LDC) ----
-    const auto threadIdx = slice(sub.q, 0, std::max<size_t>(1, log2Exact(W)));
-    const P threadInRange = l.inv(anyOf(l, slice(sub.q, threadIdx.size(), 6 - threadIdx.size())));
-    const auto threadA = select(l, aVal, threadIdx), threadB = select(l, bVal, threadIdx), threadC = select(l, cVal, threadIdx);
-    const P threadExec = l.land({bitAt(l, exec, threadIdx), threadInRange});
+    // ---- THREAD_SELECT: the thread being served (slow unit, memory, LDC) ----
+    Signals threadIn{{"STEP", sub.q}, {"EXEC", exec}};
+    for (size_t t = 0; t < W; ++t) {
+        threadIn.push_back({"A_" + std::to_string(t), aVal[t]});
+        threadIn.push_back({"B_" + std::to_string(t), bVal[t]});
+        threadIn.push_back({"C_" + std::to_string(t), cVal[t]});
+    }
+    const auto served = step(b, l, "THREAD_SELECT", "GpuCoreThreadSelect", threadIn, {{"A", 32}, {"B", 32}, {"C", 32}, {"EXEC", 1}},
+        [W, tw](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            const auto& s = in.at("STEP");
+            const auto index = slice(s, 0, tw);
+            const P inRange = g.inv(anyOf(g, slice(s, tw, 6 - tw)));
+            Signals out;
+            for (const char* name : {"A", "B", "C"}) {
+                std::vector<V> options;
+                for (size_t t = 0; t < W; ++t) options.push_back(in.at(std::string(name) + "_" + std::to_string(t)));
+                out.push_back({name, select(g, options, index)});
+            }
+            const P execBit = bitAt(g, in.at("EXEC"), index);
+            out.push_back({"EXEC", {g.land({execBit, inRange})}});
+            return out;
+        });
+    const auto threadIdx = slice(sub.q, 0, tw);
+    const P threadExec = served.at("EXEC")[0];
 
-    // The slow unit.
+    // The slow unit (START and TAKE from CONTROL, below).
     auto slow = part(b, circuit::families::gpuSlowUnit(), "SLOW_UNIT");
     l.wire(clk, slow->getInputPin("CLK"));
     l.wire(rst, slow->getInputPin("RST"));
-    const P slowHere = l.land({inExec, isSlow});
-    const P slowStart = l.land({l.land({slowHere, threadExec}), l.inv(phase.q[0])});
-    const P slowDone = partWord(l, slow, "DONE", 1)[0];
-    const P slowWriting = l.land({l.land({slowHere, phase.q[0]}), slowDone});
-    wireWord(l, {slowStart}, slow, "START");
-    wireWord(l, {slowWriting}, slow, "TAKE");
     wireWord(l, opcode, slow, "OPCODE");
     wireWord(l, mods, slow, "MODS");
-    wireWord(l, threadA, slow, "A");
-    wireWord(l, threadB, slow, "B");
+    wireWord(l, served.at("A"), slow, "A");
+    wireWord(l, served.at("B"), slow, "B");
+    const P slowDone = partWord(l, slow, "DONE", 1)[0];
     const auto slowY = partWord(l, slow, "Y", 32);
 
-    // Memory: address Ra + offset; generic addresses in the local window are local.
-    const auto memAddrRaw = add(l, threadA, bField);
-    const P isLocalOp = anyOp(l, opcode, {Op::LDL, Op::STL});
-    const P isGenericOp = anyOp(l, opcode, {Op::LD, Op::ST});
-    const P inLocalWindow = matches(l, slice(memAddrRaw, 24, 8), gpu::LOCAL_WINDOW >> 24);
-    const P inSharedWindow = matches(l, slice(memAddrRaw, 24, 8), gpu::SHARED_WINDOW >> 24);
-    const P local = l.lor({isLocalOp, l.land({isGenericOp, inLocalWindow})});
-    auto memAddr = memAddrRaw;
-    for (size_t i = 24; i < 32; ++i) memAddr[i] = l.land({memAddrRaw[i], l.inv(l.land({isGenericOp, inLocalWindow}))});
-    const P memHere = l.land({inExec, isMem});
-    const P memRequest = l.land({l.land({memHere, threadExec}), l.inv(isLdc)});
-    const P memFault = l.land({memRequest, l.land({isGenericOp, inSharedWindow})});
-    // Loads: zero or sign extension of 8- and 16-bit data.
-    const P s8 = matches(l, memSizeCode, 1), s16 = matches(l, memSizeCode, 3), u8 = matches(l, memSizeCode, 0), u16 = matches(l, memSizeCode, 2);
-    V loaded = memDataIn;
-    {
-        V b8 = slice(memDataIn, 0, 8), b16 = slice(memDataIn, 0, 16);
-        const P sign8 = l.land({s8, memDataIn[7]}), sign16 = l.land({s16, memDataIn[15]});
-        while (b8.size() < 32) b8.push_back(sign8);
-        while (b16.size() < 32) b16.push_back(sign16);
-        loaded = choose(l, l.lor({u8, s8}), choose(l, l.lor({u16, s16}), memDataIn, b16), b8);
-    }
-    // LDC: the thread's constant (32-bit), on the banks' second port.
-    const auto ldcAddr = add(l, threadA, bField);
-    const P ldcFault = l.land({l.land({memHere, l.land({isLdc, threadExec})}), l.lor({anyOf(l, slice(ldcAddr, 9, 23)), anyOf(l, slice(ldcAddr, 0, 2))})});
-    std::vector<V> constPerThread;
-    for (size_t k = 0; k < 4; ++k) {
-        wireWord(l, slice(ldcAddr, 2, 5), constBanks[k], "RS2_ADDR");
-        constPerThread.push_back(partWord(l, constBanks[k], "RS2_DATA", 32));
-    }
-    const auto ldcValue = select(l, constPerThread, slice(ldcAddr, 7, 2));
-    const P memWriting = l.land({memHere, l.lor({l.land({memRequest, memReady}), l.land({isLdc, threadExec})})});
+    // ---- MEMORY: address Ra + offset; generic addresses in the local window are local ----
+    const auto mem = step(b, l, "MEMORY", "GpuCoreMemory",
+        {{"A", served.at("A")}, {"B_FIELD", bField}, {"IN_EXEC", {S("EXEC")}}, {"MEM", {D("MEM")}}, {"LDC", {D("LDC")}},
+         {"STORE", {D("STORE")}}, {"LOCAL_OP", {D("LOCAL_OP")}}, {"GENERIC_OP", {D("GENERIC_OP")}}, {"THREAD_EXEC", {threadExec}}},
+        {{"ADDR", 32}, {"LOCAL", 1}, {"REQUEST", 1}, {"WRITE", 1}, {"FAULT", 1}, {"LDC_INDEX", 7}, {"LDC_FAULT", 1}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            const auto raw = add(g, in.at("A"), in.at("B_FIELD"));
+            const P genericOp = in.at("GENERIC_OP")[0];
+            const P inLocalWindow = matches(g, slice(raw, 24, 8), gpu::LOCAL_WINDOW >> 24);
+            const P inSharedWindow = matches(g, slice(raw, 24, 8), gpu::SHARED_WINDOW >> 24);
+            const P genericLocal = g.land({genericOp, inLocalWindow});
+            const P local = g.lor({in.at("LOCAL_OP")[0], genericLocal});
+            auto addr = raw;
+            const P keepHigh = g.inv(genericLocal);
+            for (size_t i = 24; i < 32; ++i) addr[i] = g.land({raw[i], keepHigh});
+            const P memHere = g.land({in.at("IN_EXEC")[0], in.at("MEM")[0]});
+            const P isLdc = in.at("LDC")[0], threadExec = in.at("THREAD_EXEC")[0];
+            const P request = g.land({g.land({memHere, threadExec}), g.inv(isLdc)});
+            const P fault = g.land({request, g.land({genericOp, inSharedWindow})});
+            // LDC: a 32-bit constant in bank 0's bytes 0-511.
+            const P ldcOutside = g.lor({anyOf(g, slice(raw, 9, 23)), anyOf(g, slice(raw, 0, 2))});
+            const P ldcFault = g.land({g.land({memHere, g.land({isLdc, threadExec})}), ldcOutside});
+            return {{"ADDR", addr}, {"LOCAL", {local}}, {"REQUEST", {request}}, {"WRITE", {g.land({request, in.at("STORE")[0]})}},
+                    {"FAULT", {fault}}, {"LDC_INDEX", slice(raw, 2, 7)}, {"LDC_FAULT", {ldcFault}}};
+        });
+    const P memRequest = mem.at("REQUEST")[0];
+    Signals loadIn{{"DATA", memDataIn}, {"U8", {D("U8")}}, {"S8", {D("S8")}}, {"U16", {D("U16")}}, {"S16", {D("S16")}},
+                   {"LDC", {D("LDC")}}, {"LDC_VALUE", readConstant("CONST_LDC", mem.at("LDC_INDEX"))}};
+    // ---- LOAD: zero or sign extension of 8- and 16-bit data, or the LDC constant ----
+    const auto loadY = step(b, l, "LOAD", "GpuCoreLoad", loadIn, {{"Y", 32}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            const auto& data = in.at("DATA");
+            const P s8 = in.at("S8")[0], s16 = in.at("S16")[0];
+            V b8 = slice(data, 0, 8), b16 = slice(data, 0, 16);
+            const P sign8 = g.land({s8, data[7]}), sign16 = g.land({s16, data[15]});
+            while (b8.size() < 32) b8.push_back(sign8);
+            while (b16.size() < 32) b16.push_back(sign16);
+            const P is8 = g.lor({in.at("U8")[0], s8}), is16 = g.lor({in.at("U16")[0], s16});
+            const auto wide = choose(g, is16, data, b16);
+            const auto loaded = choose(g, is8, wide, b8);
+            const auto& ldcValue = in.at("LDC_VALUE");
+            return {{"Y", choose(g, in.at("LDC")[0], loaded, ldcValue)}};
+        }).at("Y");
 
-    // ---- S2R, SHFL, VOTE: every thread at once ----
-    std::vector<V> xbarY;
-    std::vector<P> xbarPd;
-    {
-        const auto sr = slice(mods, 0, 8);
-        // VOTE over the executing threads.
-        V votes;
-        for (size_t t = 0; t < W; ++t) votes.push_back(l.land({exec[t], psVal[t][0]}));
-        const P anyVote = anyOf(l, votes);
-        V allTerms;
-        for (size_t t = 0; t < W; ++t) allTerms.push_back(l.lor({l.inv(exec[t]), psVal[t][0]}));
-        const P allVote = allOf(l, allTerms);
-        const auto voteMode = slice(mods, 0, 2);
-        const P voteResult = choose(l, voteMode[1], choose(l, voteMode[0], V{allVote}, V{anyVote}), V{l.lor({allVote, l.inv(anyVote)})})[0];
-        const auto ballot = widen(l, votes, 32);
-        const auto mode = slice(mods, 0, 2);
-        const auto clamp = slice(mods, 2, 13);
-        const auto cval = slice(clamp, 0, 5), segmask = slice(clamp, 8, 5);
-        for (size_t t = 0; t < W; ++t) {
-            const auto lane = constantBits(l, t, 5);
-            const auto sel = select(l, {constantBits(l, t, 32), tid[0][t], tid[1][t], tid[2][t], ctaid[0], ctaid[1], ctaid[2], clock.q},
-                                    slice(sr, 0, 3));
-            // SHFL: PTX's rule (lanes of 5 bits).
-            const auto bv = slice(bVal[t], 0, 5);
-            const auto minLane = andWords(l, lane, segmask);
-            const auto maxLane = orWords(l, minLane, andWords(l, cval, notWord(l, segmask)));
-            const auto idxJ = orWords(l, minLane, andWords(l, bv, notWord(l, segmask)));
-            const auto upJ6 = slice(addWide(l, widen(l, lane, 6), invertAll(l, widen(l, bv, 6)), one), 0, 6); // lane − b
-            const P upNegative = upJ6[5];
-            const auto downJ6 = slice(addWide(l, widen(l, lane, 6), widen(l, bv, 6), zero), 0, 6);
-            const auto bflyJ = gateWords(l, GateKind::Xor, lane, bv);
-            // j <= maxLane (j of 6 bits): no borrow of maxLane − j.
-            auto le = [&](const V& j6) { return subtractWide(l, widen(l, maxLane, 6), j6).second; };
-            auto ge = [&](const V& j6) { return subtractWide(l, j6, widen(l, maxLane, 6)).second; };
-            const P pIdx = le(widen(l, idxJ, 6)), pUp = l.land({l.inv(upNegative), ge(upJ6)}), pDown = le(downJ6), pBfly = le(widen(l, bflyJ, 6));
-            const auto j6 = select(l, {widen(l, idxJ, 6), upJ6, downJ6, widen(l, bflyJ, 6)}, mode);
-            const P pv = select(l, {{pIdx}, {pUp}, {pDown}, {pBfly}}, mode)[0];
-            const P jInWarp = l.inv(anyOf(l, slice(j6, log2Exact(W), 6 - log2Exact(W))));
-            const auto jIdx = slice(j6, 0, std::max<size_t>(1, log2Exact(W)));
-            const P jValid = l.land({jInWarp, bitAt(l, validThreads, jIdx)});
-            const P take = l.land({pv, jValid});
-            const auto shflValue = choose(l, take, aVal[t], select(l, aVal, jIdx));
-            V y = choose(l, isS2R, constantBits(l, 0, 32), sel);
-            y = choose(l, isShfl, y, shflValue);
-            y = choose(l, isVote, y, ballot);
-            xbarY.push_back(y);
-            xbarPd.push_back(choose(l, isVote, V{pv}, V{voteResult})[0]);
-        }
+    // ---- CROSSBAR: S2R, SHFL, VOTE, every thread at once ----
+    Signals xbarIn{{"EXEC", exec}, {"VALID", validThreads}, {"MODS", slice(mods, 0, 15)}, {"S2R", {D("S2R")}}, {"SHFL", {D("SHFL")}},
+                   {"VOTE", {D("VOTE")}}, {"CTAID_X", ctaid[0]}, {"CTAID_Y", ctaid[1]}, {"CTAID_Z", ctaid[2]}, {"CLOCK", clock.q}};
+    for (size_t t = 0; t < W; ++t) {
+        const std::string n = std::to_string(t);
+        xbarIn.push_back({"A_" + n, aVal[t]});
+        xbarIn.push_back({"B_" + n, slice(bVal[t], 0, 5)});
+        xbarIn.push_back({"PS_" + n, psVal[t]});
+        xbarIn.push_back({"TID_X_" + n, tid[0][t]});
+        xbarIn.push_back({"TID_Y_" + n, tid[1][t]});
+        xbarIn.push_back({"TID_Z_" + n, tid[2][t]});
     }
+    Widths xbarOut;
+    for (size_t t = 0; t < W; ++t) {
+        xbarOut.push_back({"Y_" + std::to_string(t), 32});
+        xbarOut.push_back({"PD_" + std::to_string(t), 1});
+    }
+    const auto xbar = step(b, l, "CROSSBAR", "GpuCoreCrossbar", xbarIn, xbarOut,
+        [W](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            const P zero = g.bit(false), one = g.bit(true);
+            const auto& exec = in.at("EXEC");
+            const auto& mods = in.at("MODS");
+            std::vector<V> aVal;
+            for (size_t t = 0; t < W; ++t) aVal.push_back(in.at("A_" + std::to_string(t)));
+            const auto sr = slice(mods, 0, 8);
+            // VOTE over the executing threads.
+            V votes, allTerms;
+            for (size_t t = 0; t < W; ++t) votes.push_back(g.land({exec[t], in.at("PS_" + std::to_string(t))[0]}));
+            for (size_t t = 0; t < W; ++t) allTerms.push_back(g.lor({g.inv(exec[t]), in.at("PS_" + std::to_string(t))[0]}));
+            const P anyVote = anyOf(g, votes);
+            const P allVote = allOf(g, allTerms);
+            const auto voteMode = slice(mods, 0, 2);
+            const auto allOrAny = choose(g, voteMode[0], V{allVote}, V{anyVote});
+            const V equal{g.lor({allVote, g.inv(anyVote)})};
+            const P voteResult = choose(g, voteMode[1], allOrAny, equal)[0];
+            const auto ballot = widen(g, votes, 32);
+            const auto mode = slice(mods, 0, 2);
+            const auto clamp = slice(mods, 2, 13);
+            const auto cval = slice(clamp, 0, 5), segmask = slice(clamp, 8, 5);
+            const auto notSegmask = notWord(g, segmask);
+            const P isS2R = in.at("S2R")[0], isShfl = in.at("SHFL")[0], isVote = in.at("VOTE")[0];
+            const size_t lw = log2Exact(W);
+            Signals out;
+            for (size_t t = 0; t < W; ++t) {
+                const std::string n = std::to_string(t);
+                const auto lane = constantBits(g, t, 5);
+                const auto laneNumber = constantBits(g, t, 32);
+                const auto sel = select(g, {laneNumber, in.at("TID_X_" + n), in.at("TID_Y_" + n), in.at("TID_Z_" + n), in.at("CTAID_X"),
+                                            in.at("CTAID_Y"), in.at("CTAID_Z"), in.at("CLOCK")},
+                                        slice(sr, 0, 3));
+                // SHFL: PTX's rule (lanes of 5 bits).
+                const auto& bv = in.at("B_" + n);
+                const auto minLane = andWords(g, lane, segmask);
+                const auto maxLane = orWords(g, minLane, andWords(g, cval, notSegmask));
+                const auto idxJ = orWords(g, minLane, andWords(g, bv, notSegmask));
+                const auto lane6 = widen(g, lane, 6);
+                const auto bv6 = widen(g, bv, 6);
+                const auto notBv6 = invertAll(g, bv6);
+                const auto upJ6 = slice(addWide(g, lane6, notBv6, one), 0, 6); // lane − b
+                const P upNegative = upJ6[5];
+                const auto downJ6 = slice(addWide(g, lane6, bv6, zero), 0, 6);
+                const auto bflyJ = gateWords(g, GateKind::Xor, lane, bv);
+                const auto max6 = widen(g, maxLane, 6);
+                // j <= maxLane: no borrow of maxLane − j.
+                auto le = [&](const V& j6) { return subtractWide(g, max6, j6).second; };
+                auto ge = [&](const V& j6) { return subtractWide(g, j6, max6).second; };
+                const auto idx6 = widen(g, idxJ, 6);
+                const auto bfly6 = widen(g, bflyJ, 6);
+                const P pIdx = le(idx6), pDown = le(downJ6), pBfly = le(bfly6);
+                const P upInRange = ge(upJ6);
+                const P pUp = g.land({g.inv(upNegative), upInRange});
+                const auto j6 = select(g, {idx6, upJ6, downJ6, bfly6}, mode);
+                const P pv = select(g, {{pIdx}, {pUp}, {pDown}, {pBfly}}, mode)[0];
+                const P jInWarp = g.inv(anyOf(g, slice(j6, lw, 6 - lw)));
+                const auto jIdx = slice(j6, 0, std::max<size_t>(1, lw));
+                const P jThread = bitAt(g, in.at("VALID"), jIdx);
+                const P jValid = g.land({jInWarp, jThread});
+                const P take = g.land({pv, jValid});
+                const auto source = select(g, aVal, jIdx);
+                const auto shflValue = choose(g, take, aVal[t], source);
+                const auto noValue = constantBits(g, 0, 32);
+                V y = choose(g, isS2R, noValue, sel);
+                y = choose(g, isShfl, y, shflValue);
+                y = choose(g, isVote, y, ballot);
+                out.push_back({"Y_" + n, y});
+                out.push_back({"PD_" + n, choose(g, isVote, V{pv}, V{voteResult})});
+            }
+            return out;
+        });
 
-    // ---- the step within the instruction, and completion ----
-    const P lastPass = matches(l, slice(sub.q, 0, 6), passes - 1);
-    const P fpLast = matches(l, sub.q, passes - 1 + 4);
-    const P threadLast = matches(l, sub.q, W - 1);
-    const P threadAdvance = l.lor({l.land({slowHere, l.lor({l.land({l.inv(phase.q[0]), l.inv(threadExec)}), slowWriting})}),
-                                   l.land({memHere, l.lor({l.inv(threadExec), memWriting})})});
-    const P intDone = l.land({l.land({inExec, l.lor({isInt, isXbar})}), l.lor({lastPass, isXbar})});
-    const P fpDone = l.land({l.land({inExec, isFp}), fpLast});
-    const P threadDone = l.land({l.land({threadAdvance, threadLast}), l.lor({isSlow, isMem})});
-    const P barFault = l.land({isBar, l.inv(allOf(l, gateWords(l, GateKind::Xor, exec, notWord(l, active.q))))}); // exec != active
-    const P controlHere = l.land({inExec, isControl});
-
-    // ---- control flow (one cycle) ----
-    const auto next = add(l, pc.q, constantBits(l, 16, 32));
-    const auto target = add(l, next, bField);
-    const P takenAll = allOf(l, gateWords(l, GateKind::Xor, exec, notWord(l, active.q)));
-    const P takenNone = l.inv(anyOf(l, exec));
-    const P diverges = l.land({isBra, l.land({l.inv(takenAll), l.inv(takenNone)})});
-    const P guarded = l.inv(l.land({matches(l, guardIdx, 7), l.inv(guardNeg)}));
-    // Stack facts.
-    const auto spNext = increment(l, sp.q);
-    const auto spPrev = decrementOrZero(l, sp.q);
-    const P stackEmpty = matches(l, sp.q, 0);
-    const P stackFull = matches(l, sp.q, STACK_DEPTH);
-    std::vector<V> kinds, pcs, masks;
+    // ---- STACK_READ: the top entry and where the break entries are ----
+    Signals stackIn{{"SP", sp.q}};
     for (size_t i = 0; i < STACK_DEPTH; ++i) {
-        kinds.push_back(stackKind[i].q);
-        pcs.push_back(stackPc[i].q);
-        masks.push_back(stackMask[i].q);
+        const std::string n = std::to_string(i);
+        stackIn.push_back({"KIND_" + n, stackKind[i].q});
+        stackIn.push_back({"PC_" + n, stackPc[i].q});
+        stackIn.push_back({"MASK_" + n, stackMask[i].q});
     }
-    const auto topIdx = slice(spPrev, 0, 3);
-    const auto topKind = select(l, kinds, topIdx), topPc = select(l, pcs, topIdx), topMask = select(l, masks, topIdx);
-    // Entries above the topmost break entry (BRK clears its threads from them).
-    std::vector<P> inStack, aboveBrk;
-    V brkPresent;
+    const auto top = step(b, l, "STACK_READ", "GpuCoreStackRead", stackIn,
+        {{"TOP_KIND", 2}, {"TOP_PC", 32}, {"TOP_MASK", W}, {"EMPTY", 1}, {"FULL", 1}, {"ANY_BRK", 1}, {"ABOVE_BRK", STACK_DEPTH}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            const auto& sp = in.at("SP");
+            std::vector<V> kinds, pcs, masks;
+            for (size_t i = 0; i < STACK_DEPTH; ++i) {
+                kinds.push_back(in.at("KIND_" + std::to_string(i)));
+                pcs.push_back(in.at("PC_" + std::to_string(i)));
+                masks.push_back(in.at("MASK_" + std::to_string(i)));
+            }
+            const auto spPrev = decrementOrZero(g, sp);
+            const auto topIdx = slice(spPrev, 0, 3);
+            V brkPresent, aboveBrk;
+            for (size_t i = 0; i < STACK_DEPTH; ++i) {
+                const auto index = constantBits(g, i, 4);
+                const P inStack = g.inv(subtractWide(g, index, sp).second); // i < sp
+                const P isBreak = matches(g, kinds[i], BRK_ENTRY);
+                brkPresent.push_back(g.land({inStack, isBreak}));
+            }
+            for (size_t i = 0; i < STACK_DEPTH; ++i) aboveBrk.push_back(g.inv(anyOf(g, slice(brkPresent, i, STACK_DEPTH - i))));
+            return {{"TOP_KIND", select(g, kinds, topIdx)}, {"TOP_PC", select(g, pcs, topIdx)}, {"TOP_MASK", select(g, masks, topIdx)},
+                    {"EMPTY", {matches(g, sp, 0)}}, {"FULL", {matches(g, sp, STACK_DEPTH)}}, {"ANY_BRK", {anyOf(g, brkPresent)}},
+                    {"ABOVE_BRK", aboveBrk}};
+        });
+
+    // ---- CONTROL: completion, branches, faults and every counter's next value ----
+    const auto ctl = step(b, l, "CONTROL", "GpuCoreControl",
+        {{"IDLE", {S("IDLE")}}, {"FETCH", {S("FETCH")}}, {"EXEC", {S("EXEC")}}, {"POP", {S("POP")}}, {"STALL", {S("STALL")}},
+         {"IN_FAULT", {S("FAULT")}}, {"STATE", state.q}, {"STEP", sub.q}, {"PHASE", phase.q}, {"WAIT", wait.q}, {"PC", pc.q},
+         {"ACTIVE", active.q}, {"EXITED", exited.q}, {"EXEC_MASK", exec}, {"VALID", validThreads}, {"B_FIELD", bField},
+         {"STALL_COUNT", slice(instHi, 41, 4)}, {"CAUSE", cause.q}, {"CLOCK", clock.q}, {"INT", {D("INT")}}, {"FP", {D("FP")}},
+         {"SLOW", {D("SLOW")}}, {"XBAR", {D("XBAR")}}, {"MEM", {D("MEM")}}, {"LDC", {D("LDC")}}, {"BRA", {D("BRA")}},
+         {"EXIT", {D("EXIT")}}, {"SSY", {D("SSY")}}, {"PBK", {D("PBK")}}, {"SYNC", {D("SYNC")}}, {"BRK", {D("BRK")}},
+         {"BAR", {D("BAR")}}, {"CONTROL", {D("CONTROL")}}, {"GUARDED", {D("GUARDED")}}, {"UNKNOWN", {D("UNKNOWN")}},
+         {"REG_BEYOND", {D("REG_BEYOND")}}, {"WIDE_MEM", {D("WIDE_MEM")}}, {"CONST_BAD", {D("CONST_BAD")}},
+         {"MUFU_BAD", {D("MUFU_BAD")}}, {"DECODE_FAULT", {D("DECODE_FAULT")}}, {"EMPTY", top.at("EMPTY")}, {"FULL", top.at("FULL")},
+         {"TOP_KIND", top.at("TOP_KIND")}, {"TOP_PC", top.at("TOP_PC")}, {"TOP_MASK", top.at("TOP_MASK")},
+         {"ANY_BRK", top.at("ANY_BRK")}, {"THREAD_EXEC", {threadExec}}, {"SLOW_DONE", {slowDone}}, {"MEM_REQUEST", {memRequest}},
+         {"MEM_READY", {memReady}}, {"MEM_FAULT", mem.at("FAULT")}, {"LDC_FAULT", mem.at("LDC_FAULT")}},
+        {{"STATE_NEXT", 3}, {"STEP_NEXT", 6}, {"PHASE_NEXT", 1}, {"WAIT_NEXT", 4}, {"PC_NEXT", 32}, {"ACTIVE_NEXT", W},
+         {"EXITED_NEXT", W}, {"CAUSE_NEXT", 8}, {"CLOCK_NEXT", 32}, {"COMPLETE", 1}, {"FAULT", 1}, {"PUSHING", 1}, {"DIVERGES", 1},
+         {"EXIT_HERE", 1}, {"BRK_HERE", 1}, {"SLOW_START", 1}, {"SLOW_TAKE", 1}, {"MEM_WRITING", 1}, {"FP_VALID", 1},
+         {"FP_OUT", 1}, {"FP_OUT_PASS", pw}, {"TARGET", 32}, {"NEXT", 32}},
+        [W, passes, pw](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            auto f = [&](const char* name) { return in.at(name)[0]; };
+            const P zero = g.bit(false), one = g.bit(true);
+            const P inIdle = f("IDLE"), inFetch = f("FETCH"), inExec = f("EXEC"), inPop = f("POP"), inStall = f("STALL");
+            const P inFault = f("IN_FAULT");
+            const auto& sub = in.at("STEP");
+            const auto& active = in.at("ACTIVE");
+            const auto& exited = in.at("EXITED");
+            const auto& exec = in.at("EXEC_MASK");
+            const P phase = f("PHASE");
+            const P isInt = f("INT"), isFp = f("FP"), isSlow = f("SLOW"), isXbar = f("XBAR"), isMem = f("MEM"), isLdc = f("LDC");
+            const P isBra = f("BRA"), isExit = f("EXIT"), isSsy = f("SSY"), isPbk = f("PBK"), isSync = f("SYNC"), isBrk = f("BRK");
+            const P isBar = f("BAR"), isControl = f("CONTROL"), guarded = f("GUARDED");
+            const P stackEmpty = f("EMPTY"), stackFull = f("FULL"), anyBrk = f("ANY_BRK");
+            const P threadExec = f("THREAD_EXEC");
+            // The step within the instruction, and completion.
+            const P lastPass = matches(g, sub, passes - 1);
+            const P fpLast = matches(g, sub, passes - 1 + 4);
+            const P threadLast = matches(g, sub, W - 1);
+            const P slowHere = g.land({inExec, isSlow});
+            const P slowStart = g.land({g.land({slowHere, threadExec}), g.inv(phase)});
+            const P slowWriting = g.land({g.land({slowHere, phase}), f("SLOW_DONE")});
+            const P memHere = g.land({inExec, isMem});
+            const P memAnswered = g.land({f("MEM_REQUEST"), f("MEM_READY")});
+            const P ldcHere = g.land({isLdc, threadExec});
+            const P memWriting = g.land({memHere, g.lor({memAnswered, ldcHere})});
+            const P slowSkips = g.land({g.inv(phase), g.inv(threadExec)});
+            const P slowAdvance = g.land({slowHere, g.lor({slowSkips, slowWriting})});
+            const P memAdvance = g.land({memHere, g.lor({g.inv(threadExec), memWriting})});
+            const P threadAdvance = g.lor({slowAdvance, memAdvance});
+            const P intDone = g.land({g.land({inExec, g.lor({isInt, isXbar})}), g.lor({lastPass, isXbar})});
+            const P fpDone = g.land({g.land({inExec, isFp}), fpLast});
+            const P threadDone = g.land({g.land({threadAdvance, threadLast}), g.lor({isSlow, isMem})});
+            const auto notActive = notWord(g, active);
+            const auto sameAsActive = gateWords(g, GateKind::Xor, exec, notActive); // all ones when exec == active
+            const P takenAll = allOf(g, sameAsActive);
+            const P barFault = g.land({isBar, g.inv(takenAll)});
+            const P controlHere = g.land({inExec, isControl});
+            // Control flow (one cycle).
+            const auto sixteen = constantBits(g, 16, 32);
+            const auto next = add(g, in.at("PC"), sixteen);
+            const auto target = add(g, next, in.at("B_FIELD"));
+            const P takenNone = g.inv(anyOf(g, exec));
+            const P diverges = g.land({isBra, g.land({g.inv(takenAll), g.inv(takenNone)})});
+            const P pushing = g.land({controlHere, g.lor({g.lor({isSsy, isPbk}), diverges})});
+            const P syncHere = g.land({controlHere, isSync});
+            const P brkHere = g.land({controlHere, isBrk});
+            const P exitHere = g.land({controlHere, isExit});
+            const P topIsBreak = matches(g, in.at("TOP_KIND"), BRK_ENTRY);
+            const P controlFault = g.land({controlHere, anyOf(g, {g.land({pushing, stackFull}), g.land({g.lor({isSsy, isPbk}), guarded}),
+                                                                 g.land({isSync, g.lor({stackEmpty, topIsBreak})}),
+                                                                 g.land({isSync, guarded}), g.land({isBrk, g.inv(anyBrk)}), barFault})});
+            const auto notExec = notWord(g, exec);
+            const auto activeAfterExit = andWords(g, active, notExec);
+            const P noneLeft = g.inv(anyOf(g, activeAfterExit));
+            const P becomesIdle = g.lor({syncHere, g.land({g.lor({exitHere, brkHere}), noneLeft})});
+            // The next state.
+            const P anyValid = anyOf(g, in.at("VALID"));
+            const P fault = g.lor({g.land({inExec, f("DECODE_FAULT")}), g.lor({controlFault, g.lor({f("MEM_FAULT"), f("LDC_FAULT")})})});
+            const P complete = g.land({g.inv(fault), g.lor({g.lor({intDone, fpDone}), g.lor({threadDone, controlHere})})});
+            const auto notExited = notWord(g, exited);
+            const auto resumed = andWords(g, in.at("TOP_MASK"), notExited);
+            const P popFound = g.land({inPop, g.land({g.inv(stackEmpty), anyOf(g, resumed)})});
+            V nextState = in.at("STATE");
+            auto setState = [&](P when, uint64_t s) {
+                const auto value = constantBits(g, s, 3);
+                nextState = choose(g, when, nextState, value);
+            };
+            setState(g.land({inIdle, anyValid}), FETCH);
+            setState(inFetch, EXEC);
+            setState(g.land({complete, g.inv(becomesIdle)}), STALL);
+            setState(g.land({complete, becomesIdle}), POP);
+            setState(g.land({inStall, g.inv(anyOf(g, slice(in.at("WAIT"), 1, 3)))}), FETCH); // wait <= 1
+            setState(popFound, STALL);
+            setState(g.land({inPop, stackEmpty}), DONE);
+            setState(fault, FAULT);
+            const V causeNow = {g.land({inExec, f("UNKNOWN")}), g.land({inExec, f("REG_BEYOND")}), g.land({inExec, f("WIDE_MEM")}),
+                                g.land({inExec, f("CONST_BAD")}), g.land({inExec, f("MUFU_BAD")}), controlFault, f("MEM_FAULT"),
+                                f("LDC_FAULT")};
+            const P newFault = g.land({fault, g.inv(inFault)});
+            const auto causeNext = choose(g, newFault, in.at("CAUSE"), causeNow);
+            // PC: on to the next instruction, a taken branch, or the resumed entry.
+            const P staysForControl = g.land({controlHere, g.lor({syncHere, g.land({isBra, g.inv(takenNone)})})});
+            const P pcToNext = g.land({complete, g.inv(staysForControl)});
+            V nextPc = choose(g, pcToNext, in.at("PC"), next);
+            const P branches = g.land({g.land({g.land({controlHere, isBra}), g.inv(takenNone)}), g.inv(fault)});
+            nextPc = choose(g, branches, nextPc, target);
+            nextPc = choose(g, popFound, nextPc, in.at("TOP_PC"));
+            // Active and exited threads.
+            V nextActive = choose(g, inIdle, active, in.at("VALID"));
+            const P splits = g.land({controlHere, diverges});
+            nextActive = choose(g, splits, nextActive, exec);
+            const P leaves = g.land({controlHere, g.lor({exitHere, brkHere})});
+            nextActive = choose(g, leaves, nextActive, activeAfterExit);
+            const auto noThreads = constantBits(g, 0, W);
+            nextActive = choose(g, syncHere, nextActive, noThreads);
+            nextActive = choose(g, popFound, nextActive, resumed);
+            const auto exitedOr = orWords(g, exited, exec);
+            const auto nextExited = choose(g, exitHere, exited, exitedOr);
+            // Step, phase, wait, clock.
+            const auto incremented = increment(g, sub);
+            const P stepping = g.land({inExec, g.lor({g.lor({isInt, isFp}), threadAdvance})});
+            V nextSub = choose(g, stepping, sub, incremented);
+            const P restart = g.lor({complete, g.inv(inExec)});
+            const auto firstStep = constantBits(g, 0, 6);
+            nextSub = choose(g, restart, nextSub, firstStep);
+            V nextPhase = choose(g, slowStart, V{phase}, V{one});
+            nextPhase = choose(g, slowWriting, nextPhase, V{zero});
+            const auto waitDown = decrementOrZero(g, in.at("WAIT"));
+            const auto nextWait = choose(g, inFetch, waitDown, in.at("STALL_COUNT")); // the fetched instruction's stall
+            const auto clockNext = increment(g, in.at("CLOCK"));
+            // FP results come out four cycles after issue: the pass written is sub − 4.
+            const auto highSteps = slice(sub, pw, 6 - pw);
+            const P inPassRange = g.inv(anyOf(g, highSteps));
+            const P fpIssuing = g.land({g.land({inExec, isFp}), inPassRange});
+            const P fpValid = g.land({fpIssuing, matches(g, highSteps, 0)});
+            const auto minusFour = constantBits(g, 64 - 4, 6);
+            const auto fpOutStep = slice(addWide(g, sub, minusFour, zero), 0, 6);
+            const auto four = constantBits(g, 4, 6);
+            const P fpOut = subtractWide(g, sub, four).second; // sub >= 4
+            return {{"STATE_NEXT", nextState}, {"STEP_NEXT", nextSub}, {"PHASE_NEXT", nextPhase}, {"WAIT_NEXT", nextWait},
+                    {"PC_NEXT", nextPc}, {"ACTIVE_NEXT", nextActive}, {"EXITED_NEXT", nextExited}, {"CAUSE_NEXT", causeNext},
+                    {"CLOCK_NEXT", clockNext}, {"COMPLETE", {complete}}, {"FAULT", {fault}}, {"PUSHING", {pushing}},
+                    {"DIVERGES", {diverges}}, {"EXIT_HERE", {exitHere}}, {"BRK_HERE", {brkHere}}, {"SLOW_START", {slowStart}},
+                    {"SLOW_TAKE", {slowWriting}}, {"MEM_WRITING", {memWriting}}, {"FP_VALID", {fpValid}}, {"FP_OUT", {fpOut}},
+                    {"FP_OUT_PASS", slice(fpOutStep, 0, pw)}, {"TARGET", target}, {"NEXT", next}};
+        });
+    auto C = [&](const char* name) { return ctl.at(name)[0]; };
+    for (auto& fpl : fpLanes) wireWord(l, {C("FP_VALID")}, fpl, "VALID_IN");
+    wireWord(l, {C("SLOW_START")}, slow, "START");
+    wireWord(l, {C("SLOW_TAKE")}, slow, "TAKE");
+
+    // ---- STACK_WRITE: a push writes entry sp; EXIT clears its threads everywhere, BRK above the break entry ----
+    Signals pushIn{{"SP", sp.q}, {"PUSHING", {C("PUSHING")}}, {"DIVERGES", {C("DIVERGES")}}, {"SSY", {D("SSY")}}, {"PBK", {D("PBK")}},
+                   {"EXIT_HERE", {C("EXIT_HERE")}}, {"BRK_HERE", {C("BRK_HERE")}}, {"POP", {S("POP")}}, {"EMPTY", top.at("EMPTY")},
+                   {"FULL", top.at("FULL")}, {"ABOVE_BRK", top.at("ABOVE_BRK")}, {"EXEC", exec}, {"ACTIVE", active.q},
+                   {"TARGET", ctl.at("TARGET")}, {"NEXT", ctl.at("NEXT")}};
     for (size_t i = 0; i < STACK_DEPTH; ++i) {
-        // i < sp
-        inStack.push_back(l.inv(subtractWide(l, constantBits(l, i, 4), sp.q).second));
+        const std::string n = std::to_string(i);
+        pushIn.push_back({"KIND_" + n, stackKind[i].q});
+        pushIn.push_back({"PC_" + n, stackPc[i].q});
+        pushIn.push_back({"MASK_" + n, stackMask[i].q});
     }
-    for (size_t i = 0; i < STACK_DEPTH; ++i) brkPresent.push_back(l.land({inStack[i], matches(l, kinds[i], BRK_ENTRY)}));
+    Widths pushOut{{"SP_NEXT", 4}};
     for (size_t i = 0; i < STACK_DEPTH; ++i) {
-        V atOrAbove;
-        for (size_t j = i; j < STACK_DEPTH; ++j) atOrAbove.push_back(brkPresent[j]);
-        aboveBrk.push_back(l.inv(anyOf(l, atOrAbove)));
+        const std::string n = std::to_string(i);
+        pushOut.push_back({"KIND_NEXT_" + n, 2});
+        pushOut.push_back({"PC_NEXT_" + n, 32});
+        pushOut.push_back({"MASK_NEXT_" + n, W});
     }
-    const P anyBrk = anyOf(l, brkPresent);
-    const P pushing = l.land({controlHere, l.lor({l.lor({isSsy, isPbk}), diverges})});
-    const P syncHere = l.land({controlHere, isSync});
-    const P brkHere = l.land({controlHere, isBrk});
-    const P exitHere = l.land({controlHere, isExit});
-    const P controlFault = l.land({controlHere, anyOf(l, {l.land({pushing, stackFull}), l.land({l.lor({isSsy, isPbk}), guarded}),
-                                                         l.land({isSync, l.lor({stackEmpty, matches(l, topKind, BRK_ENTRY)})}),
-                                                         l.land({isSync, guarded}), l.land({isBrk, l.inv(anyBrk)}), barFault})});
-    const auto activeAfterExit = andWords(l, active.q, notWord(l, exec));
-    const P becomesIdle = l.lor({syncHere, l.land({l.lor({exitHere, brkHere}), l.inv(anyOf(l, activeAfterExit))})});
-
-    // ---- next state ----
-    const P anyValid = anyOf(l, validThreads);
-    const P fault = l.lor({l.land({inExec, decodeFault}), l.lor({controlFault, l.lor({memFault, ldcFault})})});
-    const P complete = l.land({l.inv(fault), l.lor({l.lor({intDone, fpDone}), l.lor({threadDone, controlHere})})});
-    const P popFound = l.land({inPop, l.land({l.inv(stackEmpty), anyOf(l, andWords(l, topMask, notWord(l, exited.q)))})});
-    V nextState = state.q;
-    auto setState = [&](P when, uint64_t s) { nextState = choose(l, when, nextState, constantBits(l, s, 3)); };
-    setState(l.land({inIdle, anyValid}), FETCH);
-    setState(inFetch, EXEC);
-    setState(l.land({complete, l.inv(becomesIdle)}), STALL);
-    setState(l.land({complete, becomesIdle}), POP);
-    setState(l.land({inStall, l.inv(anyOf(l, slice(wait.q, 1, 3)))}), FETCH); // wait <= 1
-    setState(popFound, STALL);
-    setState(l.land({inPop, stackEmpty}), DONE);
-    setState(fault, FAULT);
-    setD(l, state, nextState);
-    const V causeNow = {l.land({inExec, l.inv(known)}), l.land({inExec, regBeyond}), l.land({inExec, wideMem}), l.land({inExec, constBad}),
-                        l.land({inExec, mufuBad}), controlFault, memFault, ldcFault};
-    setD(l, cause, choose(l, l.land({fault, l.inv(inFault)}), cause.q, causeNow));
-
-    // PC and IR.
-    V nextPc = pc.q;
-    const P pcToNext = l.land({complete, l.inv(l.land({controlHere, l.lor({syncHere, l.land({isBra, l.inv(takenNone)})})}))});
-    nextPc = choose(l, pcToNext, nextPc, next);
-    nextPc = choose(l, l.land({l.land({l.land({controlHere, isBra}), l.inv(takenNone)}), l.inv(fault)}), nextPc, target);
-    nextPc = choose(l, popFound, nextPc, topPc);
-    setD(l, pc, nextPc);
-    setD(l, ir, choose(l, inFetch, ir.q, concat(instLo, instHi)));
-
-    // Active and exited threads.
-    V nextActive = active.q;
-    nextActive = choose(l, inIdle, nextActive, validThreads);
-    nextActive = choose(l, l.land({controlHere, diverges}), nextActive, exec);
-    nextActive = choose(l, l.land({controlHere, l.lor({exitHere, brkHere})}), nextActive, activeAfterExit);
-    nextActive = choose(l, syncHere, nextActive, constantBits(l, 0, W));
-    nextActive = choose(l, popFound, nextActive, andWords(l, topMask, notWord(l, exited.q)));
-    setD(l, active, nextActive);
-    setD(l, exited, choose(l, exitHere, exited.q, orWords(l, exited.q, exec)));
-
-    // The stack: a push writes entry sp; EXIT clears its threads everywhere, BRK above the break entry.
-    const auto pushKind = choose(l, isPbk, choose(l, isSsy, constantBits(l, DIV_ENTRY, 2), constantBits(l, SYNC_ENTRY, 2)),
-                                 constantBits(l, BRK_ENTRY, 2));
-    const auto pushPc = choose(l, diverges, target, next);
-    const auto pushMask = choose(l, diverges, active.q, andWords(l, active.q, notWord(l, exec)));
+    const auto stackNext = step(b, l, "STACK_WRITE", "GpuCoreStackWrite", pushIn, pushOut,
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            auto f = [&](const char* name) { return in.at(name)[0]; };
+            const auto& sp = in.at("SP");
+            const P pushing = f("PUSHING"), diverges = f("DIVERGES");
+            const auto divKind = constantBits(g, DIV_ENTRY, 2);
+            const auto syncKind = constantBits(g, SYNC_ENTRY, 2);
+            const auto brkKind = constantBits(g, BRK_ENTRY, 2);
+            const auto syncOrDiv = choose(g, f("SSY"), divKind, syncKind);
+            const auto pushKind = choose(g, f("PBK"), syncOrDiv, brkKind);
+            const auto pushPc = choose(g, diverges, in.at("TARGET"), in.at("NEXT"));
+            const auto notExec = notWord(g, in.at("EXEC"));
+            const auto notTaken = andWords(g, in.at("ACTIVE"), notExec);
+            const auto pushMask = choose(g, diverges, in.at("ACTIVE"), notTaken);
+            Signals out;
+            for (size_t i = 0; i < STACK_DEPTH; ++i) {
+                const std::string n = std::to_string(i);
+                const P here = g.land({pushing, matches(g, sp, i)});
+                out.push_back({"KIND_NEXT_" + n, choose(g, here, in.at("KIND_" + n), pushKind)});
+                out.push_back({"PC_NEXT_" + n, choose(g, here, in.at("PC_" + n), pushPc)});
+                V m = in.at("MASK_" + n);
+                const auto cleared = andWords(g, m, notExec);
+                m = choose(g, f("EXIT_HERE"), m, cleared);
+                const P breakClears = g.land({f("BRK_HERE"), in.at("ABOVE_BRK")[i]});
+                const auto clearedAgain = andWords(g, m, notExec);
+                m = choose(g, breakClears, m, clearedAgain);
+                m = choose(g, here, m, pushMask);
+                out.push_back({"MASK_NEXT_" + n, m});
+            }
+            const auto spUp = increment(g, sp);
+            const auto spDown = decrementOrZero(g, sp);
+            const P grows = g.land({pushing, g.inv(f("FULL"))});
+            V nextSp = choose(g, grows, sp, spUp);
+            const P shrinks = g.land({f("POP"), g.inv(f("EMPTY"))});
+            nextSp = choose(g, shrinks, nextSp, spDown);
+            out.push_back({"SP_NEXT", nextSp});
+            return out;
+        });
     for (size_t i = 0; i < STACK_DEPTH; ++i) {
-        const P here = l.land({pushing, matches(l, sp.q, i)});
-        setD(l, stackKind[i], choose(l, here, kinds[i], pushKind));
-        setD(l, stackPc[i], choose(l, here, pcs[i], pushPc));
-        V m = masks[i];
-        m = choose(l, exitHere, m, andWords(l, m, notWord(l, exec)));
-        m = choose(l, l.land({brkHere, aboveBrk[i]}), m, andWords(l, m, notWord(l, exec)));
-        m = choose(l, here, m, pushMask);
-        setD(l, stackMask[i], m);
+        const std::string n = std::to_string(i);
+        setD(l, stackKind[i], stackNext.at("KIND_NEXT_" + n));
+        setD(l, stackPc[i], stackNext.at("PC_NEXT_" + n));
+        setD(l, stackMask[i], stackNext.at("MASK_NEXT_" + n));
     }
-    V nextSp = sp.q;
-    nextSp = choose(l, l.land({pushing, l.inv(stackFull)}), nextSp, spNext);
-    nextSp = choose(l, l.land({inPop, l.inv(stackEmpty)}), nextSp, spPrev);
-    setD(l, sp, nextSp);
+    setD(l, sp, stackNext.at("SP_NEXT"));
 
-    // Step, phase, wait, clock.
-    V nextSub = increment(l, sub.q);
-    const P stepping = l.land({inExec, l.lor({l.lor({isInt, isFp}), threadAdvance})});
-    nextSub = choose(l, stepping, sub.q, nextSub);
-    nextSub = choose(l, l.lor({complete, l.inv(inExec)}), nextSub, constantBits(l, 0, 6));
-    setD(l, sub, nextSub);
-    V nextPhase = phase.q;
-    nextPhase = choose(l, slowStart, nextPhase, V{one});
-    nextPhase = choose(l, slowWriting, nextPhase, V{zero});
-    setD(l, phase, nextPhase);
-    V nextWait = decrementOrZero(l, wait.q);
-    nextWait = choose(l, inFetch, nextWait, slice(instHi, 41, 4)); // the fetched instruction's stall
-    (void)stallField;
-    setD(l, wait, nextWait);
-    setD(l, clock, increment(l, clock.q));
+    // ---- FETCH: the instruction register takes the word at INST_ADDR ----
+    const auto irNext = step(b, l, "FETCH", "GpuCoreFetch", {{"FETCH", {S("FETCH")}}, {"IR", I}, {"INST", concat(instLo, instHi)}},
+        {{"IR_NEXT", 128}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            return {{"IR_NEXT", choose(g, in.at("FETCH")[0], in.at("IR"), in.at("INST"))}};
+        }).at("IR_NEXT");
+    setD(l, ir, irNext);
+    setD(l, state, ctl.at("STATE_NEXT"));
+    setD(l, pc, ctl.at("PC_NEXT"));
+    setD(l, active, ctl.at("ACTIVE_NEXT"));
+    setD(l, exited, ctl.at("EXITED_NEXT"));
+    setD(l, sub, ctl.at("STEP_NEXT"));
+    setD(l, phase, ctl.at("PHASE_NEXT"));
+    setD(l, wait, ctl.at("WAIT_NEXT"));
+    setD(l, clock, ctl.at("CLOCK_NEXT"));
+    setD(l, cause, ctl.at("CAUSE_NEXT"));
 
-    // ---- write back ----
+    // ---- WRITEBACK_t: each thread's register write and predicate update ----
     for (size_t t = 0; t < W; ++t) {
         const size_t j = t % L, k = t / L;
-        const P myPass = matches(l, passBits, k);
-        const P intWrite = l.land({l.land({l.land({inExec, isInt}), myPass}), exec[t]});
-        // FP results come out for sub in [4, P + 3]: pass sub − 4.
-        const P fpWrite = l.land({l.land({l.land({inExec, isFp}), l.land({fpOut, matches(l, fpOutPass, k)})}), exec[t]});
-        const P meServed = matches(l, threadIdx, t);
-        const P slowWrite = l.land({slowWriting, meServed});
-        const P memWrite = l.land({l.land({memWriting, meServed}), l.lor({isLoad, isLdc})});
-        const P xbarWrite = l.land({l.land({inExec, isXbar}), exec[t]});
-        V data = constantBits(l, 0, 32);
-        data = choose(l, intWrite, data, intY[j]);
-        data = choose(l, fpWrite, data, fpY[j]);
-        data = choose(l, slowWrite, data, slowY);
-        data = choose(l, memWrite, data, choose(l, isLdc, loaded, ldcValue));
-        data = choose(l, xbarWrite, data, xbarY[t]);
-        const P anyWrite = anyOf(l, {intWrite, fpWrite, slowWrite, memWrite, xbarWrite});
-        const P regWrite = l.land({l.land({anyWrite, writesRd}), l.land({l.inv(rdIsRz), l.inv(fault)})});
-        for (auto& rf : {rfA[t], rfB[t]}) {
-            wireWord(l, {regWrite}, rf, "REG_WRITE");
-            wireWord(l, slice(rd, 0, aw), rf, "RD_ADDR");
-            wireWord(l, data, rf, "WRITE_DATA");
+        const std::string n = std::to_string(t);
+        const auto wb = step(b, l, "WRITEBACK_" + n, "GpuCoreWriteback",
+            {{"EXEC", {exec[t]}}, {"INT_Y", intY[j]}, {"INT_PD", {intPd[j]}}, {"INT_PD2", {intPd2[j]}}, {"FP_Y", fpY[j]},
+             {"FP_PD", {fpPd[j]}}, {"FP_PD2", {fpPd2[j]}}, {"SLOW_Y", slowY}, {"LOAD_Y", loadY}, {"XBAR_Y", xbar.at("Y_" + n)},
+             {"XBAR_PD", xbar.at("PD_" + n)}, {"PRED", preds[t].q}, {"IN_EXEC", {S("EXEC")}}, {"INT", {D("INT")}}, {"FP", {D("FP")}},
+             {"XBAR", {D("XBAR")}}, {"PASS", passBits}, {"FP_OUT", {C("FP_OUT")}}, {"FP_OUT_PASS", ctl.at("FP_OUT_PASS")},
+             {"SLOW_TAKE", {C("SLOW_TAKE")}}, {"MEM_WRITING", {C("MEM_WRITING")}}, {"LOAD", {D("LOAD")}}, {"LDC", {D("LDC")}},
+             {"THREAD", threadIdx}, {"WRITES_RD", {D("WRITES_RD")}}, {"RD_RZ", {D("RD_RZ")}}, {"FAULT", {C("FAULT")}},
+             {"WRITES_PRED", {D("WRITES_PRED")}}, {"PD_IDX", pdIdx}, {"PD2_IDX", pd2Idx}, {"RD", slice(rd, 0, aw)},
+             {"ME", constantBits(l, t, tw)}, {"MY_PASS", constantBits(l, k, pw)}},
+            {{"WE", R}, {"DATA", 32}, {"PRED_NEXT", 7}},
+            [R](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+                auto f = [&](const char* name) { return in.at(name)[0]; };
+                const P inExec = f("IN_EXEC"), exec = f("EXEC"), isXbar = f("XBAR");
+                // Which thread and pass this copy writes are inputs, so every copy shares one program.
+                auto same = [&](const V& a, const V& b) { return allOf(g, invertAll(g, gateWords(g, GateKind::Xor, a, b))); };
+                const P myPass = same(in.at("PASS"), in.at("MY_PASS"));
+                const P intWrite = g.land({g.land({g.land({inExec, f("INT")}), myPass}), exec});
+                // FP results come out for sub in [4, P + 3]: pass sub − 4.
+                const P fpMyPass = same(in.at("FP_OUT_PASS"), in.at("MY_PASS"));
+                const P fpWrite = g.land({g.land({g.land({inExec, f("FP")}), g.land({f("FP_OUT"), fpMyPass})}), exec});
+                const P meServed = same(in.at("THREAD"), in.at("ME"));
+                const P slowWrite = g.land({f("SLOW_TAKE"), meServed});
+                const P memWrite = g.land({g.land({f("MEM_WRITING"), meServed}), g.lor({f("LOAD"), f("LDC")})});
+                const P xbarWrite = g.land({g.land({inExec, isXbar}), exec});
+                V data = constantBits(g, 0, 32);
+                data = choose(g, intWrite, data, in.at("INT_Y"));
+                data = choose(g, fpWrite, data, in.at("FP_Y"));
+                data = choose(g, slowWrite, data, in.at("SLOW_Y"));
+                data = choose(g, memWrite, data, in.at("LOAD_Y"));
+                data = choose(g, xbarWrite, data, in.at("XBAR_Y"));
+                const P anyWrite = anyOf(g, {intWrite, fpWrite, slowWrite, memWrite, xbarWrite});
+                const P fault = f("FAULT");
+                const P regWrite = g.land({g.land({anyWrite, f("WRITES_RD")}), g.land({g.inv(f("RD_RZ")), g.inv(fault)})});
+                // Predicates.
+                P pdValue = g.bit(false), pd2Value = g.bit(false);
+                pdValue = choose(g, intWrite, V{pdValue}, V{f("INT_PD")})[0];
+                pd2Value = choose(g, intWrite, V{pd2Value}, V{f("INT_PD2")})[0];
+                pdValue = choose(g, fpWrite, V{pdValue}, V{f("FP_PD")})[0];
+                pd2Value = choose(g, fpWrite, V{pd2Value}, V{f("FP_PD2")})[0];
+                pdValue = choose(g, xbarWrite, V{pdValue}, V{f("XBAR_PD")})[0];
+                const P predWrite = g.land({g.land({anyWrite, f("WRITES_PRED")}), g.inv(fault)});
+                V np = in.at("PRED");
+                for (size_t i = 0; i < 7; ++i) {
+                    const P toPd = g.land({predWrite, matches(g, in.at("PD_IDX"), i)});
+                    const P toPd2 = g.land({g.land({predWrite, matches(g, in.at("PD2_IDX"), i)}), g.inv(isXbar)});
+                    np[i] = choose(g, toPd, V{np[i]}, V{pdValue})[0];
+                    np[i] = choose(g, toPd2, V{np[i]}, V{pd2Value})[0];
+                }
+                V enables;
+                for (size_t r = 0; r < R; ++r) enables.push_back(g.land({regWrite, matches(g, in.at("RD"), r)}));
+                return {{"WE", enables}, {"DATA", data}, {"PRED_NEXT", np}};
+            },
+            "thread");
+        for (size_t r = 0; r < R; ++r) {
+            wireWord(l, {wb.at("WE")[r]}, regs[t][r], "WE");
+            wireWord(l, wb.at("DATA"), regs[t][r], "D");
         }
-        // Predicates.
-        P pdValue = l.bit(false), pd2Value = l.bit(false);
-        pdValue = choose(l, intWrite, V{pdValue}, V{intPd[j]})[0];
-        pd2Value = choose(l, intWrite, V{pd2Value}, V{intPd2[j]})[0];
-        pdValue = choose(l, fpWrite, V{pdValue}, V{fpPd[j]})[0];
-        pd2Value = choose(l, fpWrite, V{pd2Value}, V{fpPd2[j]})[0];
-        pdValue = choose(l, xbarWrite, V{pdValue}, V{xbarPd[t]})[0];
-        const P predWrite = l.land({l.land({anyWrite, writesPred}), l.inv(fault)});
-        V np = preds[t].q;
-        for (size_t i = 0; i < 7; ++i) {
-            const P toPd = l.land({predWrite, matches(l, pdIdx, i)});
-            const P toPd2 = l.land({l.land({predWrite, matches(l, pd2Idx, i)}), l.inv(isXbar)});
-            np[i] = choose(l, toPd, V{np[i]}, V{pdValue})[0];
-            np[i] = choose(l, toPd2, V{np[i]}, V{pd2Value})[0];
-        }
-        setD(l, preds[t], np);
+        setD(l, preds[t], wb.at("PRED_NEXT"));
     }
 
     // ---- outputs ----
     driveWord(l, pc.q, *this, "INST_ADDR");
     driveWord(l, {memRequest}, *this, "MEM_REQ");
-    driveWord(l, {l.land({memRequest, isStore})}, *this, "MEM_WRITE");
-    driveWord(l, memAddr, *this, "MEM_ADDR");
-    driveWord(l, threadC, *this, "MEM_DATA_OUT");
+    driveWord(l, mem.at("WRITE"), *this, "MEM_WRITE");
+    driveWord(l, mem.at("ADDR"), *this, "MEM_ADDR");
+    driveWord(l, served.at("C"), *this, "MEM_DATA_OUT");
     driveWord(l, memSizeCode, *this, "MEM_SIZE");
-    driveWord(l, {local, zero}, *this, "MEM_SPACE");
+    const P noSpace = l.bit(false);
+    driveWord(l, {mem.at("LOCAL")[0], noSpace}, *this, "MEM_SPACE");
     driveWord(l, widen(l, threadIdx, 6), *this, "MEM_THREAD");
-    driveWord(l, {complete}, *this, "RETIRE");
+    driveWord(l, ctl.at("COMPLETE"), *this, "RETIRE");
     driveWord(l, pc.q, *this, "RETIRE_PC");
     driveWord(l, exec, *this, "RETIRE_EXEC");
-    driveWord(l, {inDone}, *this, "DONE");
-    driveWord(l, {inFault}, *this, "ERROR");
+    driveWord(l, {S("DONE")}, *this, "DONE");
+    driveWord(l, {S("FAULT")}, *this, "ERROR");
     driveWord(l, cause.q, *this, "FAULT_CAUSE");
-    (void)counterBits;
-    (void)isNop;
-    (void)takenAll;
+    (void)psIdx;
+    (void)guardIdx;
     l.finish();
 }
 
@@ -671,16 +1040,8 @@ WarpState GpuSimtCore::snapshotWarpState() const {
     }
     for (size_t t = 0; t < threads_; ++t) {
         s.predicates.push_back(uint8_t(read("PRED_" + std::to_string(t))));
-        const auto file = std::dynamic_pointer_cast<RegisterStateView>(registerFiles_.at(t).lock());
-        if (!file) throw std::logic_error("GpuSimtCore: a register file has no register-state view");
         std::vector<uint32_t> words;
-        for (const auto& bits : file->getRegisterStateAtTime(MAX_SIMULATION_TIME)) {
-            uint32_t w = 0;
-            for (size_t i = 0; i < bits.size() && i < 32; ++i)
-                if (bits[i] == LogicValue::HIGH) w |= uint32_t(1) << i;
-            words.push_back(w);
-        }
-        words.resize(registers_, 0);
+        for (size_t r = 0; r < registers_; ++r) words.push_back(uint32_t(read("R_" + std::to_string(t) + "_" + std::to_string(r))));
         s.registers.push_back(std::move(words));
     }
     return s;
@@ -704,6 +1065,7 @@ template <size_t W, size_t L, size_t R> const ComponentFamily& coreFamily() {
 const ComponentFamily& gpuSimtCore(size_t threads, size_t lanes, size_t registers) {
     if (threads == 4 && lanes == 2 && registers == 16) return coreFamily<4, 2, 16>();
     if (threads == 8 && lanes == 4 && registers == 32) return coreFamily<8, 4, 32>();
-    throw std::invalid_argument("GpuSimtCore: instances are (4, 2, 16) and (8, 4, 32)");
+    if (threads == 32 && lanes == 16 && registers == 32) return coreFamily<32, 16, 32>();
+    throw std::invalid_argument("GpuSimtCore: instances are (4, 2, 16), (8, 4, 32) and (32, 16, 32)");
 }
 } // namespace circuit::families

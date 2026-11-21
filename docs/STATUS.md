@@ -285,28 +285,30 @@ work state changes. Keep dated decisions and validation results in
   rerun; float, table, layout and timing checks rerun after the rebuild;
   the browser and parity checks pass (`FloatWasmParityTest`).
 
+- [Part III stage 8: minimal SIMT core](records/2026-11-21-part3-stage8-simt-core.md)
+  (closed 2026-11-22): the GPU's first hardware (site § 8). Lane units
+  (`gpu.lane.integer`, `gpu.lane.fp32`, `gpu.unit.slow`, with delay tables
+  and scenarios) and `GpuSimtCore` at (4, 2, 16), (8, 4, 32) and
+  (32, 16, 32): one warp of the Pascal-style binary, one instruction at a
+  time, with the reconvergence stack. Seven translated kernels leave GPU
+  memory and every warp's retirements equal to the reference simulator's
+  at compact, at Block and (W 4, two kernels) at gates; a warp state view
+  (`GpuWarpStateView`) is checked after every retirement. The translator
+  emits loop exits as guarded `BRK`. `GpuWasmParityTest` holds the GPU
+  scenarios equal in the browser.
+
 ## In progress
 
-- [Part III stage 8: minimal SIMT core](records/2026-11-21-part3-stage8-simt-core.md)
-  (open, 2026-11-21): plan agreed (sub-stages 8a–8f: lane units,
-  register file, front end with the mask stack, load/store unit, the core
-  running translated kernels). LEA, IMNMX, FSEL, PLOP3 became fixed 4-cycle
-  instructions. 8a done: one owner of the per-lane meaning
-  (`gpu::laneValue`) and a retirement trace from the reference simulator.
-  8b done: the integer lane, the FP32 lane and the slow unit
-  (`gpu.lane.integer`, `gpu.lane.fp32`, `gpu.unit.slow`). 8c–8f done
-  (2026-11-22): `GpuSimtCore` at (4, 2, 16) and (8, 4, 32) runs the seven
-  stage 8 kernels equal to the reference simulator (memory and every
-  warp's retirement sequence), compact at both sizes
-  (`GpuSimtCoreTest`) and at gate level for SAXPY and Collatz
-  (`GpuSimtCoreGateLevelTest`, slow). The translator now emits loop exits
-  as guarded `BRK`. Delay tables for the three lane parts (all profiles),
-  a warp state view (`GpuWarpStateView`, checked after every retirement)
-  scenarios and layouts for the three lane parts (GPU menu group), the
-  site chapter § 8 and the WebAssembly check (`GpuWasmParityTest`) are
-  done: stage 8's plan is built. Open (owner): the compact core instance
-  is W 8, the owner chose W 32; a core scenario waits for the Block
-  preset. The full suite not run.
+- [The Block fidelity and the GPU core in the visualizer](records/2026-11-22-block-fidelity.md)
+  (open, 2026-11-22): Block is a preset (Gate, Logic, Visual, Block,
+  Compact): Logic plus every named step as one compiled part. The GPU
+  core is rebuilt in named steps with its own register and constant words
+  (1,365 parts at Block for W 4), its scenario `gpu-simt-core` (an if/else
+  splitting one warp) opens at Block, and the lanes and core are tested at
+  Block. `gpu.simt-core.w32.l16.r32` (Volta's warp on 16 lanes) passes the
+  seven kernels. WebAssembly: the site builds and the GPU scenarios equal
+  native, but the core takes 101.6 s to load in the browser (step
+  compilation at load), to fix next. The full suite not run.
 - [Part III stage 7: software foundation](records/2026-11-20-part3-stage7-software-foundation.md)
   (open, 2026-11-20): the starting kernel list is agreed (ten kernels from
   vector add to MLP/CNN inference; it can and will grow). The instruction

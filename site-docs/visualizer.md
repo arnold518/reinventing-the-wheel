@@ -29,14 +29,14 @@ circuit, scrub through time, and open any part to see what it is built from.
   circuit. The choice is kept in the page address, so a link such as
   `simulator/?scenario=alu-width8&timing=embedded` opens that scenario in that
   profile.
-- **Fidelity**: rebuild with `gate`, `logic`, `visual` or `compact`, independently
+- **Fidelity**: rebuild with `gate`, `logic`, `visual`, `block` or `compact`, independently
   of timing. Every scenario opens in one of them: the one that shows it as it
   was designed to be read, keeping a large circuit fast enough to play.
   Gates, wiring, ALUs, memory parts and small building blocks open in `gate`;
   device parts, devices, buses and pipeline stages in `logic`; the CPU
   programs, the memory arrangements of § 4.7 and the whole computer systems
-  in `visual`; a few iterative arithmetic parts and the memory subsystem in
-  `compact`. Switching scenario returns to the new scenario's own profile; a
+  in `visual`; the GPU core in `block`; a few iterative arithmetic parts and
+  the memory subsystem in `compact`. Switching scenario returns to the new scenario's own profile; a
   choice other than it is kept in the page address.
   A few fixed demonstrations (the full circuit, the clock generator, the
   two-level cache, the program loader) are shown as built and cannot change.
@@ -44,6 +44,11 @@ circuit, scrub through time, and open any part to see what it is built from.
   that exceed structural capacity. `logic` keeps computation/control structural
   with compact registers and large memory storage. `visual` uses behavioral
   forms for full device, register and memory views; other logic stays structural.
+  `block` is `logic` with every named step of a unit as one part (a float
+  unit's unpack, product, sum and rounding steps; the GPU core's decode,
+  operands, control and write-back): the unit's algorithm at a glance, each
+  step running its own compiled gate list, exact for every input. A part
+  without named steps is the same in `block` as in `logic`.
   `compact` prefers behavioral forms wherever available. Primitive gate symbols
   do not count as full visual abstractions. For example,
   `simulator/?scenario=register32&timing=embedded&fidelity=visual` keeps both choices.
