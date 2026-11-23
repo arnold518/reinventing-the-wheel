@@ -7,6 +7,35 @@ history remains in Git and the archived reports.
 
 ## 2026-11-22
 
+### Stored delay tables for Block steps; no delay proofs at load for catalog parts
+
+- `compiledProgram` (`GateListPartBehavioral.cpp`) takes a stored table when
+  one exists and proves at load only otherwise. Catalog compact parts take
+  their catalog table (the catalog replaced the load-time proof anyway);
+  Block steps take their stored step table.
+- Step tables are data: one text per timing profile in
+  `ProvenStepDelays.<profile>.generated.inc` (read by
+  `ProvenStepDelays.cpp`), written and checked by `part_delay_tables
+  --write-steps` / `--verify-steps` (each float, tensor and GPU unit built at
+  Block); new CTest `BlockStepDelaysComplete*Test`. A first version as C++
+  entries in the catalog's generated files pushed the core's WebAssembly
+  load past 3 GB; the text form adds no code.
+- Step tables above 1,000 arcs (only the W 32 core's crossbar) or not plain
+  arcs are left to load time.
+- `CIRCUITSIM_COMPILE_TIMES=1` reports each compiled part's build, compile
+  and delay time.
+- Result: the core's scenario spends 0.012 s on delays instead of 49.2 s
+  natively (test 59 s → 12.6 s); in WebAssembly the core loads in 31.3 s
+  instead of 101.6 s.
+- Checks: `--verify-steps` identical for all three profiles; lane tests
+  (gates, compact, Block) and their scenarios, `GpuSimtCoreScenarioTest`,
+  `GateListCompactEquivalenceTest`, `PartDelayTablesTest`, SAXPY on the core;
+  `GpuWasmParityTest` for the core; `tools/build-pages.sh` (the 8893
+  preview serves the result). The full suite was not run.
+- Found on the way, not changed: the WebAssembly simulator needs about 2 GB
+  for any build that reads the delay tables (`register32` at Logic, also
+  before this change), growing with link optimization (296 MB at `-O1`).
+
 ### The Block fidelity; the GPU core in steps, at 32 threads, and in the visualizer
 
 - New preset **Block** (`fidelityPreset("block")`; menus in C++, Python and

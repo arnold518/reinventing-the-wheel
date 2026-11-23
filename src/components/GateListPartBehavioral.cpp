@@ -1,15 +1,20 @@
 #include "GateListPartBehavioral.hpp"
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include "analysis/GateListModel.hpp"
 #include "analysis/CircuitTimingAnalyzer.hpp"
 #include "components/ComponentBuilder.tpp"
 #include "components/selection/BuildContext.hpp"
 #include "components/selection/BuiltinComponentCatalog.hpp"
+#include "components/selection/ProvenPartDelays.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "modules/memory/DigitalMemory.hpp"
 #include "modules/memory/FlipFlopCell.hpp"
 #include "basic/WireBase.hpp"
 #include "simulator/Event.hpp"
 #include "simulator/StateArchive.hpp"
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <stdexcept>
@@ -20,26 +25,52 @@ struct Program {
     std::shared_ptr<const analysis::GateListProgram> gates;
     PartDelays delays;
 };
+std::atomic<bool> storedDelays{true};
+std::mutex recorderMutex;
+std::map<std::string,PartDelays>* recorder=nullptr;
+void record(const std::string& identity,const PartDelays& delays){
+    if(!identity.starts_with("step|"))return;
+    const std::lock_guard<std::mutex> lock(recorderMutex);
+    if(recorder)(*recorder)[identity]=delays;
+}
+// `identity` names everything the gates depend on. `stored` is the table the
+// generator stored for these gates (proven by this same analysis, or the
+// catalog's for its own part); without one the gates are timed now.
 std::shared_ptr<const Program> compiledProgram(const std::string& identity,
-    const std::function<std::shared_ptr<IOComponent>()>& reference){
+    const std::function<std::shared_ptr<IOComponent>()>& reference,const PartDelays* stored=nullptr){
     static std::mutex mutex;
     static std::map<std::string,std::weak_ptr<const Program>> programs;
-    const auto key=timing::activeTimingProfile().name+"|"+identity;
+    if(!storedDelays)stored=nullptr;
+    const auto key=timing::activeTimingProfile().name+"|"+identity+(stored?"|stored":"");
     {
         const std::lock_guard<std::mutex> lock(mutex);
-        if(auto it=programs.find(key);it!=programs.end())if(auto value=it->second.lock())return value;
+        if(auto it=programs.find(key);it!=programs.end())if(auto value=it->second.lock()){record(identity,value->delays);return value;}
     }
+    using clock=std::chrono::steady_clock;
+    const auto t0=clock::now();
     const auto root=reference();
+    const auto t1=clock::now();
     auto value=std::make_shared<Program>();std::string why;
     value->gates=analysis::GateListModel::compile(root,&why);
     if(!value->gates)throw std::runtime_error(identity+" gate list: "+why);
-    analysis::SettlingOptions options;
-    if(root->getInputPinDynamic("RST"))options.fixed_inputs["RST"]=0;
-    std::vector<std::string> diagnostics;
-    value->delays=analysis::CircuitTimingAnalyzer::delays(root,options,"",&diagnostics);
-    if(value->delays.empty())throw std::runtime_error(identity+" gate delays: "+
-        (diagnostics.empty()?std::string("none"):diagnostics.front()));
-    value->delays.evidence="proven at build time on "+identity+" structural gates with characterized storage";
+    const auto t2=clock::now();
+    if(stored){
+        value->delays=*stored;
+    }else{
+        analysis::SettlingOptions options;
+        if(root->getInputPinDynamic("RST"))options.fixed_inputs["RST"]=0;
+        std::vector<std::string> diagnostics;
+        value->delays=analysis::CircuitTimingAnalyzer::delays(root,options,"",&diagnostics);
+        if(value->delays.empty())throw std::runtime_error(identity+" gate delays: "+
+            (diagnostics.empty()?std::string("none"):diagnostics.front()));
+        value->delays.evidence="proven at build time on "+identity+" structural gates with characterized storage";
+    }
+    // CIRCUITSIM_COMPILE_TIMES=1: what each compiled part costs to build, compile and time.
+    if(const char* show=std::getenv("CIRCUITSIM_COMPILE_TIMES");show && *show=='1'){
+        const auto s=[](auto a,auto b){return std::chrono::duration<double>(b-a).count();};
+        std::fprintf(stderr,"compile-times build %.3f compile %.3f delays %.3f %s\n",s(t0,t1),s(t1,t2),s(t2,clock::now()),identity.c_str());
+    }
+    record(identity,value->delays);
     const std::lock_guard<std::mutex> lock(mutex);
     if(programs.size()>=128)programs.erase(programs.begin());
     programs[key]=value;return value;
@@ -55,9 +86,11 @@ BuildProfile referenceProfile(){
     return withProfileOverrides(maximallyStructural(),std::move(rules),"gate-list-reference-v1");
 }
 std::shared_ptr<const Program> program(const ComponentFamily& family,const ParameterMap& parameters){
+    // The catalog gives a compact part its generated table after building it;
+    // the program takes that table too rather than timing the gates again.
     return compiledProgram(std::string(family.id())+"|"+canonicalizeParameters(parameters),[&]{
       return std::dynamic_pointer_cast<IOComponent>(builtinComponentCatalog().createRoot(family.request("GATES",parameters),referenceProfile()).root);
-    });
+    },provenPartDelays(std::string(family.id())+".behavioral",parameters));
 }
 class GateListPartBehavioral : public memory_device::Primitive {
 public:
@@ -116,13 +149,19 @@ std::shared_ptr<IOComponent> createGateListControl(const std::string& name,
 std::shared_ptr<IOComponent> addGateListStep(ComponentBuilder& builder,const std::string& name,
     const std::string& type,IOComponent::PinInitFunction pins,const std::string& identity,
     const std::function<std::shared_ptr<IOComponent>(const std::shared_ptr<BuildContext>&)>& reference){
-    auto compiled=compiledProgram("step|"+identity,[&]{
+    const auto key="step|"+identity;
+    auto compiled=compiledProgram(key,[&]{
         auto profile=std::make_shared<const BuildProfile>(referenceProfile());
         auto scope=BuildContext::rootScope(builtinComponentCatalog(),profile,
             std::make_shared<BuildManifest>(profile->name(),profile->fingerprint()));
         return reference(scope);
-    });
+    },provenPartDelays(key,{}));
     auto part=builder.addNewComponent<GateListPartBehavioral>(name,type,std::move(pins),compiled);
     part->attachDelays();return part;
+}
+void useStoredDelays(bool use){storedDelays=use;}
+void recordStepDelays(std::map<std::string,PartDelays>* sink){
+    const std::lock_guard<std::mutex> lock(recorderMutex);
+    recorder=sink;
 }
 }

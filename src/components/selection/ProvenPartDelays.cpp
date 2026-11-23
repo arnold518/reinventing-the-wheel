@@ -148,6 +148,7 @@ PartDelays sramSubarrayEstimate(const PartDelays& one, const PartDelays& two, co
 }
 
 const PartDelays* provenPartDelays(const std::string& implementation_id, const ParameterMap& parameters) {
+    if (implementation_id.rfind("step|", 0) == 0) return provenStepDelays(implementation_id);
     const auto exact = [&](const std::string& key) -> const PartDelays* {
         const auto found = tables().find(key);
         return found == tables().end() ? nullptr : &found->second;

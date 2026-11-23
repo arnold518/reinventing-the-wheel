@@ -138,6 +138,30 @@ the bus routers and interconnects need their route parameters, the cache
 controllers prove their own table when built (below), and the ROM cell and
 row never change.
 
+**Named steps** (the Block fidelity's single parts, `step()` in
+`src/modules/float/FloatLogic.hpp`) have no contract, so they are not
+catalog candidates. Their tables are kept as data, one text per timing
+profile in `src/components/selection/ProvenStepDelays.<profile>.generated.inc`
+(read by `ProvenStepDelays.cpp`; a line per step key, `step|` + the
+step's identity, then a tab-separated line per arc):
+
+```bash
+build-cleanup/part_delay_tables --profile=unit --write-steps src/components/selection/ProvenStepDelays.generated.inc
+build-cleanup/part_delay_tables --profile=unit --verify-steps src/components/selection/ProvenStepDelays.generated.inc
+```
+
+Both build every float, tensor and GPU unit at Block, where each step is
+compiled and proven on its gates (`CircuitTimingAnalyzer::delays`), and
+take what was proven (about 15 minutes and 1 GB per profile). A step whose
+table is not plain arcs, or has more than 1,000 arcs (the 32-thread core's
+crossbar), is not stored and is proven when built. A step finds its table
+by its key; a catalog compact part that is a compiled gate list takes its
+catalog table (`GateListPartBehavioral.cpp`); neither is proven again at
+load. `BlockStepDelaysComplete*Test` runs `--verify-steps` per profile.
+They are text rather than C++ initializers: as C++ entries they added
+hundreds of table-building functions, which raised the WebAssembly
+simulator's memory (the core at Block past 3 GB) and the compiler's.
+
 The compact cache controller (`memory.cache.controller.<W>`, selected by the
 cache setting `controller=behavioral`) is not in the generated file: a cache
 has too many parameter combinations to store. When it is built it builds its

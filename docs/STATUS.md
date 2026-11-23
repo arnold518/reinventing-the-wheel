@@ -307,8 +307,12 @@ work state changes. Keep dated decisions and validation results in
   splitting one warp) opens at Block, and the lanes and core are tested at
   Block. `gpu.simt-core.w32.l16.r32` (Volta's warp on 16 lanes) passes the
   seven kernels. WebAssembly: the site builds and the GPU scenarios equal
-  native, but the core takes 101.6 s to load in the browser (step
-  compilation at load), to fix next. The full suite not run.
+  native. Steps take stored delay tables (`ProvenStepDelays.*`,
+  `--write-steps`/`--verify-steps`) and catalog compact parts their catalog
+  table instead of proving them at load: the core loads in the browser in
+  31 s (was 102 s). Open: the WebAssembly simulator needs about 2 GB for
+  any Logic or Compact build (older than this work; grows with link
+  optimization). The full suite not run.
 - [Part III stage 7: software foundation](records/2026-11-20-part3-stage7-software-foundation.md)
   (open, 2026-11-20): the starting kernel list is agreed (ten kernels from
   vector add to MLP/CNN inference; it can and will grow). The instruction

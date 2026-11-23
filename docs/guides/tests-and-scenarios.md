@@ -446,7 +446,10 @@ covered by tests that choose their own profile: `RV32IProfileSweepTest`
 (every core on a sample of programs at its certified `embedded` and
 `desktop` clock, oracle-checked), `RV32ITopologyTest` (the cache campaign's
 memory systems at `embedded`), the per-profile table checks
-(`PartDelayTablesComplete_embedded_Test`, `..._desktop_Test`), and the
+(`PartDelayTablesComplete_embedded_Test`, `..._desktop_Test`, and for the
+Block steps' tables `BlockStepDelaysCompleteTest`,
+`BlockStepDelaysComplete_embedded_Test`, `..._desktop_Test`: about 16 min
+and 1 GB each, label `slow`), and the
 experiment and benchmark runners. A new test of timing under realistic
 delays should set its profile itself and derive clocks from the analyzer's
 certified period, not from tick constants.

@@ -225,3 +225,113 @@ The preview's site build failed once more on a full disk (195 MB free of
 removed; the disk stays 99 % full). Preview restarted; it serves the new
 pages.
 
+## 2026-11-22 — Stored step tables: the load-time proofs removed
+
+**Measured first** (`CIRCUITSIM_COMPILE_TIMES=1`, a new optional report in
+`compiledProgram`): building the core's scenario compiled 82 programs:
+gates built 3.9 s, compiled 3.5 s, **delays proven 49.2 s**. The catalog's
+compact lanes spent 3.2–3.9 s each on a proof the catalog then replaced.
+
+**Change.**
+- `compiledProgram` takes a stored table when there is one; otherwise it
+  proves at load as before (so a missing table changes nothing). A catalog
+  compact part's program takes its catalog table; a step looks up
+  `step|` + its identity.
+- `part_delay_tables`: a full `--write`/`--verify` also builds every float,
+  tensor and GPU unit at Block and stores each step's proven table (the
+  same analysis as at load: `useStoredDelays(false)`,
+  `recordStepDelays`). `--steps-only FILE` writes only those. A step
+  table above 1,000 arcs is not stored (only the W 32 core's crossbar,
+  3,648 arcs: as one initializer it needed more than 1.5 GB of compiler
+  memory); it is proven when built.
+- 389 step tables per profile (2026-11-22: 14–15 min and 1.0 GB per
+  profile). The full `--write` was stopped by its memory cap twice (it needs
+  more than 1.7 GB; the host had about 2.1 GB free), so each generated file
+  is its committed content (catalog entries unchanged since their last
+  full generation; the only later gate change, the slow unit's, gave
+  `--check` 0 differ) followed by the generator's `--steps-only` output,
+  the order a full `--write` produces. **`--verify` of the three files has
+  not been run** (it needs the full generator's memory).
+- `build-accel` now builds with `CIRCUITSIM_SPLIT_DELAY_TABLES=ON` (the
+  tables in chunks, as the WebAssembly build does): the unit file's table
+  source no longer compiled in 1.7 GB.
+
+**Result (native).** The core's scenario: delays 49.2 s → 0.013 s, the
+test 59 s → 11 s. `GpuIntegerLaneTest`, `GpuFloatLaneTest`,
+`GpuSlowUnitTest`, `GpuFloatLaneScenarioTest`,
+`GateListCompactEquivalenceTest`, `PartDelayTablesTest`, SAXPY on the
+core (compact and Block, the same 1,156 cycles) pass; `--check` of the
+three lane tables: 0 differ.
+
+**WebAssembly: not yet measured.** The simulator compiled (`circuitsim_wasm`,
+1,185 s, under a 1.7 GB cap). The lanes' parity passed (load 5.1, 5.5,
+8.2 s); loading the core alone in WebAssembly was stopped by the memory
+cap at 1.7 GB and again at 1.9 GB (the earlier run, before the stored
+tables, passed under 2.5 GB), so its load time with the stored tables is
+unknown. Compiling `circuitsim_wasm` also repackaged `pages/simulator`
+and removed `example-rows.json`; the 8893 preview keeps serving its last
+good build until `tools/build-pages.sh` regenerates the rows (which needs
+about 2.7 GB).
+
+## 2026-11-22 — Correction: the step tables are data, not C++ entries
+
+This replaces the previous section's file layout (step entries appended to
+`ProvenPartDelays.<profile>.generated.inc`; those files are back to their
+committed contents).
+
+**Found.** With the step entries in the catalog's generated files, the
+optimized WebAssembly build failed on every build that reads the tables:
+`register32` at Logic, the FMA at Logic, Compact or Block, every GPU
+scenario except at Gate (which reads no table). Each grew past the cap
+(2.5–3 GB) within 5 s; natively the same scenarios took 257 MB. Not a
+stack overflow (`STACK_OVERFLOW_CHECK=2` at link `-O3`: no report, same
+growth); the same objects linked at `-O1` with `ASSERTIONS=2` worked
+(285 MB). The exact cause in the optimized binary was not found.
+
+**Changed.** Step tables now live in their own files, one text per
+profile (`ProvenStepDelays.<profile>.generated.inc`, read on first use by
+`ProvenStepDelays.cpp`; `provenPartDelays` answers `step|` keys from it).
+`part_delay_tables --write-steps` / `--verify-steps` produce and check
+them (about 1 GB; the catalog `--write` no longer includes steps).
+New CTest `BlockStepDelaysCompleteTest` and
+`BlockStepDelaysComplete_{embedded,desktop}_Test` (label `slow`). A step
+whose table is not plain arcs is not stored. `--steps-only` is removed.
+
+## 2026-11-22 — Correction: the WebAssembly "failure" was mostly my caps
+
+This corrects the previous section's "Found" paragraph. The same check on
+the **committed** code (`8247735`, linked at `-O2`) also passes 2.0 GB for
+`register32` at Logic, so a 1.7–2.0 GB cap stops any non-Gate build of the
+WebAssembly simulator, with or without this change; this morning's passing
+checks ran under 2.5 GB. With the text step tables `register32` at Logic
+loads in 5.3 s at 2,032 MB, as before. What the C++ step entries did do:
+the core at Block passed 3.0 GB (it had passed under 2.5 GB). The text
+form is kept: it adds no code and compiles in little memory.
+
+Linked at `-O1`, `register32` at Logic takes 296 MB (`-O2` 1,691 MB, `-O3`
+about 2 GB). So the WebAssembly simulator's memory for any build that reads
+the delay tables grows with link optimization: likely the engine compiling
+the very large table-building functions of the catalog's generated files
+(not measured further). This is older than this change, and worth its own
+look (a page visitor's tab uses about 2 GB for a Logic scenario).
+
+Not checked, for memory: the core at Block in WebAssembly (stopped at the
+largest safe cap, 2.38 GB, with the editor's file watcher holding about
+1 GB), so its browser load time with the stored tables is still unknown.
+
+## 2026-11-24 — The remaining checks
+
+After the editor was reloaded (owner):
+- `part_delay_tables --verify-steps` on the three step files: unit,
+  embedded and desktop each "389 step tables recomputed from the gates:
+  identical to the stored file" (965 s, 946 s, 917 s).
+- **The core's WebAssembly load: 31.3 s** at 1,662 MB (was 101.6 s with
+  every step proven at load). `GpuWasmParityTest gpu-simt-core`: equal to
+  native (1,365 parts, 27 rows, final state), load 29.3 s.
+- `tools/build-pages.sh` passed (strict; every page's rows regenerated;
+  `gpu-simt-core` 27 verified rows). The 8893 preview rebuilt from it and
+  serves page 8.3 with its rows.
+
+The 31 s that remain are the steps' gates being built and compiled when
+the core is built (natively 3.6 s + 3.0 s); not reduced further.
+

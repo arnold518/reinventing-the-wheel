@@ -46,6 +46,12 @@ const std::map<std::string, PartDelays>& provenPartDelaysUnit();
 const std::map<std::string, PartDelays>& provenPartDelaysEmbedded();
 const std::map<std::string, PartDelays>& provenPartDelaysDesktop();
 
+// The table of a named step (a Block single part), by its key "step|" +
+// identity, for the active timing profile; null when none was stored
+// (ProvenStepDelays.<profile>.generated.inc, part_delay_tables --write-steps).
+// provenPartDelays answers step keys from here too.
+const PartDelays* provenStepDelays(const std::string& key);
+
 // Every implementation that has a table.
 std::vector<std::string> provenPartDelayImplementations();
 

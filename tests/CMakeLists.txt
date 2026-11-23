@@ -66,6 +66,15 @@ foreach(timing_profile embedded desktop)
         ${CMAKE_SOURCE_DIR}/src/components/selection/ProvenPartDelays.${timing_profile}.generated.inc)
     set_tests_properties(PartDelayTablesComplete_${timing_profile}_Test PROPERTIES LABELS "timing;analysis;slow" TIMEOUT 3600)
 endforeach()
+# The named steps' tables (the Block fidelity's single parts), per profile.
+add_test(NAME BlockStepDelaysCompleteTest COMMAND part_delay_tables --profile=unit --verify-steps
+    ${CMAKE_SOURCE_DIR}/src/components/selection/ProvenStepDelays.generated.inc)
+set_tests_properties(BlockStepDelaysCompleteTest PROPERTIES LABELS "timing;analysis;slow" TIMEOUT 3600)
+foreach(timing_profile embedded desktop)
+    add_test(NAME BlockStepDelaysComplete_${timing_profile}_Test COMMAND part_delay_tables --profile=${timing_profile} --verify-steps
+        ${CMAKE_SOURCE_DIR}/src/components/selection/ProvenStepDelays.${timing_profile}.generated.inc)
+    set_tests_properties(BlockStepDelaysComplete_${timing_profile}_Test PROPERTIES LABELS "timing;analysis;slow" TIMEOUT 3600)
+endforeach()
 # The documentation's timing numbers (profiles, clocks, access latency) (tools/timing/DocumentationTimingData.cpp):
 # measured again in every profile, and the compact endpoints against the gates.
 add_test(NAME DocumentationTimingDataTest COMMAND documentation_timing_data --check
