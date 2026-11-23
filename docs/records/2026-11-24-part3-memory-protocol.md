@@ -64,3 +64,46 @@ no protocol input of the same unit is reached.
 
 Stage 9's latency table again, with 1, 4 and 16 tags: memory latency
 hidden behind memory.
+
+## 2026-11-24 — Built
+
+**Code.** The sub-partition's data port is the tagged protocol
+(`GpuSubPartition.cpp`): a registered request register (`RQ_VALID`, `RQ`)
+loaded with the served thread's request and the lowest free tag
+(`LSU_SEND`); a tag table (`TAG_VALID_k`, `TAG_INFO_k`: warp, thread,
+destination register, load size, slot); two response registers
+(`LSU_RESPONSE`; `RSP_READY` is the inverse of the second one's valid
+bit); `TAG_LOOKUP` and `LOAD` (sign or zero extension, the stage-8 step)
+for the first waiting answer; `LSU_WRITE` (an answer, else a waiting
+`LDC` value); two instruction slots (`LSU_SLOTS`) that count each
+instruction's unanswered requests and release its write barrier at zero.
+The sender takes a new memory instruction as soon as the previous one has
+sent its requests. Contract IDs gain the number of tags:
+`gpu.sub-partition.n4.w4.l2.r16.t4`, `gpu.sub-partition.n8.w8.l4.r32.t16`,
+and `.t1`, `.t4` of the large one for the measurement; stage 9's IDs are
+gone (no layout or profile held them).
+
+Decided while building (mine):
+
+- **Two instruction slots.** Enough for one instruction's requests to
+  drain while the next one sends; a third instruction waits.
+- **The rule's test is stricter than the gates need.** The walk treats a
+  step as depending on all its inputs, so `RSP_READY` is one inverter of a
+  register outside any step.
+- **The test memory takes effect when it takes a request** and answers
+  later in any order. Same-address order then holds by construction, as
+  for an in-order bank.
+
+**Tests.** `GpuSubPartitionTest`: the register rule (the walk first finds
+the stage-8 core's `RETIRE` depending on `VALID_THREADS`, then no input
+behind any data-port output of the small unit at Block: 6 parts walked);
+the seven kernels and `barrier_neighbour` against a test memory that
+refuses a quarter of requests at random and answers after 0–3 cycles,
+out of order, and checks that no tag is reused in flight. All pass
+(2,434 s). Small unit (4 tags), cycles: `saxpy` 1,233 (stage 9: 1,396),
+`collatz_steps` 32,759, `if_else` 1,182, `normalize4` 1,819, `dense` 858,
+`conv3x3_relu` 3,937 (4,229), `stencil5` 1,725, `barrier_neighbour` 810
+(857); the same at Block. Large unit (16 tags): 687 (877), 19,965,
+571, 1,768, 605, 3,159 (3,752), 1,231, 1,734 (2,090). (Stage 9's memory
+answered after 0–2 waits; this one also refuses requests, so the numbers
+are close but not the same experiment.)

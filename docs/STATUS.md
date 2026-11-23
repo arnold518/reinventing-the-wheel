@@ -316,9 +316,12 @@ work state changes. Keep dated decisions and validation results in
   (open, 2026-11-24): decision D7's stage between stages 9 and 10:
   numbered (tagged) requests, several in flight, answers in any order,
   and the register rule (protocol outputs from registers only) as the
-  clock certificate where pipelined units meet. Planned; being built on
-  the sub-partition's load/store unit. The owner's goal (2026-11-24):
-  stages 9 to 12 in order.
+  clock certificate where pipelined units meet. Built on the
+  sub-partition's load/store unit (up to 16 requests in flight, site
+  § 8.5) and checked against an out-of-order test memory; the register
+  rule is checked by a walk of the circuit. Open: the latency table with
+  1, 4 and 16 tags (running), the step tables (rewritten after stage 10).
+  The owner's goal (2026-11-24): stages 9 to 12 in order.
 
 - [The Block fidelity and the GPU core in the visualizer](records/2026-11-22-block-fidelity.md)
   (open, 2026-11-22): Block is a preset (Gate, Logic, Visual, Block,

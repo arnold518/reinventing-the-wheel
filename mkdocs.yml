@@ -329,6 +329,7 @@ nav:
       - 8.2. Lane Units: gpu/8.2.md
       - 8.3. The SIMT Core: gpu/8.3.md
       - 8.4. Many Warps on a Sub-partition: gpu/8.4.md
+      - 8.5. The Memory Path: gpu/8.5.md
   - Blog:
       - blog/index.md
   - Simulator: visualizer.md

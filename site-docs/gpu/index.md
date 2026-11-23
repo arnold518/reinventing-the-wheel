@@ -30,6 +30,7 @@ Three ideas carry the chapter.
 | [8.2. Lane Units](8.2.md) | The integer lane, the FP32 lane and the slow unit (divide, square root, conversions) |
 | [8.3. The SIMT Core](8.3.md) | One warp of the Pascal-style binary on gates: fetch, register files, passes over the lanes, the reconvergence stack, memory |
 | [8.4. Many Warps on a Sub-partition](8.4.md) | Several warps of a block on one sub-partition: the warp scheduler, the dependency barriers as a scoreboard, the banked register file, `BAR.SYNC`, and what latency hiding needs |
+| [8.5. The Memory Path](8.5.md) | The GPU's memory protocol: numbered requests, several in flight, answers in any order; the register rule that lets pipelined units meet |
 
 ## Reading this chapter
 
@@ -42,5 +43,5 @@ about 1,400 parts instead of every gate.
 
 What exists today is stage 9 of the plan: one core running one warp at a
 time (8.3), and a sub-partition running several warps of a block with a
-scheduler and a scoreboard (8.4). Several memory requests in flight,
-shared memory, the caches and the whole GPU come next.
+scheduler and a scoreboard (8.4), with up to 16 memory requests in
+flight (8.5). Shared memory, the caches and the whole GPU come next.

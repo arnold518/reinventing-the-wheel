@@ -24,6 +24,7 @@
 
 #include <iostream>
 #include <random>
+#include <set>
 #include <sstream>
 
 namespace circuit::gpu_test {
@@ -864,8 +865,10 @@ struct SubPartitionRun {
 };
 
 // Runs a launch's blocks one after another on a sub-partition; records the
-// dispatches per (block, warp). `latency`: the cycles a memory request waits
-// for its answer (negative: 0-2 at random).
+// dispatches per (block, warp). The test memory takes one request per cycle
+// and answers it `latency` cycles after taking it; with a negative latency it
+// refuses requests at random and answers after 0-3 cycles, so answers
+// overtake each other. Accesses take effect when a request is taken.
 SubPartitionRun runOnSubPartition(Rig& rig, size_t N, size_t W, const Program& program, const KernelLaunch& launch, GlobalMemory& mem,
                                   std::map<WarpKey, std::vector<Retired>>& trace, int latency,
                                   const std::map<WarpKey, std::vector<Retirement>>* reference) {
@@ -878,7 +881,7 @@ SubPartitionRun runOnSubPartition(Rig& rig, size_t N, size_t W, const Program& p
         for (uint32_t by = 0; by < launch.grid.y; ++by)
             for (uint32_t bx = 0; bx < launch.grid.x; ++bx) {
                 const uint64_t blockLinear = (uint64_t(bz) * launch.grid.y + by) * launch.grid.x + bx;
-                rig.drive({{"RST", 1}, {"LAUNCH", 0}});
+                rig.drive({{"RST", 1}, {"LAUNCH", 0}, {"REQ_READY", 0}, {"RSP_VALID", 0}});
                 tick(rig);
                 rig.drive({{"RST", 0}});
                 for (size_t i = 0; i < bank.size(); ++i)
@@ -890,7 +893,12 @@ SubPartitionRun runOnSubPartition(Rig& rig, size_t N, size_t W, const Program& p
                 tick(rig);
                 rig.drive({{"LAUNCH", 0}});
                 std::vector<std::vector<uint8_t>> local(threadsPerBlock, std::vector<uint8_t>(launch.localBytesPerThread, 0));
-                int waitLeft = -1;
+                struct Pending {
+                    uint64_t due;
+                    uint32_t tag, data;
+                };
+                std::vector<Pending> pending;
+                std::set<uint32_t> inFlight;
                 for (uint64_t c = 0;; ++c) {
                     if (c > 400000) throw std::runtime_error("GpuSubPartition: no DONE after 400,000 cycles");
                     if (rig.out("ERROR")) {
@@ -899,43 +907,58 @@ SubPartitionRun runOnSubPartition(Rig& rig, size_t N, size_t W, const Program& p
                           << ", after " << run.dispatches << " dispatches";
                         throw std::runtime_error(e.str());
                     }
-                    if (rig.out("DONE")) break;
+                    if (rig.out("DONE")) {
+                        require(pending.empty() && inFlight.empty(), "GpuSubPartition: DONE with requests unanswered");
+                        break;
+                    }
                     const uint64_t at = rig.out("INST_ADDR") / 16;
                     Word128 w{};
                     if (at < program.instructions.size()) w = encode(program.instructions[at]);
-                    rig.drive({{"INST_LO", w.lo}, {"INST_HI", w.hi}, {"MEM_READY", 0}, {"MEM_DATA_IN", 0}});
+                    const bool ready = latency >= 0 || rng() % 4 != 0;
+                    int offer = -1;
+                    for (size_t i = 0; i < pending.size(); ++i)
+                        if (pending[i].due <= c && (offer < 0 || pending[i].due < pending[size_t(offer)].due)) offer = int(i);
+                    std::map<std::string, uint64_t> in{{"INST_LO", w.lo}, {"INST_HI", w.hi}, {"REQ_READY", ready ? 1 : 0}, {"RSP_VALID", 0},
+                                                       {"RSP_TAG", 0}, {"RSP_DATA", 0}};
+                    if (offer >= 0) {
+                        in["RSP_VALID"] = 1;
+                        in["RSP_TAG"] = pending[size_t(offer)].tag;
+                        in["RSP_DATA"] = pending[size_t(offer)].data;
+                    }
+                    rig.drive(in);
                     if (rig.out("FETCH")) ++run.fetches;
-                    if (rig.out("MEM_REQ")) {
-                        if (waitLeft < 0) {
-                            waitLeft = latency < 0 ? int(rng() % 3) : latency;
-                            ++run.requests;
+                    const bool answered = offer >= 0 && rig.out("RSP_READY");
+                    if (rig.out("REQ_VALID") && ready) {
+                        ++run.requests;
+                        const uint32_t tag = uint32_t(rig.out("REQ_TAG"));
+                        require(!inFlight.count(tag), "GpuSubPartition: a tag reused while in flight");
+                        inFlight.insert(tag);
+                        static const unsigned sizes[] = {1, 1, 2, 2, 4, 8, 16, 0};
+                        const unsigned bytes = sizes[rig.out("REQ_SIZE")];
+                        const uint32_t addr = uint32_t(rig.out("REQ_ADDR"));
+                        const bool isLocal = rig.out("REQ_SPACE") == 1;
+                        const size_t thread = size_t(rig.out("REQ_THREAD"));
+                        uint8_t* p;
+                        if (isLocal) {
+                            require(thread < local.size() && addr + bytes <= local[thread].size(), "sub-partition: local access out of range");
+                            p = local[thread].data() + addr;
+                        } else {
+                            require(uint64_t(addr) + bytes <= mem.size(), "sub-partition: global access out of range");
+                            p = mem.bytes().data() + addr;
                         }
-                        if (waitLeft-- == 0) {
-                            waitLeft = -1;
-                            static const unsigned sizes[] = {1, 1, 2, 2, 4, 8, 16, 0};
-                            const unsigned bytes = sizes[rig.out("MEM_SIZE")];
-                            const uint32_t addr = uint32_t(rig.out("MEM_ADDR"));
-                            const bool isLocal = rig.out("MEM_SPACE") == 1;
-                            const size_t thread = size_t(rig.out("MEM_THREAD"));
-                            uint8_t* p;
-                            if (isLocal) {
-                                require(thread < local.size() && addr + bytes <= local[thread].size(), "sub-partition: local access out of range");
-                                p = local[thread].data() + addr;
-                            } else {
-                                require(uint64_t(addr) + bytes <= mem.size(), "sub-partition: global access out of range");
-                                p = mem.bytes().data() + addr;
-                            }
-                            uint32_t data = 0;
-                            if (rig.out("MEM_WRITE")) {
-                                const uint32_t v = uint32_t(rig.out("MEM_DATA_OUT"));
-                                std::memcpy(p, &v, bytes);
-                            } else {
-                                std::memcpy(&data, p, bytes);
-                            }
-                            rig.drive({{"MEM_READY", 1}, {"MEM_DATA_IN", data}});
+                        uint32_t data = 0;
+                        if (rig.out("REQ_WRITE")) {
+                            const uint32_t v = uint32_t(rig.out("REQ_DATA"));
+                            std::memcpy(p, &v, bytes);
+                        } else {
+                            std::memcpy(&data, p, bytes);
                         }
-                    } else {
-                        waitLeft = -1;
+                        const uint64_t wait = latency < 0 ? rng() % 4 : uint64_t(latency);
+                        pending.push_back({c + 1 + wait, tag, data});
+                    }
+                    if (answered) {
+                        inFlight.erase(pending[size_t(offer)].tag);
+                        pending.erase(pending.begin() + offer);
                     }
                     if (rig.out("DISPATCH")) {
                         trace[{blockLinear, unsigned(rig.out("DISPATCH_WARP"))}].push_back({uint32_t(rig.out("DISPATCH_PC")), rig.out("DISPATCH_EXEC")});
@@ -947,6 +970,55 @@ SubPartitionRun runOnSubPartition(Rig& rig, size_t N, size_t W, const Program& p
                 if (reference) checkFinalState(rig, N, W, blockLinear, *reference);
             }
     return run;
+}
+
+// The first input of the unit that one of `outputs` depends on through
+// parts that are not registers (every part is taken to depend on all its
+// inputs, a stricter test than the gates need), or "" if none.
+std::string combinationalSource(const std::shared_ptr<IOComponent>& root, const std::vector<std::string>& outputs, size_t& walked) {
+    std::set<const Component*> seen;
+    for (const auto& name : outputs) {
+        std::vector<std::shared_ptr<PinBase>> todo{root->getOutputPinDynamic(name)};
+        while (!todo.empty()) {
+            const auto pin = todo.back();
+            todo.pop_back();
+            const auto wire = pin->getOwner() == root ? pin->getInternalWireBase() : pin->getExternalWireBase();
+            if (!wire) continue;
+            const auto source = wire->getSourcePinBase();
+            if (!source) continue;
+            const auto owner = source->getOwner();
+            if (owner == root) return name + " <- " + source->getName();
+            if (std::string(owner->getTypeName()).rfind("Register<", 0) == 0) continue;
+            if (!seen.insert(owner.get()).second) continue;
+            ++walked;
+            const auto part = std::dynamic_pointer_cast<IOComponent>(owner);
+            if (!part) continue;
+            for (const auto& [n, in] : part->getAllInputPins()) todo.push_back(in);
+        }
+    }
+    return "";
+}
+
+// The register rule (the memory-protocol record): no output of the data
+// port depends on any input of the unit except through a register. The
+// walk is first shown to find a known path: the stage-8 core's RETIRE
+// depends on MEM_READY in the same cycle.
+void registerRule(const ComponentFamily& family, const std::string& level) {
+    {
+        const auto core = rigAt(families::gpuSimtCore(4, 2, 16), level);
+        size_t walked = 0;
+        const auto found = combinationalSource(core->root, {"RETIRE"}, walked);
+        require(!found.empty(), "register rule: the walk does not find the stage-8 core's RETIRE <- input path");
+        std::cout << "register rule, the walk's own check: GpuSimtCore " << found << " (" << walked << " parts walked)\n";
+    }
+    const auto made = rigAt(family, level);
+    size_t walked = 0;
+    const auto found = combinationalSource(made->root, {"REQ_VALID", "REQ_TAG", "REQ_WRITE", "REQ_ADDR", "REQ_DATA", "REQ_SIZE", "REQ_SPACE",
+                                                        "REQ_THREAD", "RSP_READY"},
+                                           walked);
+    require(found.empty(), "register rule: " + found + " through no register");
+    std::cout << "register rule, " << family.id() << " " << level << ": the data port's outputs come from registers (" << walked
+              << " parts walked)\n";
 }
 
 // Stage 8's kernels in blocks of at most `blockThreads` threads.
@@ -1017,8 +1089,8 @@ std::vector<SubPartitionCase> subPartitionCases(size_t N, size_t W, bool small) 
     return cases;
 }
 
-void subPartitionKernels(size_t N, size_t W, size_t L, size_t R, const std::string& level, bool small) {
-    const auto made = rigAt(families::gpuSubPartition(N, W, L, R), level);
+void subPartitionKernels(size_t N, size_t W, size_t L, size_t R, size_t T, const std::string& level, bool small) {
+    const auto made = rigAt(families::gpuSubPartition(N, W, L, R, T), level);
     Rig& rig = *made;
     const char* filter = std::getenv("GPU_CORE_FILTER"); // e.g. "saxpy"
     for (auto& c : subPartitionCases(N, W, small)) {
@@ -1051,7 +1123,7 @@ void subPartitionKernels(size_t N, size_t W, size_t L, size_t R, const std::stri
             }
             throw std::runtime_error("GpuSubPartition " + c.name + ": a warp ran that the reference did not");
         }
-        std::cout << "GpuSubPartition<" << N << "," << W << "," << L << "," << R << "> " << level << " " << c.name << ": "
+        std::cout << "GpuSubPartition<" << N << "," << W << "," << L << "," << R << "," << T << "> " << level << " " << c.name << ": "
                   << rs.warpInstructions << " warp instructions, " << run.cycles << " cycles, " << run.requests << " memory requests\n";
     }
 }
@@ -1063,8 +1135,6 @@ void subPartitionKernels(size_t N, size_t W, size_t L, size_t R, const std::stri
 // Every run's GPU memory is checked against the reference simulator.
 void latencyHidingTable() {
     const size_t N = 8, W = 8, L = 4, R = 32;
-    const auto made = rigAt(families::gpuSubPartition(N, W, L, R), "compact");
-    Rig& rig = *made;
     auto floats = [](GlobalMemory& m, size_t n, uint32_t seed) {
         std::mt19937 rng(seed);
         std::uniform_real_distribution<float> d(-4, 4);
@@ -1074,33 +1144,44 @@ void latencyHidingTable() {
         m.store(a, v);
         return a;
     };
-    struct Kind {
+    struct Row {
         std::string file, kernel, what;
+        size_t tags;
         std::vector<int> latencies;
         std::function<void(GlobalMemory&, KernelLaunch&)> setup;
     };
     const uint32_t T = 64;
-    const std::vector<Kind> kinds = {
-        {"vector_add", "saxpy", "memory-bound", {1, 20, 100}, [&](GlobalMemory& m, KernelLaunch& l) {
-             const uint32_t x = floats(m, T, 1), y = floats(m, T, 2);
-             l.param(1.5f).param(x).param(y).param(int32_t(T));
-         }},
-        {"mlp_cnn", "conv3x3_relu", "mixed", {1, 20}, [&](GlobalMemory& m, KernelLaunch& l) {
-             const uint32_t img = floats(m, 6 * 10, 7), k = floats(m, 9 * 2, 8), b = floats(m, 2, 9), out = m.allocate(4 * 2 * 4 * 8);
-             l.param(img).param(int32_t(6)).param(int32_t(10)).param(k).param(b).param(out).param(int32_t(2));
-         }},
-        {"divergent", "collatz_steps", "arithmetic", {1, 100}, [&](GlobalMemory& m, KernelLaunch& l) {
-             std::vector<int32_t> v(T);
-             for (uint32_t i = 0; i < T; ++i) v[i] = int32_t(i % 9 + 3);
-             const uint32_t a = m.allocate(4 * T);
-             m.store(a, v);
-             l.param(a).param(int32_t(T));
-         }},
+    auto saxpy = [&](GlobalMemory& m, KernelLaunch& l) {
+        const uint32_t x = floats(m, T, 1), y = floats(m, T, 2);
+        l.param(1.5f).param(x).param(y).param(int32_t(T));
+    };
+    auto conv = [&](GlobalMemory& m, KernelLaunch& l) {
+        const uint32_t img = floats(m, 6 * 10, 7), k = floats(m, 9 * 2, 8), b = floats(m, 2, 9), out = m.allocate(4 * 2 * 4 * 8);
+        l.param(img).param(int32_t(6)).param(int32_t(10)).param(k).param(b).param(out).param(int32_t(2));
+    };
+    auto collatz = [&](GlobalMemory& m, KernelLaunch& l) {
+        std::vector<int32_t> v(T);
+        for (uint32_t i = 0; i < T; ++i) v[i] = int32_t(i % 9 + 3);
+        const uint32_t a = m.allocate(4 * T);
+        m.store(a, v);
+        l.param(a).param(int32_t(T));
+    };
+    const std::vector<Row> rows = {
+        {"vector_add", "saxpy", "memory-bound", 1, {20}, saxpy},
+        {"vector_add", "saxpy", "memory-bound", 4, {20, 100}, saxpy},
+        {"vector_add", "saxpy", "memory-bound", 16, {1, 20, 100}, saxpy},
+        {"mlp_cnn", "conv3x3_relu", "mixed", 1, {20}, conv},
+        {"mlp_cnn", "conv3x3_relu", "mixed", 16, {20, 100}, conv},
+        {"divergent", "collatz_steps", "arithmetic", 16, {100}, collatz},
     };
     const char* filter = std::getenv("GPU_CORE_FILTER");
-    std::cout << "kernel | kind | latency | warps per block | cycles | dispatches | requests\n";
-    for (const auto& k : kinds) {
+    std::cout << "tags | kernel | kind | latency | warps per block | cycles | dispatches | requests\n";
+    std::map<size_t, std::unique_ptr<Rig>> rigs;
+    for (const auto& k : rows) {
         if (filter && std::string(filter) != k.kernel) continue;
+        auto& made = rigs[k.tags];
+        if (!made) made = rigAt(families::gpuSubPartition(N, W, L, R, k.tags), "compact");
+        Rig& rig = *made;
         const auto module = ptx::parse(readText(std::string(GPU_FIXTURE_DIR) + "/" + k.file + ".ptx"));
         const auto tk = translate(module.kernel(k.kernel), {Binary::Pascal});
         for (int latency : k.latencies)
@@ -1119,8 +1200,8 @@ void latencyHidingTable() {
                 std::map<WarpKey, std::vector<Retired>> got;
                 const auto run = runOnSubPartition(rig, N, W, tk.program, launch, onUnit, got, latency, nullptr);
                 require(onUnit.bytes() == reference.bytes(), "latency hiding " + k.kernel + ": GPU memory differs from the reference simulator's");
-                std::cout << k.kernel << " | " << k.what << " | " << latency << " | " << warps << " | " << run.cycles << " | " << run.dispatches
-                          << " | " << run.requests << "\n";
+                std::cout << k.tags << " | " << k.kernel << " | " << k.what << " | " << latency << " | " << warps << " | " << run.cycles << " | "
+                          << run.dispatches << " | " << run.requests << std::endl;
             }
     }
 }
@@ -1176,9 +1257,10 @@ void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
     entries.push_back({"GpuSubPartitionTest", "GpuSubPartitionTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] {
             return std::make_unique<CheckCase>("GpuSubPartitionTest", [] {
-                subPartitionKernels(4, 4, 2, 16, "compact", false);
-                subPartitionKernels(4, 4, 2, 16, "block", false);
-                subPartitionKernels(8, 8, 4, 32, "compact", false);
+                registerRule(families::gpuSubPartition(4, 4, 2, 16, 4), "block");
+                subPartitionKernels(4, 4, 2, 16, 4, "compact", false);
+                subPartitionKernels(4, 4, 2, 16, 4, "block", false);
+                subPartitionKernels(8, 8, 4, 32, 16, "compact", false);
             });
         },
         false});

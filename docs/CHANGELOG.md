@@ -7,6 +7,30 @@ history remains in Git and the archived reports.
 
 ## 2026-11-24
 
+### The GPU memory protocol: numbered requests, several in flight
+
+- The sub-partition's data port speaks a tagged protocol (site § 8.5):
+  valid/ready request and response channels, a 4-bit tag per request,
+  answers in any order, stores answered too. The load/store unit sends
+  one request per cycle with the lowest free tag without waiting for
+  answers (a request register, a tag table, two response registers, two
+  instruction slots that release an instruction's barrier when its last
+  request is answered). Contract IDs gain the number of tags
+  (`gpu.sub-partition.n4.w4.l2.r16.t4`, `...n8.w8.l4.r32.t16`, and `.t1`,
+  `.t4` of the large one); stage 9's IDs are gone (nothing saved held them).
+- The register rule: every output of the data port comes from registers.
+  `GpuSubPartitionTest` checks it by a walk back from each output through
+  every non-register part, after showing the walk finds the stage-8 core's
+  unregistered `RETIRE`.
+- Tests: `GpuSubPartitionTest` with a test memory that refuses requests at
+  random and answers out of order passes (2,434 s); `barrier_neighbour`
+  810 cycles on the small unit (stage 9: 857), 1,734 on the large one
+  (2,090). Strict MkDocs build. Not done in this commit: the step tables
+  (the sub-partition's changed steps are proven at load until they are
+  rewritten after stage 10; `BlockStepDelaysComplete*Test` fails until
+  then), the latency table with 1, 4 and 16 tags (running), the full
+  suite.
+
 ### Stage 9: several warps on one sub-partition
 
 - New family `gpu.sub-partition.n{N}.w{W}.l{L}.r{R}` (`GpuSubPartition`,

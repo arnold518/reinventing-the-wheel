@@ -614,8 +614,10 @@ void registerGpuParts(ComponentCatalog& c) {
     registerStructural(c, circuit::families::gpuSimtCore(4, 2, 16), "GpuSimtCoreTest", "clock-boundary");
     registerStructural(c, circuit::families::gpuSimtCore(8, 4, 32), "GpuSimtCoreTest", "clock-boundary");
     registerStructural(c, circuit::families::gpuSimtCore(32, 16, 32), "GpuSimtCoreW32Test", "clock-boundary");
-    registerStructural(c, circuit::families::gpuSubPartition(4, 4, 2, 16), "GpuSubPartitionTest", "clock-boundary");
-    registerStructural(c, circuit::families::gpuSubPartition(8, 8, 4, 32), "GpuSubPartitionTest", "clock-boundary");
+    registerStructural(c, circuit::families::gpuSubPartition(4, 4, 2, 16, 4), "GpuSubPartitionTest", "clock-boundary");
+    registerStructural(c, circuit::families::gpuSubPartition(8, 8, 4, 32, 16), "GpuSubPartitionTest", "clock-boundary");
+    registerStructural(c, circuit::families::gpuSubPartition(8, 8, 4, 32, 4), "GpuLatencyHidingTest", "clock-boundary");
+    registerStructural(c, circuit::families::gpuSubPartition(8, 8, 4, 32, 1), "GpuLatencyHidingTest", "clock-boundary");
 }
 
 } // namespace circuit::gpu_hw

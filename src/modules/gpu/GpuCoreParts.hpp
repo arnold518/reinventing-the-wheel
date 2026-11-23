@@ -384,4 +384,45 @@ inline StepBody stackWriteBody() {
         };
 }
 
+// A register loaded only when its WE input (wired later) is high.
+inline StateReg heldReg(ComponentBuilder& b, Logic& l, const std::string& name, size_t width, P clk, P rst) {
+    StateReg r;
+    for (size_t first = 0, k = 0; first < width; ++k) {
+        const size_t take = std::min<size_t>(32, width - first);
+        const size_t w = take <= 5 ? take : take <= 8 ? 8 : take <= 16 ? 16 : 32;
+        auto reg = part(b, families::registerWord(w), width <= 32 ? name : name + "_" + std::to_string(k));
+        l.wire(clk, reg->getInputPin("CLK"));
+        l.wire(rst, reg->getInputPin("RST"));
+        const auto bits = l.split(reg->getOutputPinDynamic("Q"));
+        r.q.insert(r.q.end(), bits.begin(), bits.begin() + take);
+        r.parts.push_back(reg);
+        r.widths.push_back(w);
+        r.takes.push_back(take);
+        first += take;
+    }
+    return r;
+}
+inline void setEnable(Logic& l, const StateReg& r, P enable) {
+    for (const auto& p : r.parts) l.wire(enable, p->getInputPin("WE"));
+}
+
+inline P same(Logic& g, const V& a, const V& b) {
+    const auto x = gateWords(g, GateKind::Xor, a, b);
+    return g.inv(anyOf(g, x));
+}
+
+// One output per name: the input NAME_k chosen by INDEX (k < count).
+inline StepBody selectBody(size_t count, std::vector<std::string> names) {
+    return [count, names](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+        constantsFirst(g);
+        Signals out;
+        for (const auto& n : names) {
+            std::vector<V> options;
+            for (size_t k = 0; k < count; ++k) options.push_back(in.at(n + "_" + std::to_string(k)));
+            out.push_back({n, select(g, options, in.at("INDEX"))});
+        }
+        return out;
+    };
+}
+
 } // namespace circuit::gpu_hw::core_parts
