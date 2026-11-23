@@ -5,6 +5,49 @@ what changed and why, what was verified, and any limits or deliberate
 omissions. Entries begin with adoption of this recording workflow; older
 history remains in Git and the archived reports.
 
+## 2026-11-24
+
+### Stage 9: several warps on one sub-partition
+
+- New family `gpu.sub-partition.n{N}.w{W}.l{L}.r{R}` (`GpuSubPartition`,
+  instances (4, 4, 2, 16) and (8, 8, 4, 32)): N warps of one block with a
+  launch sequencer (thread numbers from the block's shape in constant
+  bank 0), one instruction buffer per warp, a warp scheduler (stay on a
+  warp while its yield bit is set, else round robin), the six dependency
+  barriers per warp as a scoreboard, two register banks with one read
+  port each (an operand collector: one to three cycles), one write port
+  per bank shared by the datapath, the load/store unit and the slow unit,
+  and load/store and slow units that serve a warp instruction while other
+  warps issue. `BAR.SYNC` parks a warp until no warp still runs.
+- The stage-8 core's helpers and the step bodies both units use moved
+  verbatim into `src/modules/gpu/GpuCoreParts.hpp` (each rule one owner;
+  the core's steps keep their types, pins and gates).
+  `GpuWarpStateView` shows each warp of a unit (`warpCount`,
+  `snapshotWarpState(warp)`) and its barrier counts.
+- Decided while building (stage 9 record): flip-flop register banks, not
+  the SRAM banks the stage-8 decision named (the SRAM device is a chip
+  with a multi-phase access; recorded for the owner); one instruction in
+  the datapath at a time; one memory request at a time (the next stage's
+  subject); no operand reuse cache.
+- Tests: new `GpuSubPartitionTest` (seven kernels and a `BAR.SYNC`
+  program; small unit with compact children and at Block, large unit with
+  compact children; dispatches per warp, GPU memory and final registers
+  against the reference simulator) passes (2,484 s); new
+  `GpuLatencyHidingTest` (label `slow`): its `saxpy` rows ran (about
+  192 × (latency + 1) cycles whatever the number of warps: one request at
+  a time); its `conv3x3_relu` and `collatz_steps` rows were not run.
+  `GpuSimtCoreTest` rerun after the move of the step bodies (the stage-8
+  cycles exactly). Step tables rewritten for the three profiles (461, of
+  which 72 new; the earlier ones unchanged). Site § 8.4;
+  `DocumentationStyleTest`, `DocumentationDiagramsTest` and a strict MkDocs
+  build pass. Not run: the gate-level sub-partition,
+  `DocumentationExamplesTest`, `tools/build-pages.sh`, the WebAssembly
+  checks, the full suite. No visualizer scenario yet (the contract IDs
+  change in the next stage).
+- Speed: the cycle counter reaches the crossbar only during `S2R` and
+  counts in a step of its own, so a cycle where every warp waits touches
+  almost no parts.
+
 ## 2026-11-22
 
 ### Stored delay tables for Block steps; no delay proofs at load for catalog parts

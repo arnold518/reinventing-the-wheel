@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-11-17.
+Updated: 2026-11-24.
 
 This is the living project-wide view. Rewrite it when the implementation or
 work state changes. Keep dated decisions and validation results in
@@ -297,7 +297,28 @@ work state changes. Keep dated decisions and validation results in
   emits loop exits as guarded `BRK`. `GpuWasmParityTest` holds the GPU
   scenarios equal in the browser.
 
+- [Part III stage 9: many warps](records/2026-11-24-part3-stage9-many-warps.md)
+  (closed 2026-11-24): `GpuSubPartition` (site § 8.4) runs N warps of a
+  block on one sub-partition: launch sequencer, instruction buffers, warp
+  scheduler, the dependency barriers as a scoreboard, two register banks
+  with one read port each, load/store and slow units working while other
+  warps issue, `BAR.SYNC` across warps. Seven kernels and a barrier
+  program match the reference simulator (dispatches per warp, GPU memory,
+  final registers) on (4, 4, 2, 16) (compact and Block) and (8, 8, 4, 32).
+  Latency hiding measured on `saxpy`: with one request in flight, more
+  warps do not hide memory latency. For the owner: the register banks are
+  flip-flops, not the SRAM banks the stage-8 decision named (reason in
+  the record).
+
 ## In progress
+
+- [The GPU memory protocol](records/2026-11-24-part3-memory-protocol.md)
+  (open, 2026-11-24): decision D7's stage between stages 9 and 10:
+  numbered (tagged) requests, several in flight, answers in any order,
+  and the register rule (protocol outputs from registers only) as the
+  clock certificate where pipelined units meet. Planned; being built on
+  the sub-partition's load/store unit. The owner's goal (2026-11-24):
+  stages 9 to 12 in order.
 
 - [The Block fidelity and the GPU core in the visualizer](records/2026-11-22-block-fidelity.md)
   (open, 2026-11-22): Block is a preset (Gate, Logic, Visual, Block,

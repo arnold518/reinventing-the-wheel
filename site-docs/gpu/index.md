@@ -29,6 +29,7 @@ Three ideas carry the chapter.
 | [8.1. From CUDA to the Binary](8.1.md) | The kernel list, PTX, the translator, the 128-bit instruction format, branch reconvergence, the reference simulator |
 | [8.2. Lane Units](8.2.md) | The integer lane, the FP32 lane and the slow unit (divide, square root, conversions) |
 | [8.3. The SIMT Core](8.3.md) | One warp of the Pascal-style binary on gates: fetch, register files, passes over the lanes, the reconvergence stack, memory |
+| [8.4. Many Warps on a Sub-partition](8.4.md) | Several warps of a block on one sub-partition: the warp scheduler, the dependency barriers as a scoreboard, the banked register file, `BAR.SYNC`, and what latency hiding needs |
 
 ## Reading this chapter
 
@@ -39,6 +40,7 @@ point. The core opens at **Block**, the fidelity between gates and compact
 parts: each named step of a unit is one part, so the 4-thread core is
 about 1,400 parts instead of every gate.
 
-What exists today is stage 8 of the plan: one core running one warp at a
-time. Several warps, shared memory, the scheduler and the memory system
-come next.
+What exists today is stage 9 of the plan: one core running one warp at a
+time (8.3), and a sub-partition running several warps of a block with a
+scheduler and a scoreboard (8.4). Several memory requests in flight,
+shared memory, the caches and the whole GPU come next.

@@ -162,6 +162,7 @@ set(CORE_LOGIC_SOURCES
     src/fp/FloatReference.cpp
     src/modules/gpu/GpuLanes.cpp
     src/modules/gpu/GpuCore.cpp
+    src/modules/gpu/GpuSubPartition.cpp
     src/tests/GpuTests.cpp
     src/gpu/GpuIsa.cpp
     src/gpu/GpuAssembler.cpp

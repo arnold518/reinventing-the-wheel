@@ -10,6 +10,7 @@
 #include "gpu/GpuLaneValue.hpp"
 #include "modules/gpu/GpuLanes.hpp"
 #include "modules/gpu/GpuCore.hpp"
+#include "modules/gpu/GpuSubPartition.hpp"
 #include "gpu/GpuReferenceSimulator.hpp"
 #include "gpu/Ptx.hpp"
 #include "gpu/PtxTranslator.hpp"
@@ -819,6 +820,311 @@ circuit::test::ComponentTestSpec coreScenario() {
     return spec;
 }
 
+
+// ---- stage 9: the sub-partition ----
+
+// Every warp's registers and predicates at the end of a block: the last
+// values the reference simulator wrote.
+void checkFinalState(const Rig& rig, size_t N, size_t W, uint64_t blockLinear, const std::map<WarpKey, std::vector<Retirement>>& reference) {
+    const auto view = std::dynamic_pointer_cast<circuit::gpu_hw::GpuWarpStateView>(rig.root);
+    require(view != nullptr && view->warpCount() == N, "GpuSubPartition: no warp state view for every warp");
+    for (size_t w = 0; w < N; ++w) {
+        const auto it = reference.find({blockLinear, unsigned(w)});
+        if (it == reference.end()) continue;
+        std::map<std::pair<size_t, unsigned>, uint32_t> regs, preds;
+        for (const auto& r : it->second) {
+            size_t k = 0;
+            for (size_t lane = 0; lane < W; ++lane) {
+                if (!(r.exec >> lane & 1)) continue;
+                for (uint8_t x : r.registers) {
+                    const uint32_t v = r.values.at(k++);
+                    if (x != 255) regs[{lane, x}] = v;
+                }
+                for (uint8_t p : r.predicates) {
+                    const uint32_t v = r.values.at(k++);
+                    if (p < 7) preds[{lane, p}] = v;
+                }
+            }
+        }
+        const auto s = view->snapshotWarpState(w);
+        for (const auto& [at, want] : regs)
+            if (s.registers.at(at.first).at(at.second) != want) {
+                std::ostringstream e;
+                e << "GpuSubPartition: block " << blockLinear << " warp " << w << " thread " << at.first << " R" << at.second << " = 0x" << std::hex
+                  << s.registers[at.first][at.second] << " at the end, the reference wrote 0x" << want;
+                throw std::runtime_error(e.str());
+            }
+        for (const auto& [at, want] : preds)
+            require(uint32_t(s.predicates.at(at.first) >> at.second & 1) == want, "GpuSubPartition: a final predicate differs from the reference");
+    }
+}
+
+struct SubPartitionRun {
+    uint64_t cycles = 0, dispatches = 0, requests = 0, fetches = 0;
+};
+
+// Runs a launch's blocks one after another on a sub-partition; records the
+// dispatches per (block, warp). `latency`: the cycles a memory request waits
+// for its answer (negative: 0-2 at random).
+SubPartitionRun runOnSubPartition(Rig& rig, size_t N, size_t W, const Program& program, const KernelLaunch& launch, GlobalMemory& mem,
+                                  std::map<WarpKey, std::vector<Retired>>& trace, int latency,
+                                  const std::map<WarpKey, std::vector<Retirement>>* reference) {
+    std::mt19937 rng(5);
+    const std::vector<uint32_t> bank = constantBank(launch);
+    const uint64_t threadsPerBlock = launch.block.count();
+    require(threadsPerBlock <= N * W, "GpuSubPartition: the block is larger than the sub-partition");
+    SubPartitionRun run;
+    for (uint32_t bz = 0; bz < launch.grid.z; ++bz)
+        for (uint32_t by = 0; by < launch.grid.y; ++by)
+            for (uint32_t bx = 0; bx < launch.grid.x; ++bx) {
+                const uint64_t blockLinear = (uint64_t(bz) * launch.grid.y + by) * launch.grid.x + bx;
+                rig.drive({{"RST", 1}, {"LAUNCH", 0}});
+                tick(rig);
+                rig.drive({{"RST", 0}});
+                for (size_t i = 0; i < bank.size(); ++i)
+                    if (bank[i] || i < 6) {
+                        rig.drive({{"CONST_WE", 1}, {"CONST_ADDR", i}, {"CONST_DATA", bank[i]}});
+                        tick(rig);
+                    }
+                rig.drive({{"CONST_WE", 0}, {"CTAID_X", bx}, {"CTAID_Y", by}, {"CTAID_Z", bz}, {"LAUNCH", 1}});
+                tick(rig);
+                rig.drive({{"LAUNCH", 0}});
+                std::vector<std::vector<uint8_t>> local(threadsPerBlock, std::vector<uint8_t>(launch.localBytesPerThread, 0));
+                int waitLeft = -1;
+                for (uint64_t c = 0;; ++c) {
+                    if (c > 400000) throw std::runtime_error("GpuSubPartition: no DONE after 400,000 cycles");
+                    if (rig.out("ERROR")) {
+                        std::ostringstream e;
+                        e << "GpuSubPartition: fault, cause bits 0x" << std::hex << rig.out("FAULT_CAUSE") << std::dec << ", block " << blockLinear
+                          << ", after " << run.dispatches << " dispatches";
+                        throw std::runtime_error(e.str());
+                    }
+                    if (rig.out("DONE")) break;
+                    const uint64_t at = rig.out("INST_ADDR") / 16;
+                    Word128 w{};
+                    if (at < program.instructions.size()) w = encode(program.instructions[at]);
+                    rig.drive({{"INST_LO", w.lo}, {"INST_HI", w.hi}, {"MEM_READY", 0}, {"MEM_DATA_IN", 0}});
+                    if (rig.out("FETCH")) ++run.fetches;
+                    if (rig.out("MEM_REQ")) {
+                        if (waitLeft < 0) {
+                            waitLeft = latency < 0 ? int(rng() % 3) : latency;
+                            ++run.requests;
+                        }
+                        if (waitLeft-- == 0) {
+                            waitLeft = -1;
+                            static const unsigned sizes[] = {1, 1, 2, 2, 4, 8, 16, 0};
+                            const unsigned bytes = sizes[rig.out("MEM_SIZE")];
+                            const uint32_t addr = uint32_t(rig.out("MEM_ADDR"));
+                            const bool isLocal = rig.out("MEM_SPACE") == 1;
+                            const size_t thread = size_t(rig.out("MEM_THREAD"));
+                            uint8_t* p;
+                            if (isLocal) {
+                                require(thread < local.size() && addr + bytes <= local[thread].size(), "sub-partition: local access out of range");
+                                p = local[thread].data() + addr;
+                            } else {
+                                require(uint64_t(addr) + bytes <= mem.size(), "sub-partition: global access out of range");
+                                p = mem.bytes().data() + addr;
+                            }
+                            uint32_t data = 0;
+                            if (rig.out("MEM_WRITE")) {
+                                const uint32_t v = uint32_t(rig.out("MEM_DATA_OUT"));
+                                std::memcpy(p, &v, bytes);
+                            } else {
+                                std::memcpy(&data, p, bytes);
+                            }
+                            rig.drive({{"MEM_READY", 1}, {"MEM_DATA_IN", data}});
+                        }
+                    } else {
+                        waitLeft = -1;
+                    }
+                    if (rig.out("DISPATCH")) {
+                        trace[{blockLinear, unsigned(rig.out("DISPATCH_WARP"))}].push_back({uint32_t(rig.out("DISPATCH_PC")), rig.out("DISPATCH_EXEC")});
+                        ++run.dispatches;
+                    }
+                    tick(rig);
+                    ++run.cycles;
+                }
+                if (reference) checkFinalState(rig, N, W, blockLinear, *reference);
+            }
+    return run;
+}
+
+// Stage 8's kernels in blocks of at most `blockThreads` threads.
+std::vector<CoreKernel> inBlocksOf(std::vector<CoreKernel> kernels, uint32_t blockThreads) {
+    for (auto& k : kernels) {
+        const uint32_t total = k.block.x;
+        k.block.x = std::min(total, blockThreads);
+        k.grid.x = (total + k.block.x - 1) / k.block.x;
+    }
+    return kernels;
+}
+
+// BAR.SYNC across warps, with no shared memory: each thread writes
+// x[tid] = 3 tid + 1, waits at the barrier, then copies its neighbour's
+// x[(tid + 1) % blockDim] to y[tid] (a value another warp wrote).
+const char* const BARRIER_NEIGHBOUR = R"(
+        [B------:R-:W0:-:S06] S2R R4, SR_TID.X ;
+        [B------:R-:W-:-:S06] MOV R0, c[0x0][0x160] ;
+        [B------:R-:W-:-:S06] MOV R6, 0x1 ;
+        [B0-----:R-:W-:-:S06] SHF.L.U32 R2, R4, 0x2, RZ ;
+        [B------:R-:W-:-:S06] IADD3 R3, R0, R2, RZ ;
+        [B------:R-:W-:-:S06] IMAD R5, R4, 0x3, R6 ;
+        [B------:R-:W-:-:S06] STG [R3], R5 ;
+        [B------:R-:W-:-:S06] BAR.SYNC 0x0 ;
+        [B------:R-:W-:-:S06] MOV R7, c[0x0][0x0] ;
+        [B------:R-:W-:-:S06] IADD3 R8, R4, 0x1, RZ ;
+        [B------:R-:W-:-:S06] ISETP.GE.AND P0, PT, R8, R7, PT ;
+        [B------:R-:W-:-:S06] @P0 MOV R8, RZ ;
+        [B------:R-:W-:-:S06] SHF.L.U32 R8, R8, 0x2, RZ ;
+        [B------:R-:W-:-:S06] IADD3 R8, R0, R8, RZ ;
+        [B------:R-:W2:-:S06] LDG R9, [R8] ;
+        [B------:R-:W-:-:S06] MOV R10, c[0x0][0x164] ;
+        [B------:R-:W-:-:S06] IADD3 R10, R10, R2, RZ ;
+        [B--2---:R-:W-:-:S06] STG [R10], R9 ;
+        [B------:R-:W-:-:S06] EXIT ;
+)";
+
+struct SubPartitionCase {
+    std::string name;
+    Program program;
+    KernelLaunch launch;
+    GlobalMemory memory{1 << 16};
+};
+
+std::vector<SubPartitionCase> subPartitionCases(size_t N, size_t W, bool small) {
+    std::vector<SubPartitionCase> cases;
+    for (const auto& k : inBlocksOf(stageEightKernels(small), uint32_t(N * W))) {
+        const auto module = ptx::parse(readText(std::string(GPU_FIXTURE_DIR) + "/" + k.file + ".ptx"));
+        const auto tk = translate(module.kernel(k.kernel), {Binary::Pascal});
+        SubPartitionCase c;
+        c.name = k.kernel;
+        c.program = tk.program;
+        c.launch.grid = k.grid;
+        c.launch.block = k.block;
+        k.setup(c.memory, c.launch);
+        c.launch.sharedBytes = tk.sharedBytes;
+        c.launch.localBytesPerThread = tk.localBytesPerThread;
+        cases.push_back(std::move(c));
+    }
+    SubPartitionCase bar;
+    bar.name = "barrier_neighbour";
+    bar.program = assemble(BARRIER_NEIGHBOUR);
+    bar.launch.grid = {2, 1, 1};
+    bar.launch.block = {uint32_t(N * W), 1, 1};
+    const uint32_t x = bar.memory.allocate(uint32_t(4 * N * W)), y = bar.memory.allocate(uint32_t(4 * N * W));
+    bar.launch.param(x).param(y);
+    cases.push_back(std::move(bar));
+    return cases;
+}
+
+void subPartitionKernels(size_t N, size_t W, size_t L, size_t R, const std::string& level, bool small) {
+    const auto made = rigAt(families::gpuSubPartition(N, W, L, R), level);
+    Rig& rig = *made;
+    const char* filter = std::getenv("GPU_CORE_FILTER"); // e.g. "saxpy"
+    for (auto& c : subPartitionCases(N, W, small)) {
+        if (filter && std::string(filter) != c.name) continue;
+        GlobalMemory reference = c.memory;
+        std::map<WarpKey, std::vector<Retired>> want, got;
+        std::map<WarpKey, std::vector<Retirement>> wantFull;
+        ReferenceOptions o;
+        o.warpSize = unsigned(W);
+        o.onRetire = [&](const Retirement& r) {
+            const uint64_t blockLinear = (uint64_t(r.block[2]) * c.launch.grid.y + r.block[1]) * c.launch.grid.x + r.block[0];
+            want[{blockLinear, r.warp}].push_back({r.pc, r.exec});
+            wantFull[{blockLinear, r.warp}].push_back(r);
+        };
+        const RunStats rs = runKernel(c.program, c.launch, reference, o);
+        GlobalMemory onUnit = c.memory;
+        const auto run = runOnSubPartition(rig, N, W, c.program, c.launch, onUnit, got, -1, &wantFull);
+        require(onUnit.bytes() == reference.bytes(), "GpuSubPartition " + c.name + ": GPU memory differs from the reference simulator's");
+        if (got != want) {
+            for (const auto& [key, list] : want) {
+                const auto& mine = got[key];
+                for (size_t i = 0; i < std::max(list.size(), mine.size()); ++i)
+                    if (i >= list.size() || i >= mine.size() || !(list[i] == mine[i])) {
+                        std::ostringstream e;
+                        e << "GpuSubPartition " << c.name << ": block " << key.first << " warp " << key.second << " dispatch " << i << " differs";
+                        if (i < list.size()) e << "; reference pc 0x" << std::hex << list[i].pc << " exec 0x" << list[i].exec;
+                        if (i < mine.size()) e << "; unit pc 0x" << std::hex << mine[i].pc << " exec 0x" << mine[i].exec;
+                        throw std::runtime_error(e.str());
+                    }
+            }
+            throw std::runtime_error("GpuSubPartition " + c.name + ": a warp ran that the reference did not");
+        }
+        std::cout << "GpuSubPartition<" << N << "," << W << "," << L << "," << R << "> " << level << " " << c.name << ": "
+                  << rs.warpInstructions << " warp instructions, " << run.cycles << " cycles, " << run.requests << " memory requests\n";
+    }
+}
+
+
+// Latency hiding (stage 9's measurement): 64 threads of one kernel, in
+// blocks of 1, 2, 4 or 8 warps of 8, on the (8, 8, 4, 32) sub-partition with
+// compact children; memory answers each request after `latency` cycles.
+// Every run's GPU memory is checked against the reference simulator.
+void latencyHidingTable() {
+    const size_t N = 8, W = 8, L = 4, R = 32;
+    const auto made = rigAt(families::gpuSubPartition(N, W, L, R), "compact");
+    Rig& rig = *made;
+    auto floats = [](GlobalMemory& m, size_t n, uint32_t seed) {
+        std::mt19937 rng(seed);
+        std::uniform_real_distribution<float> d(-4, 4);
+        std::vector<float> v(n);
+        for (auto& x : v) x = d(rng);
+        const uint32_t a = m.allocate(uint32_t(4 * n));
+        m.store(a, v);
+        return a;
+    };
+    struct Kind {
+        std::string file, kernel, what;
+        std::vector<int> latencies;
+        std::function<void(GlobalMemory&, KernelLaunch&)> setup;
+    };
+    const uint32_t T = 64;
+    const std::vector<Kind> kinds = {
+        {"vector_add", "saxpy", "memory-bound", {1, 20, 100}, [&](GlobalMemory& m, KernelLaunch& l) {
+             const uint32_t x = floats(m, T, 1), y = floats(m, T, 2);
+             l.param(1.5f).param(x).param(y).param(int32_t(T));
+         }},
+        {"mlp_cnn", "conv3x3_relu", "mixed", {1, 20}, [&](GlobalMemory& m, KernelLaunch& l) {
+             const uint32_t img = floats(m, 6 * 10, 7), k = floats(m, 9 * 2, 8), b = floats(m, 2, 9), out = m.allocate(4 * 2 * 4 * 8);
+             l.param(img).param(int32_t(6)).param(int32_t(10)).param(k).param(b).param(out).param(int32_t(2));
+         }},
+        {"divergent", "collatz_steps", "arithmetic", {1, 100}, [&](GlobalMemory& m, KernelLaunch& l) {
+             std::vector<int32_t> v(T);
+             for (uint32_t i = 0; i < T; ++i) v[i] = int32_t(i % 9 + 3);
+             const uint32_t a = m.allocate(4 * T);
+             m.store(a, v);
+             l.param(a).param(int32_t(T));
+         }},
+    };
+    const char* filter = std::getenv("GPU_CORE_FILTER");
+    std::cout << "kernel | kind | latency | warps per block | cycles | dispatches | requests\n";
+    for (const auto& k : kinds) {
+        if (filter && std::string(filter) != k.kernel) continue;
+        const auto module = ptx::parse(readText(std::string(GPU_FIXTURE_DIR) + "/" + k.file + ".ptx"));
+        const auto tk = translate(module.kernel(k.kernel), {Binary::Pascal});
+        for (int latency : k.latencies)
+            for (uint32_t warps : {1u, 2u, 4u, 8u}) {
+                GlobalMemory base(1 << 16);
+                KernelLaunch launch;
+                launch.block = {uint32_t(W) * warps, 1, 1};
+                launch.grid = {T / launch.block.x, 1, 1};
+                k.setup(base, launch);
+                launch.localBytesPerThread = tk.localBytesPerThread;
+                GlobalMemory reference = base;
+                ReferenceOptions o;
+                o.warpSize = unsigned(W);
+                runKernel(tk.program, launch, reference, o);
+                GlobalMemory onUnit = base;
+                std::map<WarpKey, std::vector<Retired>> got;
+                const auto run = runOnSubPartition(rig, N, W, tk.program, launch, onUnit, got, latency, nullptr);
+                require(onUnit.bytes() == reference.bytes(), "latency hiding " + k.kernel + ": GPU memory differs from the reference simulator's");
+                std::cout << k.kernel << " | " << k.what << " | " << latency << " | " << warps << " | " << run.cycles << " | " << run.dispatches
+                          << " | " << run.requests << "\n";
+            }
+    }
+}
+
 void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
     entries.push_back({"GpuIntegerLaneTest", "GpuIntegerLaneTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] { return std::make_unique<CheckCase>("GpuIntegerLaneTest", [] { integerLaneSweep(60); }); }, false});
@@ -866,6 +1172,19 @@ void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
                                                                          circuit::fidelityPreset("block", builtinComponentCatalog()));
         },
         true});
+    // Stage 9: several warps on one sub-partition.
+    entries.push_back({"GpuSubPartitionTest", "GpuSubPartitionTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
+        [] {
+            return std::make_unique<CheckCase>("GpuSubPartitionTest", [] {
+                subPartitionKernels(4, 4, 2, 16, "compact", false);
+                subPartitionKernels(4, 4, 2, 16, "block", false);
+                subPartitionKernels(8, 8, 4, 32, "compact", false);
+            });
+        },
+        false});
+    // Stage 9's measurement (label "slow"): cycles against warps per block and memory latency.
+    entries.push_back({"GpuLatencyHidingTest", "GpuLatencyHidingTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
+        [] { return std::make_unique<CheckCase>("GpuLatencyHidingTest", [] { latencyHidingTable(); }); }, false});
     // Volta's warp: 32 threads on 16 lanes, compact children.
     entries.push_back({"GpuSimtCoreW32Test", "GpuSimtCoreW32Test", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] {

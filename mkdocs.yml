@@ -328,6 +328,7 @@ nav:
       - 8.1. From CUDA to the Binary: gpu/8.1.md
       - 8.2. Lane Units: gpu/8.2.md
       - 8.3. The SIMT Core: gpu/8.3.md
+      - 8.4. Many Warps on a Sub-partition: gpu/8.4.md
   - Blog:
       - blog/index.md
   - Simulator: visualizer.md

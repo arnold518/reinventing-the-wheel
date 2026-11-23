@@ -431,9 +431,13 @@ tests with the labels `simulation` and `gpu`:
 | `GpuSimtCoreGateLevelTest` | The same check on the gate-level W 4 core for SAXPY and Collatz with 10 threads; label `slow`, about 28 min, 1.3 GB |
 | `GpuSimtCoreW32Test` | The same check on the (W 32, L 16, R 32) core, compact children, all seven kernels; label `slow`, about 29 min, 0.9 GB |
 | `GpuSimtCoreScenarioTest` | The core's recorded scenario (`gpu-simt-core`, an if/else that splits one warp), replayed at Block; recorded on the compact core with every retirement checked against the reference simulator |
+| `GpuSubPartitionTest` | The sub-partition (stage 9) at (N 4, W 4, L 2, R 16), compact children and at Block, and at (N 8, W 8, L 4, R 32), compact children: the seven kernels in blocks of up to N × W threads and a `BAR.SYNC` program (`barrier_neighbour`); each warp's dispatch sequence (`DISPATCH_*`), GPU memory, and at the end of each block every thread's registers and predicates must equal the reference simulator's; about 42 min |
+| `GpuLatencyHidingTest` | Latency hiding on (8, 8, 4, 32): 64 threads of `saxpy`, `conv3x3_relu` and `collatz_steps` in blocks of 1, 2, 4 and 8 warps against a memory with a fixed latency; prints cycles; GPU memory checked against the reference in every run; label `slow` |
 
 `GPU_CORE_FILTER=W:kernel` (for example `8:collatz_steps`) runs one kernel
-at one warp size; a fault is named on the core's `FAULT_CAUSE` output.
+at one warp size; a fault is named on the core's `FAULT_CAUSE` output. For
+`GpuSubPartitionTest` and `GpuLatencyHidingTest` the filter is the kernel
+name alone (`saxpy`, `barrier_neighbour`).
 
 ### Timing profiles
 

@@ -26,6 +26,8 @@ struct WarpState {
     std::vector<uint8_t> predicates;               // per thread: P0-P6 in bits 0-6
     std::vector<std::vector<uint32_t>> registers;  // per thread: R0 .. R(R-1)
     unsigned stallLeft = 0;                        // stall cycles before the next fetch
+    std::vector<unsigned> barriers;                // stage 9: the six dependency-barrier counts
+    bool atBarrier = false;                        // stage 9: parked at BAR.SYNC
     bool done = false;
     bool fault = false;
     uint8_t faultCause = 0;                        // the FAULT_CAUSE output's bits
@@ -35,6 +37,12 @@ class GpuWarpStateView {
 public:
     virtual ~GpuWarpStateView() = default;
     virtual WarpState snapshotWarpState() const = 0;
+    // A unit holding several warps (stage 9's sub-partition) shows each.
+    virtual size_t warpCount() const { return 1; }
+    virtual WarpState snapshotWarpState(size_t warp) const {
+        (void)warp;
+        return snapshotWarpState();
+    }
 };
 
 } // namespace circuit::gpu_hw
