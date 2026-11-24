@@ -7,6 +7,16 @@ history remains in Git and the archived reports.
 
 ## 2026-11-24
 
+### Step tables for stages 11 and 12
+
+- The three profiles' step tables rewritten (669 tables each, about
+  80 to 100 minutes and 1.5 GB per profile), so the new parts' steps are
+  no longer proven at load. Checked: the unit profile's
+  `BlockStepDelaysCompleteTest` recomputes them identical (78 min);
+  `GpuSfuTest` at Block passes with them. Not run: the embedded and
+  desktop verifies. The three verify tests' CTest timeout raised from
+  3,600 to 10,800 s, as they now take longer than an hour.
+
 ### Stages 11 and 12: the full SM, and the GPU running whole programs
 
 - **Stage 11** (stage 11 record; site § 8.6): `GpuSm` with four

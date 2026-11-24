@@ -95,3 +95,15 @@ share one random generator, so it got other bytes when run alone: in the
 whole test 4,876 cycles, L2 1 hit / 15 misses, DRAM 66 row hits /
 2 misses (1,104 warp instructions, as the reference). This replaces the
 `histogram256` row above as the test's result; site § 8.7 shows these.
+
+## 2026-11-24 — Step tables
+
+The step tables for stages 11 and 12 (`part_delay_tables --write-steps`,
+into scratch, then installed): 669 tables per profile; unit 5,822 s,
+embedded 4,636 s, desktop 4,630 s, about 1.5 GB each. The unit profile's
+`--verify-steps` (CTest's `BlockStepDelaysCompleteTest`) recomputed all
+669 from the gates, identical to the stored file (4,701 s, 1.56 GB); the
+embedded and desktop verifies were not run (written by the same binary
+from the same source). `GpuSfuTest` at Block passes with the tables
+compiled in (277 s). The three CTest entries' timeout was 3,600 s, below
+these times; it is now 10,800 s.

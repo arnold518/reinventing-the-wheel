@@ -330,7 +330,7 @@ work state changes. Keep dated decisions and validation results in
   the special-function unit (`EX2`, `LG2`, `RSQ` by table and segment);
   `histogram256` and `matmul_tiled` match the reference simulator on the
   full SM. Open: tensor cores (designed, not built; `wmma_gemm` refused),
-  the other kernels on the full SM, the step tables.
+  the other kernels on the full SM.
 - [Part III stage 12: the GPU](records/2026-11-24-part3-stage12-gpu.md)
   (open, 2026-11-24): `GpuDevice` (site § 8.7): a command processor with
   the block dispatcher and copy engine, two SMs, a crossbar, two L2
@@ -338,8 +338,9 @@ work state changes. Keep dated decisions and validation results in
   launches over both SMs, atomics from both, two launches in a row) leave
   host memory equal to the reference simulator's. Simplifications in the
   record: register commands, instruction ports, a write-through L2, no
-  local memory on the device, the host runtime in C++. Open: the step
-  tables, the host as the RV32 CPU, the full suite. The owner's goal
+  local memory on the device, the host runtime in C++. Step tables
+  rewritten for both stages (unit profile verified). Open: the host as
+  the RV32 CPU, the full suite, the embedded and desktop table verifies. The owner's goal
   (2026-11-24, "proceed until 12") reached stage 12.
 - [The Block fidelity and the GPU core in the visualizer](records/2026-11-22-block-fidelity.md)
   (open, 2026-11-22): Block is a preset (Gate, Logic, Visual, Block,
