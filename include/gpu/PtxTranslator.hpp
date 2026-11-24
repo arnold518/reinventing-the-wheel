@@ -21,7 +21,8 @@
 //
 // The result runs on the reference simulator with its dependency check on.
 // Not supported (a TranslationError names the line): device functions, 64-bit
-// values, vector loads, wmma (stage 11), loops with several exit targets or
+// values, vector loads, wmma beyond row-major m16n16k16 with FP16 A and B and
+// FP32 C and D (32-thread warps), loops with several exit targets or
 // several entries, breaking out of two loops at once.
 #pragma once
 

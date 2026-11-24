@@ -329,8 +329,13 @@ work state changes. Keep dated decisions and validation results in
   them, atomics (shared in the shared memory, global at the memory side),
   the special-function unit (`EX2`, `LG2`, `RSQ` by table and segment);
   `histogram256` and `matmul_tiled` match the reference simulator on the
-  full SM. Open: tensor cores (designed, not built; `wmma_gemm` refused),
-  the other kernels on the full SM.
+  full SM. Tensor cores (2026-11-25): `HMMA` and our fragment layout,
+  `wmma` in the translator, `GpuTensorUnit` on Part II's 4 × 4 × 4 core in
+  a 32-thread sub-partition; `wmma_gemm` matches the reference simulator
+  there and a host model on the reference. Open: the step tables for the
+  tensor work (not rewritten: `BlockStepDelaysComplete*Test` fails until
+  they are); the tensor unit in a full SM or the GPU (8- and 4-thread
+  warps), at gate level; the other kernels on the full SM.
 - [Part III stage 12: the GPU](records/2026-11-24-part3-stage12-gpu.md)
   (open, 2026-11-24): `GpuDevice` (site § 8.7): a command processor with
   the block dispatcher and copy engine, two SMs, a crossbar, two L2
@@ -374,7 +379,7 @@ work state changes. Keep dated decisions and validation results in
   interpreter, the PTX translator (`gpu_translate`) and the build path;
   nine of the ten kernels run from CUDA source in both binaries, equal to
   the interpreter and to a host build (`GpuKernelListTest`); `wmma_gemm`
-  waits for stage 11. Next: stage 8, the minimal SIMT core in hardware.
+  runs since stage 11's tensor unit (2026-11-25), against a host model. Next: stage 8, the minimal SIMT core in hardware.
   (A two-GPU plan with an AMD GPU first was chosen and reverted on
   2026-11-21; AMD stays a possible later option.)
 - [Documentation revision](records/2026-11-18-documentation-revision.md)

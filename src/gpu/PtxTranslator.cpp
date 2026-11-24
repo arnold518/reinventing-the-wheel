@@ -764,6 +764,8 @@ struct Translator {
         } else if (op == "membar" || op == "fence") {
             VI &v = emit(Op::MEMBAR);
             v.mods = mods(Op::MEMBAR, {in.has("cta") ? "CTA" : "GPU"});
+        } else if (op == "wmma") {
+            wmma(in);
         } else if (op == "setp") {
             setp(in);
         } else if (op == "selp") {
@@ -805,6 +807,150 @@ struct Translator {
             }
         }
         if (out->size() > before) (*out)[before].comment = in.text;
+    }
+
+    // ---- wmma (stage 11): the fragment layout of GpuTensorStep.hpp ----
+    // A fragment {%r1, %r2, ...}: its virtual registers.
+    std::vector<int> fragment(const Operand &o, size_t n) {
+        if (o.kind != Operand::Kind::Symbol || o.symbol.size() < 2 || o.symbol.front() != '{' || o.symbol.back() != '}')
+            fail(*cur, "expected a fragment {...}");
+        std::vector<int> regs;
+        std::stringstream s(o.symbol.substr(1, o.symbol.size() - 2));
+        std::string name;
+        while (std::getline(s, name, ',')) {
+            const size_t a = name.find_first_not_of(" \t"), b = name.find_last_not_of(" \t");
+            if (a == std::string::npos) fail(*cur, "an empty fragment element");
+            name = name.substr(a, b - a + 1);
+            const auto it = k.registerIndex.find(name);
+            if (it == k.registerIndex.end() || ptxIsPred[it->second]) fail(*cur, "unknown fragment register " + name);
+            regs.push_back(ptxToVirtual[it->second]);
+        }
+        if (regs.size() != n) fail(*cur, "expected a fragment of " + std::to_string(n) + " registers");
+        return regs;
+    }
+    int shiftBy(int a, unsigned n, bool left) {
+        const int r = newReg();
+        VI &v = emit(Op::SHF);
+        v.rd = r;
+        v.ra = a;
+        v.bForm = BForm::Immediate;
+        v.b = n;
+        v.mods = mods(Op::SHF, {left ? "L" : "R", "U32"});
+        return r;
+    }
+    int andWith(int a, uint32_t m) {
+        const int r = newReg();
+        lop3(r, a, nullptr, m, VRZ, 0xc0);
+        return r;
+    }
+    // a * b + c, b a register or (bReg < 0) the immediate bImm.
+    int multiplyAdd(int a, int bReg, uint32_t bImm, int c) {
+        const int r = newReg();
+        VI &v = emit(Op::IMAD);
+        v.rd = r;
+        v.ra = a;
+        if (bReg >= 0) {
+            v.bForm = BForm::Register;
+            v.rb = bReg;
+        } else {
+            v.bForm = BForm::Immediate;
+            v.b = bImm;
+        }
+        v.rc = c;
+        return r;
+    }
+    int add(int a, int b) {
+        const int r = newReg();
+        VI &v = emit(Op::IADD3);
+        v.rd = r;
+        v.ra = a;
+        v.bForm = BForm::Register;
+        v.rb = b;
+        return r;
+    }
+    // wmma.load.{a,b,c} and wmma.store.d (row-major, m16n16k16; A and B
+    // FP16, C and D FP32) as one 32-bit load or store per fragment
+    // register, and wmma.mma as 32 HMMA steps. 32-thread warps only (the
+    // layout names lanes 0-31).
+    void wmma(const ptx::Instruction &in) {
+        const auto &o = in.operands;
+        if (!in.has("m16n16k16")) fail(in, "only wmma m16n16k16 is supported");
+        if (in.has("col")) fail(in, "only row-major wmma fragments are supported");
+        if (in.has("mma")) {
+            if (o.size() != 4) fail(in, "expected 4 operands");
+            if (in.has("satfinite") || in.has("f16")) fail(in, "only wmma.mma ... .f32.f32 without satfinite is supported");
+            const auto d = fragment(o[0], 8), a = fragment(o[1], 8), b = fragment(o[2], 8), c = fragment(o[3], 8);
+            for (size_t q = 0; q < 8; ++q)
+                for (size_t p = 0; p < 8; ++p)
+                    if (p != q && d[q] == c[p]) fail(in, "a D register that is another C register");
+            static const char *tiles[] = {"T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7"};
+            for (size_t q = 0; q < 8; ++q)
+                for (size_t r = 0; r < 4; ++r) {
+                    VI &v = emit(Op::HMMA);
+                    v.rd = d[q];
+                    v.ra = a[r];
+                    v.bForm = BForm::Register;
+                    v.rb = b[r];
+                    v.rc = r == 0 ? c[q] : d[q];
+                    v.mods = mods(Op::HMMA, {tiles[q]});
+                }
+            return;
+        }
+        const bool load = in.has("load"), store = in.has("store");
+        if (!load && !store) fail(in, "unsupported wmma instruction");
+        if (o.size() != 3) fail(in, "expected 3 operands");
+        const char which = in.has("a") ? 'a' : in.has("b") ? 'b' : 'c';
+        if (store && !in.has("d")) fail(in, "unsupported wmma store");
+        if (which != 'c' && !in.has("f16")) fail(in, "A and B fragments must be FP16");
+        if ((which == 'c' || store) && !in.has("f32")) fail(in, "C and D fragments must be FP32");
+        std::string space;
+        for (const char *s : {"global", "shared"})
+            if (in.has(s)) space = s;
+        const Op mop = load ? (space == "global" ? Op::LDG : space == "shared" ? Op::LDS : Op::LD)
+                            : (space == "global" ? Op::STG : space == "shared" ? Op::STS : Op::ST);
+        const Operand &where = load ? o[1] : o[0];
+        if (where.kind != Operand::Kind::Address || where.reg < 0 || !where.symbol.empty()) fail(in, "expected a [register + offset] address");
+        const int base = vreg(Operand{Operand::Kind::Register, where.reg});
+        const int ld = reg(o[2]);
+        const auto frag = fragment(load ? o[0] : o[1], 8);
+        const int lane = newReg();
+        {
+            VI &v = emit(Op::S2R);
+            v.rd = lane;
+            v.mods = uint32_t(SpecialRegister::LaneId);
+        }
+        // Thread t's first word: A (t/2, 2(t%2)) in halves; B (t/8, 2(t%8)); C/D (t/8, t%8) in floats.
+        const bool isA = which == 'a' && load;
+        const int rowOfLane = shiftBy(lane, isA ? 1 : 3, false), colOfLane = andWith(lane, isA ? 1 : 7);
+        const bool floats = which == 'c' || store;
+        const int rowBytes = shiftBy(ld, floats ? 2 : 1, true);
+        const int first = multiplyAdd(colOfLane, -1, 4, multiplyAdd(rowOfLane, rowBytes, 0, base));
+        auto access = [&](int reg, int address, uint32_t offset) {
+            VI &v = emit(mop);
+            if (load) v.rd = reg;
+            else v.rc = reg;
+            v.ra = address;
+            v.bForm = BForm::Immediate;
+            v.b = uint32_t(int32_t(where.value) + int32_t(offset));
+            v.mods = mods(mop, {"32"});
+        };
+        if (isA) {
+            for (unsigned r = 0; r < 4; ++r) access(frag[r], first, 8 * r); // the next 4 columns
+        } else if (which == 'b' && load) {
+            const int step = shiftBy(ld, 3, true); // 4 rows of halves
+            int address = first;
+            for (unsigned r = 0; r < 4; ++r) {
+                if (r) address = add(address, step);
+                access(frag[r], address, 0);
+            }
+        } else {
+            const int step = shiftBy(ld, 4, true); // 4 rows of floats
+            int address = first;
+            for (unsigned q = 0; q < 8; ++q) {
+                if (q && q % 2 == 0) address = add(address, step);
+                access(frag[q], address, 32 * (q % 2));
+            }
+        }
     }
 
     void warpsync() {
@@ -1726,8 +1872,6 @@ struct Translator {
     }
 
     TranslatedKernel run() {
-        for (const auto &in : k.body)
-            if (in.op == "wmma") fail(in, "wmma is translated at stage 11 (the tensor-core mapping, P8)");
         ptxToVirtual.resize(k.registers.size());
         ptxIsPred.resize(k.registers.size());
         for (size_t i = 0; i < k.registers.size(); ++i) {

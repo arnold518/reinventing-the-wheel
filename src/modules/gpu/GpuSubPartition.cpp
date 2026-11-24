@@ -4,6 +4,7 @@
 #include "components/selection/FamilyRegistration.hpp"
 #include "modules/gpu/GpuLanes.hpp"
 #include "modules/gpu/GpuSfu.hpp"
+#include "modules/gpu/GpuTensorUnit.hpp"
 
 #include <map>
 
@@ -104,6 +105,8 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     const size_t nw = std::max<size_t>(1, log2Exact(N));
     const size_t pw = std::max<size_t>(1, log2Exact(passes));
     const size_t tw = std::max<size_t>(1, log2Exact(W));
+    // Stage 11's tensor unit, at 32 threads only (the fragment layout names lanes 0-31).
+    const bool tensor = W == 32;
     const P clk = readWord(l, *this, "CLK", 1)[0];
     const P rst = readWord(l, *this, "RST", 1)[0];
     const P launchPin = readWord(l, *this, "LAUNCH", 1)[0];
@@ -194,7 +197,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     auto slowThread = stateReg(l, "SLOW_THREAD", 6, clk, rst);
     auto slowExec = stateReg(l, "SLOW_EXEC", W, clk, rst);
     auto slowIr = heldReg(b, l, "SLOW_IR", 128, clk, rst);
-    std::vector<StateReg> opA, opB, opC, lsuA, lsuC, slowA, slowB;
+    std::vector<StateReg> opA, opB, opC, lsuA, lsuC, slowA, slowB, slowC;
     for (size_t t = 0; t < W; ++t) {
         opA.push_back(heldReg(b, l, "OP_A_" + num(t), 32, clk, rst));
         opB.push_back(heldReg(b, l, "OP_B_" + num(t), 32, clk, rst));
@@ -203,6 +206,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
         lsuC.push_back(heldReg(b, l, "LSU_C_" + num(t), 32, clk, rst));
         slowA.push_back(heldReg(b, l, "SLOW_A_" + num(t), 32, clk, rst));
         slowB.push_back(heldReg(b, l, "SLOW_B_" + num(t), 32, clk, rst));
+        if (tensor) slowC.push_back(heldReg(b, l, "SLOW_C_" + num(t), 32, clk, rst));
     }
     for (const auto& [name, r] : std::initializer_list<std::pair<const char*, const StateReg*>>{
              {"GSTATE", &gstate}, {"DSTATE", &dstate}, {"CUR", &cur}, {"FAULT_CAUSE", &cause}, {"LSU_BUSY", &lsuBusy},
@@ -306,7 +310,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
             {{"WSTATE", x.wstate.q}, {"IBUF_VALID", x.ibv.q}, {"WAIT", x.wait.q}, {"SB", x.sb.q}, {"OPCODE", slice(x.ibuf.q, 0, 12)},
              {"WAIT_MASK", slice(x.ibuf.q, HI + 52, BARRIERS)}},
             bitWidths({"RUNNING", "NEEDS_POP", "AT_BAR", "FINISHED", "READY", "IS_MEM", "IS_SLOW"}),
-            [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            [tensor](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
                 constantsFirst(g);
                 const auto& ws = in.at("WSTATE");
                 const auto& opcode = in.at("OPCODE");
@@ -321,11 +325,13 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
                 const P readyNow = g.land({g.land({run, in.at("IBUF_VALID")[0]}), g.land({waitDone, clear})});
                 const P off = matches(g, ws, W_OFF);
                 const P done = matches(g, ws, W_DONE);
+                P slow = anyOp(g, opcode, {Op::FDIV, Op::FSQRT, Op::MUFU, Op::I2F, Op::F2I});
+                if (tensor) slow = g.lor({slow, isOp(g, opcode, Op::HMMA)});
                 return {{"RUNNING", {run}}, {"NEEDS_POP", {matches(g, ws, W_POP)}}, {"AT_BAR", {matches(g, ws, W_BAR)}},
                         {"FINISHED", {g.lor({off, done})}}, {"READY", {readyNow}},
                         {"IS_MEM", {anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD, Op::STG, Op::STL, Op::ST, Op::LDC, Op::LDS, Op::STS, Op::ATOMG,
                                                      Op::ATOMS, Op::RED})}},
-                        {"IS_SLOW", {anyOp(g, opcode, {Op::FDIV, Op::FSQRT, Op::MUFU, Op::I2F, Op::F2I})}}};
+                        {"IS_SLOW", {slow}}};
             },
             "warp");
         ready.push_back(prep.at("READY")[0]);
@@ -466,7 +472,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     const auto cw = step(b, l, "WARP_SELECT", "GpuSpWarpSelect", curIn, curOut, selectBody(N, curNames));
 
     // ---- DECODE ----
-    const auto dec = step(b, l, "DECODE", "GpuSpDecode", {{"IR", I}}, decodeOutputs(true), decodeBody(aw, true));
+    const auto dec = step(b, l, "DECODE", "GpuSpDecode", {{"IR", I}}, decodeOutputs(true), decodeBody(aw, true, tensor));
     auto D = [&](const char* name) { return dec.at(name)[0]; };
 
     // ---- constant bank 0 (as GpuSimtCore) ----
@@ -943,7 +949,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     }
 
     // ---- the load/store unit ----
-    const auto lsuDec = step(b, l, "LSU_DECODE", "GpuSpDecode", {{"IR", lsuIr.q}}, decodeOutputs(true), decodeBody(aw, true));
+    const auto lsuDec = step(b, l, "LSU_DECODE", "GpuSpDecode", {{"IR", lsuIr.q}}, decodeOutputs(true), decodeBody(aw, true, tensor));
     auto LD = [&](const char* name) { return lsuDec.at(name)[0]; };
     auto serve = [&](const std::string& name, const StateReg& thread, const StateReg& execMask, const std::vector<StateReg>& x,
                      const std::vector<StateReg>& y) {
@@ -1109,7 +1115,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
         });
 
     // ---- the slow unit, its own copy of the operands ----
-    const auto slowDec = step(b, l, "SLOW_DECODE", "GpuSpDecode", {{"IR", slowIr.q}}, decodeOutputs(true), decodeBody(aw, true));
+    const auto slowDec = step(b, l, "SLOW_DECODE", "GpuSpDecode", {{"IR", slowIr.q}}, decodeOutputs(true), decodeBody(aw, true, tensor));
     const auto slowServed = serve("SLOW_SERVE", slowThread, slowExec, slowA, slowB);
     auto slow = part(b, circuit::families::gpuSlowUnit(), "SLOW_UNIT");
     l.wire(clk, slow->getInputPin("CLK"));
@@ -1126,19 +1132,38 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     wireWord(l, slice(slowIr.q, 86, gpu::MODIFIER_BITS), sfu, "MODS");
     wireWord(l, slowServed.at("X"), sfu, "A");
     wireWord(l, slowServed.at("Y"), sfu, "B");
-    const auto special = step(b, l, "SPECIAL_ROUTE", "GpuSpSpecialRoute",
-        {{"OPCODE", slice(slowIr.q, 0, 12)}, {"FN", slice(slowIr.q, 86, 4)}, {"SLOW_DONE", partWord(l, slow, "DONE", 1)},
-         {"SLOW_Y", partWord(l, slow, "Y", 32)}, {"SFU_DONE", partWord(l, sfu, "DONE", 1)}, {"SFU_Y", partWord(l, sfu, "Y", 32)}},
-        {{"IS_SFU", 1}, {"DONE", 1}, {"Y", 32}},
-        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+    // The tensor unit beside them (stage 11, 32 threads): HMMA, on every thread's slow copies at once.
+    std::shared_ptr<IOComponent> tensorUnit;
+    if (tensor) {
+        tensorUnit = part(b, circuit::families::gpuTensorUnit(), "TENSOR_UNIT");
+        l.wire(clk, tensorUnit->getInputPin("CLK"));
+        l.wire(rst, tensorUnit->getInputPin("RST"));
+        wireWord(l, slice(slowIr.q, 86, 3), tensorUnit, "TILE");
+        for (size_t t = 0; t < W; ++t) {
+            wireWord(l, slowA[t].q, tensorUnit, "A_" + num(t));
+            wireWord(l, slowB[t].q, tensorUnit, "B_" + num(t));
+            wireWord(l, slowC[t].q, tensorUnit, "C_" + num(t));
+        }
+    }
+    Signals routeIn{{"OPCODE", slice(slowIr.q, 0, 12)}, {"FN", slice(slowIr.q, 86, 4)}, {"SLOW_DONE", partWord(l, slow, "DONE", 1)},
+                    {"SLOW_Y", partWord(l, slow, "Y", 32)}, {"SFU_DONE", partWord(l, sfu, "DONE", 1)}, {"SFU_Y", partWord(l, sfu, "Y", 32)}};
+    if (tensor) routeIn.push_back({"TENSOR_DONE", partWord(l, tensorUnit, "DONE", 1)});
+    const auto special = step(b, l, "SPECIAL_ROUTE", "GpuSpSpecialRoute", routeIn, {{"IS_SFU", 1}, {"IS_TENSOR", 1}, {"DONE", 1}, {"Y", 32}},
+        [tensor](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             constantsFirst(g);
             const auto& fnc = in.at("FN");
             const P mufu = isOp(g, in.at("OPCODE"), Op::MUFU);
             const P table = anyOf(g, {matches(g, fnc, 2), matches(g, fnc, 3), matches(g, fnc, 5)});
             const P isSfu = g.land({mufu, table});
-            const P done = choose(g, isSfu, in.at("SLOW_DONE"), in.at("SFU_DONE"))[0];
-            return {{"IS_SFU", {isSfu}}, {"DONE", {done}}, {"Y", choose(g, isSfu, in.at("SLOW_Y"), in.at("SFU_Y"))}};
+            P done = choose(g, isSfu, in.at("SLOW_DONE"), in.at("SFU_DONE"))[0];
+            P isTensor = g.bit(false);
+            if (tensor) {
+                isTensor = isOp(g, in.at("OPCODE"), Op::HMMA);
+                done = choose(g, isTensor, V{done}, in.at("TENSOR_DONE"))[0];
+            }
+            return {{"IS_SFU", {isSfu}}, {"IS_TENSOR", {isTensor}}, {"DONE", {done}}, {"Y", choose(g, isSfu, in.at("SLOW_Y"), in.at("SFU_Y"))}};
         });
+    const P isTensorOp = special.at("IS_TENSOR")[0];
     const P slowDone = special.at("DONE")[0];
     const auto slowY = special.at("Y");
 
@@ -1149,6 +1174,12 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     for (size_t t = 0; t < W; ++t) {
         arbIn.push_back({"DP_DATA_" + num(t), dpData[t]});
         arbIn.push_back({"LSU_DATA_" + num(t), lsuWrite.at("DATA_" + num(t))});
+    }
+    // An HMMA writes every thread of its warp at once, through the slow unit's grant.
+    if (tensor) {
+        arbIn.push_back({"IS_TENSOR", {isTensorOp}});
+        arbIn.push_back({"SLOW_EXEC", slowExec.q});
+        for (size_t t = 0; t < W; ++t) arbIn.push_back({"TENSOR_DATA_" + num(t), partWord(l, tensorUnit, "D_" + num(t), 32)});
     }
     // The slow unit's write request comes from its control, below; it is an input here.
     const auto slowWantsWrite = step(b, l, "SLOW_WANTS", "GpuSpSlowWants",
@@ -1172,7 +1203,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
         for (size_t t = 0; t < W; ++t) arbOut.push_back({"DATA" + s + "_" + num(t), 32});
     }
     const auto arb = step(b, l, "WRITE_ARBITER", "GpuSpWriteArbiter", arbIn, arbOut,
-        [W, rw](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+        [W, rw, tensor](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             constantsFirst(g);
             const auto& dpMask = in.at("DP_MASK");
             const P dpWrite = anyOf(g, dpMask);
@@ -1180,6 +1211,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
             const P lsuWants = in.at("LSU_WREQ")[0], slowWants = in.at("SLOW_WREQ")[0];
             V slowOne;
             for (size_t t = 0; t < W; ++t) slowOne.push_back(matches(g, in.at("SLOW_THREAD"), t));
+            if (tensor) slowOne = choose(g, in.at("IS_TENSOR")[0], slowOne, in.at("SLOW_EXEC"));
             const auto& lsuOne = in.at("LSU_MASK");
             Signals out;
             P lsuGrant = g.bit(false), slowGrant = g.bit(false);
@@ -1202,7 +1234,9 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
                 out.push_back({"ROW" + s, row});
                 out.push_back({"MASK" + s, mask});
                 for (size_t t = 0; t < W; ++t) {
-                    const auto unitData = choose(g, lsuHere, in.at("SLOW_DATA"), in.at("LSU_DATA_" + std::to_string(t)));
+                    V slowData = in.at("SLOW_DATA");
+                    if (tensor) slowData = choose(g, in.at("IS_TENSOR")[0], slowData, in.at("TENSOR_DATA_" + std::to_string(t)));
+                    const auto unitData = choose(g, lsuHere, slowData, in.at("LSU_DATA_" + std::to_string(t)));
                     out.push_back({"DATA" + s + "_" + std::to_string(t), choose(g, dpHere, unitData, in.at("DP_DATA_" + std::to_string(t)))});
                 }
             }
@@ -1461,31 +1495,45 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
         setD(l, slotWarp[sl], slots.at("WARP_NEXT" + n));
         setD(l, slotBar[sl], slots.at("BAR_NEXT" + n));
     }
-    const auto slowCtl = unitControl("SLOW_CONTROL", "GpuSpSlow", slowBusy, slowPhase, slowThread, slowWarp, slowExec,
-        {{"TAKE", {C("TO_SLOW")}}, {"SERVED_EXEC", slowServed.at("EXEC")}, {"READY", slowWantsWrite.at("READY")},
-         {"NEEDS_WRITE", slowWantsWrite.at("NEEDS_WRITE")}, {"GRANT", arb.at("SLOW_GRANT")}},
+    // An HMMA (stage 11) starts the tensor unit once, at thread 0, and
+    // finishes with its one write of the whole warp.
+    Signals slowCtlIn{{"TAKE", {C("TO_SLOW")}}, {"SERVED_EXEC", slowServed.at("EXEC")}, {"READY", slowWantsWrite.at("READY")},
+                      {"NEEDS_WRITE", slowWantsWrite.at("NEEDS_WRITE")}, {"GRANT", arb.at("SLOW_GRANT")}};
+    if (tensor) slowCtlIn.push_back({"IS_TENSOR", {isTensorOp}});
+    const auto slowCtl = unitControl("SLOW_CONTROL", "GpuSpSlow", slowBusy, slowPhase, slowThread, slowWarp, slowExec, slowCtlIn,
         bitWidths({"START", "UNIT_TAKE"}),
-        [](Logic& g, const StepValues& in, P serving, P waiting, P& advance) -> Signals {
+        [tensor](Logic& g, const StepValues& in, P serving, P waiting, P& advance) -> Signals {
             auto f = [&](const char* name) { return in.at(name)[0]; };
             (void)waiting;
-            const P threadExec = f("SERVED_EXEC");
+            P threadExec = f("SERVED_EXEC");
+            const P isTensor = tensor ? f("IS_TENSOR") : g.bit(false);
+            if (tensor) threadExec = g.lor({threadExec, isTensor});
             const P skip = g.land({serving, g.inv(threadExec)});
             const P start = g.land({serving, threadExec});
             const P unitTake = g.land({f("READY"), g.lor({f("GRANT"), g.inv(f("NEEDS_WRITE"))})});
             advance = g.lor({skip, unitTake});
+            if (tensor)
+                return {{"PHASE_SET", {start}}, {"PHASE_CLEAR", {unitTake}}, {"FINISH_NOW", {g.land({isTensor, unitTake})}}, {"START", {start}},
+                        {"UNIT_TAKE", {unitTake}}};
             return {{"PHASE_SET", {start}}, {"PHASE_CLEAR", {unitTake}}, {"START", {start}}, {"UNIT_TAKE", {unitTake}}};
         });
-    const auto startRoute = step(b, l, "SPECIAL_START", "GpuSpSpecialStart", {{"START", slowCtl.at("START")}, {"IS_SFU", special.at("IS_SFU")}},
-        {{"SLOW", 1}, {"SFU", 1}},
+    const auto startRoute = step(b, l, "SPECIAL_START", "GpuSpSpecialStart",
+        {{"START", slowCtl.at("START")}, {"IS_SFU", special.at("IS_SFU")}, {"IS_TENSOR", special.at("IS_TENSOR")}},
+        {{"SLOW", 1}, {"SFU", 1}, {"TENSOR", 1}},
         [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             constantsFirst(g);
-            const P start = in.at("START")[0], isSfu = in.at("IS_SFU")[0];
-            return {{"SLOW", {g.land({start, g.inv(isSfu)})}}, {"SFU", {g.land({start, isSfu})}}};
+            const P start = in.at("START")[0], isSfu = in.at("IS_SFU")[0], isTensor = in.at("IS_TENSOR")[0];
+            const P other = g.inv(g.lor({isSfu, isTensor}));
+            return {{"SLOW", {g.land({start, other})}}, {"SFU", {g.land({start, isSfu})}}, {"TENSOR", {g.land({start, isTensor})}}};
         });
     wireWord(l, startRoute.at("SLOW"), slow, "START");
     wireWord(l, startRoute.at("SFU"), sfu, "START");
     wireWord(l, slowCtl.at("UNIT_TAKE"), slow, "TAKE");
     wireWord(l, slowCtl.at("UNIT_TAKE"), sfu, "TAKE");
+    if (tensor) {
+        wireWord(l, startRoute.at("TENSOR"), tensorUnit, "START");
+        wireWord(l, slowCtl.at("UNIT_TAKE"), tensorUnit, "TAKE");
+    }
     for (auto [r, name] : std::initializer_list<std::pair<const StateReg*, const char*>>{
              {&lsuBusy, "BUSY_NEXT"}, {&lsuPhase, "PHASE_NEXT"}, {&lsuThread, "THREAD_NEXT"}, {&lsuWarp, "WARP_NEXT"}, {&lsuExec, "EXEC_NEXT"}})
         setD(l, *r, lsuCtl.at(name));
@@ -1507,6 +1555,10 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
         setD(l, slowA[t], aVal[t]);
         setEnable(l, slowB[t], C("TO_SLOW"));
         setD(l, slowB[t], bVal[t]);
+        if (tensor) {
+            setEnable(l, slowC[t], C("TO_SLOW"));
+            setD(l, slowC[t], cVal[t]);
+        }
     }
 
     // ---- GLOBAL: launch, the unit's state, faults, the datapath's next state ----
@@ -1828,11 +1880,13 @@ template <size_t N, size_t W, size_t L, size_t R, size_t T> const ComponentFamil
 } // namespace
 const ComponentFamily& gpuSubPartition(size_t warps, size_t threads, size_t lanes, size_t registers, size_t tags) {
     if (warps == 4 && threads == 4 && lanes == 2 && registers == 16 && tags == 4) return subPartitionFamily<4, 4, 2, 16, 4>();
+    // Stage 11's tensor unit: 32-thread warps.
+    if (warps == 2 && threads == 32 && lanes == 16 && registers == 32 && tags == 4) return subPartitionFamily<2, 32, 16, 32, 4>();
     if (warps == 8 && threads == 8 && lanes == 4 && registers == 32) {
         if (tags == 1) return subPartitionFamily<8, 8, 4, 32, 1>();
         if (tags == 4) return subPartitionFamily<8, 8, 4, 32, 4>();
         if (tags == 16) return subPartitionFamily<8, 8, 4, 32, 16>();
     }
-    throw std::invalid_argument("GpuSubPartition: instances are (4, 4, 2, 16) with 4 tags and (8, 8, 4, 32) with 1, 4 or 16");
+    throw std::invalid_argument("GpuSubPartition: instances are (4, 4, 2, 16) and (2, 32, 16, 32) with 4 tags, and (8, 8, 4, 32) with 1, 4 or 16");
 }
 } // namespace circuit::families

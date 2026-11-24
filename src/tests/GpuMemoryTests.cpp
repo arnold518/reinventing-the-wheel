@@ -10,6 +10,8 @@
 #include "modules/gpu/GpuL1.hpp"
 #include "modules/gpu/GpuSharedMemory.hpp"
 #include "modules/gpu/GpuSfu.hpp"
+#include "modules/gpu/GpuTensorUnit.hpp"
+#include "gpu/GpuTensorStep.hpp"
 #include "gpu/GpuIsa.hpp"
 #include "gpu/GpuLaneValue.hpp"
 #include "tests/AcceleratorTests.hpp"
@@ -361,6 +363,67 @@ void sfuCheck(const std::string& level, unsigned operations) {
 }
 
 } // namespace
+
+// The tensor unit alone (stage 11): `steps` HMMA steps of random operands
+// (FP16 values of every kind, now and then an infinity, a NaN or a zero)
+// against the rule of GpuTensorStep.hpp.
+void tensorUnitCheck(const std::string& level, unsigned steps) {
+    const auto made = memoryRig(families::gpuTensorUnit(), level);
+    Rig& rig = *made;
+    std::mt19937 rng(57);
+    rig.drive({{"RST", 1}, {"START", 0}, {"TAKE", 0}, {"TILE", 0}});
+    tick(rig);
+    rig.drive({{"RST", 0}});
+    auto half = [&]() -> uint32_t {
+        switch (rng() % 16) {
+        case 0: return 0x7c00u | (rng() & 1) << 15;           // infinity
+        case 1: return 0x7e00u;                               // NaN
+        case 2: return (rng() & 1) << 15;                     // zero
+        case 3: return rng() & 0x83ffu;                       // subnormal
+        default: return (rng() & 1) << 15 | (8 + rng() % 16) << 10 | (rng() & 0x3ff);
+        }
+    };
+    uint64_t cycles = 0;
+    for (unsigned n = 0; n < steps; ++n) {
+        const unsigned q = rng() % 8;
+        std::array<uint32_t, gpu::TENSOR_THREADS> a{}, b{}, c{};
+        std::map<std::string, uint64_t> in{{"TILE", q}, {"START", 1}};
+        for (unsigned t = 0; t < gpu::TENSOR_THREADS; ++t) {
+            a[t] = half() | half() << 16;
+            b[t] = half() | half() << 16;
+            float f = std::uniform_real_distribution<float>(-8, 8)(rng);
+            std::memcpy(&c[t], &f, 4);
+            if (rng() % 32 == 0) c[t] = 0x7f800000u;
+            in["A_" + std::to_string(t)] = a[t];
+            in["B_" + std::to_string(t)] = b[t];
+            in["C_" + std::to_string(t)] = c[t];
+        }
+        const auto want = gpu::hmmaStep(q, a, b, c);
+        rig.drive(in);
+        tick(rig);
+        rig.drive({{"START", 0}});
+        unsigned waited = 1;
+        while (!rig.out("DONE")) {
+            require(rig.out("BUSY") == 1, "tensor unit: not busy before DONE");
+            require(++waited < 20, "tensor unit: no DONE");
+            tick(rig);
+        }
+        cycles += waited;
+        for (unsigned t = 0; t < gpu::TENSOR_THREADS; ++t)
+            if (rig.out("D_" + std::to_string(t)) != want[t]) {
+                std::ostringstream e;
+                e << "tensor unit " << level << ": step " << n << " (T" << q << ") thread " << t << " gave 0x" << std::hex << rig.out("D_" + std::to_string(t))
+                  << ", the rule 0x" << want[t];
+                throw std::runtime_error(e.str());
+            }
+        rig.drive({{"TAKE", 1}});
+        tick(rig);
+        rig.drive({{"TAKE", 0}});
+        require(rig.out("DONE") == 0 && rig.out("BUSY") == 0, "tensor unit: DONE or BUSY held after TAKE");
+    }
+    std::cout << "GpuTensorUnit " << level << ": " << steps << " HMMA steps equal to the rule, DONE " << double(cycles) / steps
+              << " edges after START\n";
+}
 
 void appendGpuMemoryTests(std::vector<TestRegistryEntry>& entries) {
     entries.push_back({"GpuSharedMemoryTest", "GpuSharedMemoryTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},

@@ -2,6 +2,7 @@
 
 #include "fp/FloatReference.hpp"
 #include "gpu/GpuLaneValue.hpp"
+#include "gpu/GpuTensorStep.hpp"
 
 #include <algorithm>
 #include <array>
@@ -607,6 +608,21 @@ struct Runner {
             return;
         }
         switch (in.op) {
+        case Op::HMMA: {
+            // One step of a warp's 16 x 16 x 16 multiply (GpuTensorStep.hpp):
+            // every thread's operands at once, so the warp must be 32 threads.
+            if (opt.warpSize != TENSOR_THREADS) fail(w, "HMMA needs 32-thread warps");
+            std::array<uint32_t, TENSOR_THREADS> a{}, b{}, c{};
+            for (unsigned l = 0; l < TENSOR_THREADS; ++l)
+                if (w.lanes[l]) {
+                    a[l] = reg(*w.lanes[l], in.ra);
+                    b[l] = reg(*w.lanes[l], uint8_t(in.b));
+                    c[l] = reg(*w.lanes[l], in.rc);
+                }
+            const auto d = hmmaStep(modifierBits(m, 0, 3), a, b, c);
+            lanes([&](Thread &t, unsigned lane) { setReg(t, in.rd, d[lane]); });
+            return;
+        }
         case Op::SHFL: {
             // PTX shfl.sync: c = clamp | segment mask << 8.
             std::vector<uint32_t> value(opt.warpSize);

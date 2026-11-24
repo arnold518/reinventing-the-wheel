@@ -31,7 +31,7 @@ Three ideas carry the chapter.
 | [8.3. The SIMT Core](8.3.md) | One warp of the Pascal-style binary on gates: fetch, register files, passes over the lanes, the reconvergence stack, memory |
 | [8.4. Many Warps on a Sub-partition](8.4.md) | Several warps of a block on one sub-partition: the warp scheduler, the dependency barriers as a scoreboard, the banked register file, `BAR.SYNC`, and what latency hiding needs |
 | [8.5. The Memory Path](8.5.md) | The GPU's memory protocol: numbered requests, several in flight, answers in any order; the register rule that lets pipelined units meet |
-| [8.6. The Full SM](8.6.md) | Four sub-partitions on one SM, the block barrier across them, atomics, the special-function unit |
+| [8.6. The Full SM](8.6.md) | Four sub-partitions on one SM, the block barrier across them, atomics, the special-function unit, the tensor unit (`wmma`) |
 | [8.7. The GPU](8.7.md) | The command processor, the crossbar, L2 slices, memory controllers and the copy engine; whole CUDA programs from the host's first copy to its last |
 
 ## Reading this chapter
@@ -47,6 +47,8 @@ What exists today is stage 12 of the plan: one core running one warp at
 a time (8.3); a sub-partition running several warps with a scheduler and
 a scoreboard (8.4); the memory path with numbered requests, shared memory
 and an L1 (8.5); the full SM of four sub-partitions with atomics and a
-special-function unit (8.6); and the GPU that runs whole programs from
-the host's commands (8.7). Not built: tensor cores, per-thread program
-counters and graphics.
+special-function unit (8.6), and the tensor unit for `wmma` in a
+32-thread sub-partition (8.6); and the GPU that runs whole programs from
+the host's commands (8.7). Not built: tensor cores in the full SM or the
+GPU (their SMs have 8-thread warps), per-thread program counters and
+graphics.

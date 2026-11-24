@@ -51,6 +51,7 @@ void subPartitionPins(IOComponent* p, size_t warps, size_t threads);
 } // namespace circuit::gpu_hw
 
 namespace circuit::families {
-// Instances: (4, 4, 2, 16) with 4 tags; (8, 8, 4, 32) with 1, 4 or 16 tags.
+// Instances: (4, 4, 2, 16) with 4 tags; (8, 8, 4, 32) with 1, 4 or 16 tags;
+// (2, 32, 16, 32) with 4 tags, with the tensor unit (HMMA; stage 11).
 const ComponentFamily& gpuSubPartition(size_t warps, size_t threads, size_t lanes, size_t registers, size_t tags);
 }

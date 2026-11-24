@@ -1156,6 +1156,51 @@ void subPartitionKernels(size_t N, size_t W, size_t L, size_t R, size_t T, const
 }
 
 
+// Stage 11's tensor unit in a 32-thread sub-partition: wmma_gemm (D = A x B
+// + C, n x n, one warp per 16 x 16 tile) against the reference simulator:
+// every warp's dispatches and GPU memory.
+void tensorKernels(const std::string& level, uint32_t n) {
+    const size_t N = 2, W = 32, L = 16, R = 32, T = 4;
+    const auto made = rigAt(families::gpuSubPartition(N, W, L, R, T), level);
+    Rig& rig = *made;
+    const auto module = ptx::parse(readText(std::string(GPU_FIXTURE_DIR) + "/wmma_gemm.ptx"));
+    const auto tk = translate(module.kernel("wmma_gemm"), {Binary::Pascal});
+    require(tk.registers <= R, "wmma_gemm needs more registers than the sub-partition has");
+    GlobalMemory base(1 << 16);
+    std::mt19937 rng(3);
+    std::vector<uint16_t> A(n * n), B(n * n);
+    for (auto* m : {&A, &B})
+        for (auto& v : *m) v = uint16_t((rng() & 1) << 15 | (12 + rng() % 6) << 10 | (rng() & 0x3ff));
+    std::vector<float> C(n * n);
+    std::uniform_real_distribution<float> d(-2, 2);
+    for (auto& v : C) v = d(rng);
+    const uint32_t pa = base.allocate(n * n * 2), pb = base.allocate(n * n * 2), pc = base.allocate(n * n * 4), pd = base.allocate(n * n * 4);
+    base.write(pa, A.data(), n * n * 2);
+    base.write(pb, B.data(), n * n * 2);
+    base.write(pc, C.data(), n * n * 4);
+    KernelLaunch launch;
+    launch.grid = {n / 16, n / 16, 1};
+    launch.block = {32, 1, 1};
+    launch.param(pa).param(pb).param(pc).param(pd).param(n);
+    GlobalMemory reference = base;
+    std::map<WarpKey, std::vector<Retired>> want, got;
+    std::map<WarpKey, std::vector<Retirement>> wantFull;
+    ReferenceOptions o;
+    o.warpSize = unsigned(W);
+    o.onRetire = [&](const Retirement& r) {
+        const uint64_t blockLinear = (uint64_t(r.block[2]) * launch.grid.y + r.block[1]) * launch.grid.x + r.block[0];
+        want[{blockLinear, r.warp}].push_back({r.pc, r.exec});
+        wantFull[{blockLinear, r.warp}].push_back(r);
+    };
+    const RunStats rs = runKernel(tk.program, launch, reference, o);
+    GlobalMemory onUnit = base;
+    const auto run = runOnSubPartition(rig, N, W, tk.program, launch, onUnit, got, -1, &wantFull);
+    require(onUnit.bytes() == reference.bytes(), "GpuTensorTest wmma_gemm: GPU memory differs from the reference simulator's");
+    require(got == want, "GpuTensorTest wmma_gemm: the dispatches differ from the reference simulator's");
+    std::cout << "GpuSubPartition<" << N << "," << W << "," << L << "," << R << "," << T << "> " << level << " wmma_gemm (" << n << " x " << n
+              << "): " << rs.warpInstructions << " warp instructions, " << run.cycles << " cycles, " << run.requests << " memory requests\n";
+}
+
 // Latency hiding (stage 9's measurement): 64 threads of one kernel, in
 // blocks of 1, 2, 4 or 8 warps of 8, on the (8, 8, 4, 32) sub-partition with
 // compact children; memory answers each request after `latency` cycles.
@@ -1600,6 +1645,16 @@ void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
                 subPartitionKernels(4, 4, 2, 16, 4, "compact", false);
                 subPartitionKernels(4, 4, 2, 16, 4, "block", false);
                 subPartitionKernels(8, 8, 4, 32, 16, "compact", false);
+            });
+        },
+        false});
+    // Stage 11: the tensor unit, alone and in a 32-thread sub-partition.
+    entries.push_back({"GpuTensorTest", "GpuTensorTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
+        [] {
+            return std::make_unique<CheckCase>("GpuTensorTest", [] {
+                tensorUnitCheck("compact", 200);
+                tensorUnitCheck("block", 100);
+                tensorKernels("compact", 32);
             });
         },
         false});

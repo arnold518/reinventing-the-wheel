@@ -169,6 +169,7 @@ set(CORE_LOGIC_SOURCES
     src/modules/gpu/GpuPortMux.cpp
     src/modules/gpu/GpuSharedMux.cpp
     src/modules/gpu/GpuSfu.cpp
+    src/modules/gpu/GpuTensorUnit.cpp
     src/modules/gpu/GpuCrossbar.cpp
     src/modules/gpu/GpuL2.cpp
     src/modules/gpu/GpuMemoryController.cpp

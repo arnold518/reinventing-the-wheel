@@ -7,6 +7,8 @@
 #include "modules/gpu/GpuPortMux.hpp"
 #include "modules/gpu/GpuSharedMux.hpp"
 #include "modules/gpu/GpuSfu.hpp"
+#include "modules/gpu/GpuSubPartition.hpp"
+#include "modules/gpu/GpuTensorUnit.hpp"
 #include "modules/gpu/GpuCrossbar.hpp"
 #include "modules/gpu/GpuL2.hpp"
 #include "modules/gpu/GpuMemoryController.hpp"
@@ -302,6 +304,8 @@ void registerGpuMemoryParts(ComponentCatalog& c) {
     registerStructural(c, circuit::families::gpuSm(4, 8, 8, 4, 32, 16, 2), "GpuFullSmTest", "clock-boundary");
     registerStructural(c, circuit::families::gpuPortMux(4, 4), "GpuFullSmTest", "clock-boundary");
     registerStructural(c, circuit::families::gpuSfu(), "GpuSfuTest", "clock-boundary");
+    registerStructural(c, circuit::families::gpuTensorUnit(), "GpuTensorTest", "clock-boundary");
+    registerStructural(c, circuit::families::gpuSubPartition(2, 32, 16, 32, 4), "GpuTensorTest", "clock-boundary");
     // Stage 12: the GPU.
     registerStructural(c, circuit::families::gpuCrossbar(2, 2), "GpuDeviceTest", "clock-boundary");
     registerStructural(c, circuit::families::gpuL2(5), "GpuDeviceTest", "clock-boundary");

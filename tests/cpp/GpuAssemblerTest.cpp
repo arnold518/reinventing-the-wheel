@@ -164,6 +164,7 @@ start:
         [B0-----:R-:W1:Y:S01] MUFU.RCP R1, -R2 ;
         FDIV R1, R2, R3 ;
         FSQRT.RZ R1, R2 ;
+        HMMA.T5 R8, R2, R4, R8 ;
         IADD3 R1, -R2, -0x1, RZ ;
         IMAD.HI.U32 R1, R2, 0x3, R4 ;
         LEA R2, R0, c[0x0][0x164], 0x2 ;
@@ -216,8 +217,8 @@ end:    EXIT ;
         // Spot checks of meaning.
         check(p.instructions[1].bForm == BForm::Immediate && p.instructions[1].b == 0x3f000000u, "FMUL 0.5 immediate");
         check(p.instructions[1].control.reuse == 1, "Ra .reuse is slot 0");
-        check(int32_t(p.instructions[9].b) == -1, "IADD3 -0x1 immediate");
-        check(p.instructions[37].b == uint32_t(-int32_t(38 * 16)), "BRA start is relative to the next instruction");
+        check(int32_t(p.instructions[10].b) == -1, "IADD3 -0x1 immediate");
+        check(p.instructions[38].b == uint32_t(-int32_t(39 * 16)), "BRA start is relative to the next instruction");
     } catch (const std::exception &e) {
         check(false, std::string("every-opcode program: ") + e.what());
     }

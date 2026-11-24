@@ -27,6 +27,8 @@ enum class Op : uint16_t {
     // FP32
     FADD = 0x221, FMUL = 0x220, FFMA = 0x223, FMNMX = 0x209, FSETP = 0x20b, FSEL = 0x208,
     MUFU = 0x308, FDIV = 0xF01, FSQRT = 0xF02,
+    // FP16 / tensor: one step of a warp's 16 x 16 x 16 multiply (32-thread warps; the stage 11 record)
+    HMMA = 0x236,
     // integer
     IADD3 = 0x210, IMAD = 0x224, LEA = 0x211, LOP3 = 0x212, SHF = 0x219, ISETP = 0x20c,
     IMNMX = 0xF03, POPC = 0x309, FLO = 0x300,

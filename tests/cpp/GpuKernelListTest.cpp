@@ -10,7 +10,8 @@
 //    thread, tools/gpu/kernels/cuda_host.h) must agree with the interpreter:
 //    integers exactly, floats within a relative 1e-5 (clang fuses multiplies
 //    and adds into FMA on the GPU side; the host build does not).
-// wmma_gemm is left for stage 11 (the tensor-core mapping, P8).
+// wmma_gemm (stage 11) has no interpreter or host form: both binaries run it
+// on the reference simulator against a host model of the tensor core's sums.
 #define CIRCUITSIM_HOST_BUILD
 #include "vector_add.cu"
 #include "divergent.cu"
@@ -26,6 +27,7 @@
 #undef blockDim
 #undef gridDim
 
+#include "fp/FloatReference.hpp"
 #include "gpu/PtxInterpreter.hpp"
 #include "gpu/PtxTranslator.hpp"
 
@@ -364,13 +366,58 @@ $L__done:
         }
     }
 
-    // wmma is left for stage 11.
+    // wmma (stage 11): D = A x B + C, 32 x 32, one warp per 16 x 16 tile.
+    // The host model: each element's sum over k in chunks of 4, in order,
+    // each chunk a V100 dot product (fp::voltaDotProduct) added to the
+    // running sum, starting from C.
     try {
         const ptx::Module m = ptx::parse(readFile(std::string(GPU_FIXTURE_DIR) + "/wmma_gemm.ptx"));
-        translate(m.kernel("wmma_gemm"));
-        check(false, "wmma_gemm translated (expected: left for stage 11)");
-    } catch (const TranslationError &e) {
-        check(std::string(e.what()).find("stage 11") != std::string::npos, std::string("wmma_gemm: ") + e.what());
+        const uint32_t n = 32;
+        std::mt19937 rng(7);
+        auto half = [&]() { return uint16_t((rng() & 1) << 15 | (12 + rng() % 6) << 10 | (rng() & 0x3ff)); };
+        std::vector<uint16_t> A(n * n), B(n * n);
+        for (auto &v : A) v = half();
+        for (auto &v : B) v = half();
+        std::vector<float> C(n * n);
+        std::uniform_real_distribution<float> d(-2, 2);
+        for (auto &v : C) v = d(rng);
+        std::vector<uint32_t> want(n * n);
+        for (uint32_t i = 0; i < n; ++i)
+            for (uint32_t j = 0; j < n; ++j) {
+                uint32_t acc;
+                std::memcpy(&acc, &C[i * n + j], 4);
+                for (uint32_t k0 = 0; k0 < n; k0 += 4) {
+                    uint16_t a[4], b[4];
+                    for (uint32_t k = 0; k < 4; ++k) {
+                        a[k] = A[i * n + k0 + k];
+                        b[k] = B[(k0 + k) * n + j];
+                    }
+                    acc = uint32_t(circuit::fp::voltaDotProduct(a, b, 4, acc));
+                }
+                want[i * n + j] = acc;
+            }
+        for (Binary bin : {Binary::Pascal, Binary::Volta}) {
+            const TranslatedKernel tk = translate(m.kernel("wmma_gemm"), {bin});
+            GlobalMemory mem(1 << 20);
+            const uint32_t pa = mem.allocate(n * n * 2), pb = mem.allocate(n * n * 2), pc = mem.allocate(n * n * 4), pd = mem.allocate(n * n * 4);
+            mem.write(pa, A.data(), n * n * 2);
+            mem.write(pb, B.data(), n * n * 2);
+            mem.write(pc, C.data(), n * n * 4);
+            KernelLaunch L;
+            L.grid = {n / 16, n / 16, 1};
+            L.block = {32, 1, 1};
+            L.param(pa).param(pb).param(pc).param(pd).param(n);
+            ReferenceOptions o;
+            o.binary = bin;
+            const RunStats rs = runKernel(tk.program, L, mem, o);
+            const auto got = mem.load<uint32_t>(pd, n * n);
+            size_t bad = 0;
+            for (size_t e = 0; e < got.size(); ++e) bad += got[e] != want[e];
+            check(bad == 0, "wmma_gemm " + std::string(bin == Binary::Pascal ? "Pascal" : "Volta") + ": " + std::to_string(bad) +
+                                " of " + std::to_string(got.size()) + " elements differ from the host model");
+            std::cout << "wmma_gemm " << (bin == Binary::Pascal ? "Pascal" : "Volta") << ": " << tk.program.instructions.size()
+                      << " instructions, " << tk.registers << " registers, " << rs.warpInstructions << " warp instructions\n";
+        }
     } catch (const std::exception &e) {
         check(false, std::string("wmma_gemm: ") + e.what());
     }

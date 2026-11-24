@@ -44,6 +44,9 @@ std::vector<OpInfo> buildTable() {
     add({Op::MUFU, "MUFU", F::RdB, Bn::Both, 0, RIC, {{0, 4, {"COS", "SIN", "EX2", "LG2", "RCP", "RSQ", "", "", "SQRT"}, -1, true}}, {-1, 5, -1}, {-1, 6}, -1, 0, true});
     add({Op::FDIV, "FDIV", F::RdRaB, Bn::Both, 0, RIC, {rounding(0)}, {4, 5, -1}, NO_ABS, -1, 0, true});
     add({Op::FSQRT, "FSQRT", F::RdB, Bn::Both, 0, RIC, {rounding(0)}, NO_NEG, NO_ABS, -1, 0, true});
+    // HMMA.Tq Rd, Ra, Rb, Rc: C/D register q of a 16 x 16 x 16 multiply plus
+    // one k chunk of A and B (the stage 11 record's fragment layout).
+    add({Op::HMMA, "HMMA", F::RdRaBRc, Bn::Both, 0, B_REG, {{0, 3, {"T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7"}, -1, true}}, NO_NEG, NO_ABS});
 
     add({Op::IADD3, "IADD3", F::RdRaBRc, Bn::Both, 4, RIC, {}, {0, 1, 2}, NO_ABS});
     add({Op::IMAD, "IMAD", F::RdRaBRc, Bn::Both, 5, RIC, {flag(0, "HI"), flag(1, "U32")}, NO_NEG, NO_ABS});

@@ -125,3 +125,80 @@ no filter runs them; at these speeds about 4 h more).
 **Tensor cores: deferred** (mine, under the goal's time). The design
 above stands; nothing of it is built. `wmma_gemm` is still refused by
 the translator, which names this stage.
+
+## 2026-11-25 — Tensor cores: design (mine)
+
+Taken up after stage 12, at the owner's "go". This replaces the plan's
+tensor-core paragraph above where they differ.
+
+**The fragment layout is ours.** PTX leaves which thread holds which
+fragment element unspecified, so the translator chooses, for 32-thread
+warps only (fragment registers named by PTX but not listed here are left
+unused):
+
+| Fragment | Registers | Thread t of register r holds |
+| --- | --- | --- |
+| A (16 × 16 FP16, row-major) | 4 | A[t/2][4r + 2(t mod 2) + {0, 1}] |
+| B (16 × 16 FP16, row-major) | 4 | B[4r + t/8][2(t mod 8) + {0, 1}] |
+| C, D (16 × 16 FP32, row-major) | 8 | element (4⌊r/2⌋ + t/8, 8(r mod 2) + t mod 8) |
+
+The two halves of an A or B word are neighbours in memory, so every
+fragment register is one 32-bit load per thread; the C and D words of
+eight neighbouring threads are a row's eight neighbours.
+
+**`HMMA.Tq Rd, Ra, Rb, Rc`** (opcode 0x236): one step. Rc and Rd hold C/D
+register q (4 rows × 8 columns), Ra and Rb an A and a B register of the
+same k chunk (4 values of k). Every thread's
+D = Σ_{k<4} A[i][k] × B[k][j] + C with the V100's numerics
+(`fp::voltaDotProduct`, Part II § 7.8.1) — the tensor core's dot product.
+`wmma.mma.m16n16k16` is 32 steps: for each q, the four k chunks in order,
+the first from C and the others from D.
+
+**Hardware.** `GpuTensorUnit` (`gpu.unit.tensor`): the 4 × 4 × 4 tensor
+core of Part II (`tensor.core.4`) and a gather of the warp's operands. A
+step's 32 outputs are two 4 × 4 tiles, given to the tensor core on two
+edges; D is held until taken. In the sub-partition (only at 32 threads),
+`HMMA` is a slow instruction: the slow unit's control keeps a third
+operand copy (C), starts the tensor unit once, and writes all 32 threads'
+D through the slow unit's write grant in one cycle, then releases the
+write barrier.
+
+**Not Volta.** Volta's `HMMA.884` splits the work differently (each
+instruction feeds 8 × 8 × 4 to two tensor cores per sub-partition, A and
+B duplicated across threads); its accumulation order inside a
+m16n16k16 is not published. Ours runs one 4 × 4 × 4 core per
+sub-partition, so a step takes two edges.
+
+## 2026-11-25 — Tensor cores: built
+
+**Code.** `HMMA` in the instruction table (opcode 0x236, `T0`–`T7`,
+variable latency); its rule `include/gpu/GpuTensorStep.hpp` (one owner:
+the reference simulator and the tests use it); the reference simulator's
+`HMMA` (a fault unless warps are 32 threads); the translator's `wmma`
+(row-major m16n16k16, FP16 A and B, FP32 C and D: one 32-bit load or
+store per fragment register, the address from `%laneid` and the leading
+dimension; `wmma.mma` as 32 `HMMA`); `GpuTensorUnit` (`gpu.unit.tensor`:
+`GATHER`, `tensor.core.4`, `CONTROL`, 32 result registers); the
+sub-partition at 32 threads (`gpu.sub-partition.n2.w32.l16.r32.t4`):
+`HMMA` decoded as slow, a third slow operand copy, the tensor unit's start
+and its one warp-wide write through the slow unit's grant
+(`FINISH_NOW`). Every change to the sub-partition is made only at 32
+threads, except that `SPECIAL_ROUTE` and `SPECIAL_START` gained a tensor
+output that is constant 0 at 4 and 8 threads.
+
+**Tests.** `GpuKernelListTest`: `wmma_gemm` (32 × 32) translated to both
+binaries (135 and 134 instructions, 27 registers) runs on the reference
+simulator with its dependency check on, and D equals a host model
+(each element's k chunks of 4 in order, each a `fp::voltaDotProduct`)
+bit for bit; it replaces the check that `wmma_gemm` was refused.
+`GpuTensorTest` (new): the tensor unit alone, 200 compact and 100 Block
+steps of random operands (FP16 of every kind, FP32 C with infinities)
+equal to the rule, `DONE` 6 edges after `START`; `wmma_gemm` on the
+32-thread sub-partition with compact children: 796 warp instructions,
+11,675 cycles, 4,096 memory requests, every warp's dispatches and GPU
+memory equal to the reference simulator's (1,829 s, 949 MB).
+
+**Not done.** The tensor unit at gate level (16 dot-product units; the
+2 × 2 × 2 core alone needed 1.1 GB at gates); the tensor unit in a full
+SM or in the GPU of stage 12 (both have 8- or 4-thread warps); the
+translator's other `wmma` forms.

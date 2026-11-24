@@ -140,9 +140,10 @@ inline Widths decodeOutputs(bool shared = false) {
 }
 
 // With `shared`, LDS and STS are loads and stores of the shared window (32
-// bits only: another size is an access size not built, WIDE_MEM).
-inline StepBody decodeBody(size_t aw, bool shared = false) {
-    return [aw, shared](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+// bits only: another size is an access size not built, WIDE_MEM). With
+// `tensor` (a 32-thread sub-partition, stage 11), HMMA is a slow instruction.
+inline StepBody decodeBody(size_t aw, bool shared = false, bool tensor = false) {
+    return [aw, shared, tensor](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             constantsFirst(g);
             const auto& I = in.at("IR");
             const auto opcode = slice(I, 0, 12), guardIdx = slice(I, 12, 3);
@@ -154,7 +155,8 @@ inline StepBody decodeBody(size_t aw, bool shared = false) {
             const P isInt = anyOp(g, opcode, {Op::IADD3, Op::IMAD, Op::LEA, Op::LOP3, Op::SHF, Op::ISETP, Op::IMNMX, Op::POPC, Op::FLO,
                                               Op::SEL, Op::FSEL, Op::MOV, Op::PLOP3});
             const P isFp = anyOp(g, opcode, {Op::FADD, Op::FMUL, Op::FFMA, Op::FSETP, Op::FMNMX});
-            const P isSlow = anyOp(g, opcode, {Op::FDIV, Op::FSQRT, Op::MUFU, Op::I2F, Op::F2I});
+            P isSlow = anyOp(g, opcode, {Op::FDIV, Op::FSQRT, Op::MUFU, Op::I2F, Op::F2I});
+            if (tensor) isSlow = g.lor({isSlow, isOp(g, opcode, Op::HMMA)});
             const P isS2R = isOp(g, opcode, Op::S2R), isShfl = isOp(g, opcode, Op::SHFL), isVote = isOp(g, opcode, Op::VOTE);
             const P isXbar = anyOf(g, {isS2R, isShfl, isVote});
             const P isLdc = isOp(g, opcode, Op::LDC);

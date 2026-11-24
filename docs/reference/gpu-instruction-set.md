@@ -162,7 +162,7 @@ one binary uses (§6). Opcode numbers are Volta's from [J]'s appendix;
 | | `MUFU` | `0x308` | approximate reciprocal, square root, exp2, log2, sin, cos | both |
 | | `FDIV` | `0xF01` | `Rd = Ra / B`, rounded as `div.rn.f32` (**not Volta**: D8) | both |
 | | `FSQRT` | `0xF02` | `Rd = sqrt(Ra)`, rounded as `sqrt.rn.f32` (**not Volta**: D8) | both |
-| FP16 / tensor | `HMMA` | `0x236` | one step of a warp's matrix multiply-add (mapping: P8, stage 11) | both |
+| FP16 / tensor | `HMMA` | `0x236` | `HMMA.Tq Rd, Ra, Rb, Rc`: one step of a 32-thread warp's 16 × 16 × 16 multiply-add: every thread's `D = A[i][0..3] · B[0..3][j] + C` with the V100's dot-product numerics, `i, j` its element of C/D register q (§7's fragment layout; `GpuTensorStep.hpp`) | both |
 | Integer | `IADD3` | `0x210` | `Rd = ±Ra ± B ± Rc` | both |
 | | `IMAD` | `0x224` | `Rd = Ra * B + Rc` (low or `.HI` 32 bits) | both |
 | | `LEA` | `0x211` | `Rd = (Ra << s) + B` | both |
@@ -266,14 +266,30 @@ L_join: STG.32 [R4], R2                 L_join: STG.32 [R4], R2
 | `shfl.sync.down.b32` | `SHFL.DOWN` |
 | `vote.sync.ballot.b32` | `VOTE.ANY Rd, PT, P` |
 | `bra`, `bra.uni`, `ret` | `BRA` (with §6's reconvergence for a divergent one), `EXIT` |
-| `wmma.load.*`, `wmma.store.*` | per-lane `LDG`/`LDS`/`STG` (the fragment layout: P8, stage 11) |
-| `wmma.mma.sync.*.m16n16k16.f32.f32` | a sequence of `HMMA` steps (P8, stage 11) |
+| `wmma.load.{a,b}.sync.row.m16n16k16.f16`, `wmma.load.c` / `wmma.store.d ... .f32` | one 32-bit `LD`/`ST` (`LDG`/`STG` with `.global`, `LDS`/`STS` with `.shared`) per fragment register, at the thread's address in the layout below |
+| `wmma.mma.sync.row.row.m16n16k16.f32.f32` | 32 `HMMA` steps: for each C/D register q, the four k chunks in order (the first reads C, the others D) |
+
+The fragment layout is ours (PTX leaves it unspecified) and assumes
+32-thread warps. A and B have 4 registers (PTX's other 4 are unused), C
+and D 8:
+
+| Fragment | Thread t of register r holds |
+| --- | --- |
+| A (FP16, row-major) | A[t/2][4r + 2(t mod 2)] and the next column (low, high half) |
+| B (FP16, row-major) | B[4r + t/8][2(t mod 8)] and the next column |
+| C, D (FP32, row-major) | element (4⌊r/2⌋ + t/8, 8(r mod 2) + t mod 8) |
+
+Column-major fragments, FP16 C and D, `satfinite` and shapes other than
+m16n16k16 are refused.
 
 ## 8. Differences from Volta, stated
 
 - The bit layout (§3) is Volta's where [J]'s FFMA word shows it and ours
-  elsewhere; opcode numbers are Volta's where [J] lists them. `HMMA` is not
-  in the code yet (stage 11).
+  elsewhere; opcode numbers are Volta's where [J] lists them.
+- `HMMA` is one 4-deep step of ours, not Volta's `HMMA.884` (8 × 8 × 4 per
+  instruction with A and B duplicated across threads); a `wmma.mma` is 32
+  of ours, 16 of Volta's, and Volta's order of accumulation inside it is
+  not published.
 - Addresses are 32-bit (D3); Volta's are 64-bit.
 - `FDIV` and `FSQRT` compute `div.rn`/`sqrt.rn` exactly in one unit (D8);
   Volta runs a software sequence.
@@ -436,7 +452,7 @@ turns one PTX kernel into either binary, as `ptxas` does:
    block boundary all outstanding results are waited for.
 
 Not supported (an error names the PTX line): device functions, 64-bit
-values, vector loads, `wmma` (stage 11, P8), loops with several entries or
+values, vector loads, `wmma` forms other than §7's, loops with several entries or
 exit targets, leaving two loops at once, guarded instructions that expand to
 guarded steps (integer division under a guard).
 

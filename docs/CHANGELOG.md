@@ -5,6 +5,41 @@ what changed and why, what was verified, and any limits or deliberate
 omissions. Entries begin with adoption of this recording workflow; older
 history remains in Git and the archived reports.
 
+## 2026-11-25
+
+### Stage 11's tensor cores: `HMMA`, `wmma`, and the tensor unit
+
+- `HMMA.Tq` (opcode 0x236): one step of a 32-thread warp's
+  16 × 16 × 16 multiply, every thread's D = A[i][0..3] · B[0..3][j] + C with
+  the V100's dot-product numerics; the rule in
+  `include/gpu/GpuTensorStep.hpp` (one owner), in the reference simulator
+  and the assembler. The fragment layout is ours (PTX leaves it open); it
+  is documented in the instruction-set reference § 7 and site § 8.6.
+- The translator now accepts `wmma`: row-major m16n16k16 loads and stores
+  (one 32-bit access per fragment register) and `wmma.mma` as 32 `HMMA`.
+  Other forms are refused.
+- `GpuTensorUnit` (`gpu.unit.tensor`): Part II's `tensor.core.4` fed two
+  4 × 4 tiles per step, `DONE` 6 edges after `START`. It sits in a new
+  32-thread sub-partition instance, `gpu.sub-partition.n2.w32.l16.r32.t4`:
+  `HMMA` is a slow instruction there, with a third operand copy and one
+  warp-wide write. The 4- and 8-thread sub-partitions are unchanged in
+  behaviour (their `SPECIAL_ROUTE` and `SPECIAL_START` steps gained a
+  tensor signal that is always 0).
+- Tests: `GpuKernelListTest` runs `wmma_gemm` (32 × 32) in both binaries
+  on the reference simulator against a host model, bit for bit (it used to
+  check that `wmma_gemm` was refused). New `GpuTensorTest`: the tensor
+  unit against the rule (200 compact, 100 Block steps), and `wmma_gemm` on
+  the 32-thread sub-partition against the reference simulator (11,675
+  cycles; 30 min). `GpuAssemblerTest` lists `HMMA`;
+  `GpuReferenceSimulatorTest` passes; `GpuSubPartitionTest` on
+  `normalize4` (W 4 compact and Block, W 8 compact) gives the same cycles as
+  before. Strict MkDocs build.
+- Not done: the tensor unit at gate level, in the full SM or in the GPU
+  (their warps are 8 or 4 threads). The step tables are not rewritten for
+  the changed and new steps: those are proven at load, and
+  `BlockStepDelaysComplete*Test` fails until the tables are rewritten.
+  Not run: the full suite.
+
 ## 2026-11-24
 
 ### Step tables for stages 11 and 12
