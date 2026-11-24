@@ -6,6 +6,10 @@
 // request per slice and one answer per SM each cycle, round robin; every
 // output comes from a register (the register rule).
 //
+// Local accesses (space 1, a thread's own memory) become global ones as they
+// enter: thread t of SM s uses slot 1024 s + t of LOCAL_SIZE bytes from
+// LOCAL_BASE (the command processor's registers).
+//
 // Pins (SMs s, slices k):
 //   from SM s, in: REQ_VALID_s, REQ_TAG_s[4], REQ_WRITE_s, REQ_LINE_s, REQ_ADDR_s[32], REQ_DATA_s[32],
 //        REQ_SIZE_s[3], REQ_SPACE_s[2], REQ_THREAD_s[10], REQ_ATOM_s[6], RSP_READY_s
@@ -13,6 +17,7 @@
 //   to slice k, out: SREQ_VALID_k, SREQ_TAG_k[4 + log2 S], SREQ_WRITE_k, SREQ_LINE_k, SREQ_ADDR_k[32],
 //        SREQ_DATA_k[32], SREQ_SIZE_k[3], SREQ_SPACE_k[2], SREQ_THREAD_k[10], SREQ_ATOM_k[6], SRSP_READY_k
 //   from slice k, in: SREQ_READY_k, SRSP_VALID_k, SRSP_TAG_k[4 + log2 S], SRSP_DATA_k[32], SRSP_BEAT_k[3], SRSP_LAST_k
+//   in: LOCAL_BASE[32], LOCAL_SIZE[32]
 #include "modules/gpu/GpuCrossbar.hpp"
 
 #include "GpuCoreParts.hpp"
@@ -37,6 +42,8 @@ void crossbarPins(IOComponent* p, size_t sms, size_t slices) {
     const size_t down = 4 + log2Exact(sms);
     p->addPin("CLK", PinType::INPUT);
     p->addPin("RST", PinType::INPUT);
+    wordPins(p, "LOCAL_BASE", PinType::INPUT, 32);
+    wordPins(p, "LOCAL_SIZE", PinType::INPUT, 32);
     for (size_t s = 0; s < sms; ++s) {
         const std::string n = "_" + std::to_string(s);
         p->addPin("REQ_VALID" + n, PinType::INPUT);
@@ -147,10 +154,37 @@ void GpuCrossbar::buildInternals(ComponentBuilder& b) {
             out.insert(out.begin(), std::make_pair(std::string("TAKEN"), taken));
             return out;
         });
+    const auto localBase = readWord(l, *this, "LOCAL_BASE", 32), localSize = readWord(l, *this, "LOCAL_SIZE", 32);
     for (size_t s = 0; s < NS; ++s) {
         const std::string n = "_" + num(s);
         V body;
         for (const auto& [f, w] : REQUEST_FIELDS) body = concat(body, readWord(l, *this, std::string("REQ_") + f + n, w));
+        // LOCAL_MAP: a local access's global address, LOCAL_BASE + (1024 s + thread) * LOCAL_SIZE + offset.
+        const auto mapped = step(b, l, "LOCAL_MAP" + n, "GpuXbarLocalMap",
+            {{"SM", constantBits(l, s, sb)}, {"ADDR", slice(body, 2, 32)}, {"SPACE", slice(body, 69, 2)}, {"THREAD", slice(body, 71, 10)},
+             {"BASE", localBase}, {"SIZE", localSize}},
+            {{"ADDR", 32}, {"SPACE", 2}},
+            [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+                constantsFirst(g);
+                const P local = matches(g, in.at("SPACE"), 1);
+                const auto slot = concat(in.at("THREAD"), in.at("SM"));
+                const auto& size = in.at("SIZE");
+                V offset = constantBits(g, 0, 32);
+                for (size_t i = 0; i < slot.size(); ++i) {
+                    V shifted = constantBits(g, 0, 32);
+                    for (size_t k = i; k < 32; ++k) shifted[k] = size[k - i];
+                    const auto term = andWith(g, shifted, slot[i]);
+                    offset = slice(add(g, offset, term), 0, 32);
+                }
+                const auto base = slice(add(g, in.at("BASE"), offset), 0, 32);
+                const auto address = slice(add(g, base, in.at("ADDR")), 0, 32);
+                const auto global = constantBits(g, 0, 2);
+                return {{"ADDR", choose(g, local, in.at("ADDR"), address)}, {"SPACE", choose(g, local, in.at("SPACE"), global)}};
+            });
+        // The body again: write and line, the address, data and size, the space, thread and atomic field.
+        const V original = body;
+        body = concat(concat(slice(original, 0, 2), mapped.at("ADDR")), slice(original, 34, 35));
+        body = concat(concat(body, mapped.at("SPACE")), slice(original, 71, 16));
         wireQueue(b, l, "REQ_QUEUE" + n, rq[s], in1("REQ_VALID" + n), concat(readWord(l, *this, "REQ_TAG" + n, 4), body), route.at("TAKEN")[s]);
     }
     for (size_t k = 0; k < NK; ++k) {

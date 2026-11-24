@@ -202,3 +202,22 @@ memory equal to the reference simulator's (1,829 s, 949 MB).
 2 × 2 × 2 core alone needed 1.1 GB at gates); the tensor unit in a full
 SM or in the GPU of stage 12 (both have 8- or 4-thread warps); the
 translator's other `wmma` forms.
+
+## 2026-11-25 — The tensor unit in an SM
+
+At the owner's "continue fully to complete until stage 12": an SM of
+32-thread warps, so the tensor unit sits in an SM.
+`gpu.sm.p1.n2.w32.l16.r32.t4.k1` (one sub-partition with the tensor
+unit, `gpu.shared-memory.w32.k1` with 32 banks, the L1); both are new
+instances of the existing parts, no part changed. `GpuTensorTest` adds
+`wmma_gemm` (32 × 32) and `block_sum` (two warps of 32) on it with compact
+children, against the reference simulator: `wmma_gemm` 796 warp
+instructions, 18,254 cycles, 1,792 memory requests (768 line fills);
+`block_sum` 452 warp instructions, 2,949 cycles, 18 requests (16 fills).
+The whole test passes (3,934 s, 950 MB).
+
+Not built, for this machine's memory: an SM of four 32-thread
+sub-partitions (one takes 950 MB to simulate with compact children), and
+the stage 12 GPU with such SMs. A first run of this test was stopped by
+a watchdog at 337 MB free when the editor's file watcher grew; the second
+ran through.

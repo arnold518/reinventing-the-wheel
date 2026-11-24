@@ -93,6 +93,9 @@ void GpuDevice::buildInternals(ComponentBuilder& b) {
     for (const auto& p : {cp, xbar}) l.wire(in("RST"), p->getInputPinDynamic("RST"));
     for (const auto& p : mc) l.wire(in("RST"), p->getInputPinDynamic("RST"));
     const P l2Rst = l.lor({rst, partWord(l, cp, "L2_RST", 1)[0]});
+    // Local memory's place in GPU memory, for the crossbar's mapping.
+    wireWord(l, partWord(l, cp, "LOCAL_BASE", 32), xbar, "LOCAL_BASE");
+    wireWord(l, partWord(l, cp, "LOCAL_SIZE", 32), xbar, "LOCAL_SIZE");
     for (const auto& p : l2) wireWord(l, {l2Rst}, p, "RST");
 
     // ---- the command processor: the host's registers, the copy engine ----

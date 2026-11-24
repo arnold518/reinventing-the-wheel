@@ -82,7 +82,7 @@ TranslatedKernel kernelOf(const std::string& file, const std::string& name) {
 // The world around the GPU, and the runtime's calls.
 class Host {
 public:
-    explicit Host(Rig& rig) : rig_(rig), dram_(1 << 16), hostMemory_(1 << 16, 0), reference_(1 << 16) {
+    explicit Host(Rig& rig) : rig_(rig), dram_(1 << 20), hostMemory_(1 << 16, 0), reference_(1 << 20) {
         rig_.drive({{"RST", 1}, {"REG_WE", 0}});
         tick();
         rig_.drive({{"RST", 0}});
@@ -119,19 +119,28 @@ public:
         require(std::memcmp(&hostMemory_[host], want.data(), bytes) == 0, "host: the copy back differs from the reference simulator's memory");
     }
     void launch(const TranslatedKernel& k, Dim3 grid, Dim3 block, const std::vector<uint32_t>& params) {
-        require(k.localBytesPerThread == 0, "host: local memory is not mapped on the device (see the stage 12 record)");
         require(params.size() <= 8, "host: at most 8 parameter words");
         program_ = &k.program;
+        // Local memory: 1,024 thread slots per SM (the crossbar's mapping).
+        if (k.localBytesPerThread) {
+            const uint32_t bytes = 2 * 1024 * k.localBytesPerThread;
+            if (localBytes_ < bytes) {
+                localBase_ = malloc(bytes);
+                localBytes_ = bytes;
+            }
+            writeRegister(20, localBase_);
+        }
         KernelLaunch launch;
         launch.grid = grid;
         launch.block = block;
         launch.sharedBytes = k.sharedBytes;
+        launch.localBytesPerThread = k.localBytesPerThread;
         for (uint32_t p : params) launch.param(p);
         ReferenceOptions o;
         o.warpSize = 4;
         const RunStats rs = runKernel(k.program, launch, reference_, o);
         referenceInstructions_ += rs.warpInstructions;
-        const uint32_t regs[] = {grid.x, grid.y, grid.z, block.x, block.y, block.z, 0, uint32_t(params.size())};
+        const uint32_t regs[] = {grid.x, grid.y, grid.z, block.x, block.y, block.z, k.localBytesPerThread, uint32_t(params.size())};
         for (uint32_t r = 0; r < 8; ++r) writeRegister(r, regs[r]);
         for (size_t i = 0; i < params.size(); ++i) writeRegister(uint32_t(8 + i), params[i]);
         writeRegister(31, 1);
@@ -236,6 +245,7 @@ private:
     GlobalMemory reference_;
     const Program* program_ = nullptr;
     uint32_t hostNext_ = 0x100;
+    uint32_t localBase_ = 0, localBytes_ = 0;
     uint64_t cycles_ = 0, dispatches_ = 0, referenceInstructions_ = 0;
 };
 
@@ -334,6 +344,22 @@ void devicePrograms() {
         host.launch(k, {1, 1, 1}, {16, 1, 1}, {gp, gs, 4});
         host.memcpyToHost(hs, gs, 4);
         report("block_sum twice (64 floats, 4 blocks, then 1)", host, 0);
+    }
+    if (wanted("stencil5")) {
+        // Per-thread local memory (the weights), mapped by the crossbar.
+        Rig rig(std::string(families::gpuDevice().id()), profile);
+        Host host(rig);
+        const uint32_t n = 40;
+        std::vector<float> x(n);
+        for (auto& v : x) v = d(rng);
+        const uint32_t hx = host.hostAlloc(4 * n), hy = host.hostAlloc(4 * n);
+        host.hostStore(hx, x);
+        const uint32_t gx = host.malloc(4 * n), gy = host.malloc(4 * n);
+        host.memcpyToDevice(gx, hx, 4 * n);
+        const auto k = kernelOf("stencil", "stencil5");
+        host.launch(k, {3, 1, 1}, {16, 1, 1}, {gx, gy, n, 2, 2});
+        host.memcpyToHost(hy, gy, 4 * n);
+        report("stencil5 (40 floats, 3 blocks; weights in local memory)", host, 0);
     }
 }
 

@@ -1156,17 +1156,15 @@ void subPartitionKernels(size_t N, size_t W, size_t L, size_t R, size_t T, const
 }
 
 
-// Stage 11's tensor unit in a 32-thread sub-partition: wmma_gemm (D = A x B
-// + C, n x n, one warp per 16 x 16 tile) against the reference simulator:
-// every warp's dispatches and GPU memory.
-void tensorKernels(const std::string& level, uint32_t n) {
-    const size_t N = 2, W = 32, L = 16, R = 32, T = 4;
-    const auto made = rigAt(families::gpuSubPartition(N, W, L, R, T), level);
-    Rig& rig = *made;
+// Stage 11's tensor unit: wmma_gemm (D = A x B + C, n x n, one warp of 32
+// per 16 x 16 tile), with FP16 values of moderate size.
+SubPartitionCase wmmaCase(uint32_t n) {
     const auto module = ptx::parse(readText(std::string(GPU_FIXTURE_DIR) + "/wmma_gemm.ptx"));
     const auto tk = translate(module.kernel("wmma_gemm"), {Binary::Pascal});
-    require(tk.registers <= R, "wmma_gemm needs more registers than the sub-partition has");
-    GlobalMemory base(1 << 16);
+    require(tk.registers <= 32, "wmma_gemm needs more than 32 registers");
+    SubPartitionCase c;
+    c.name = "wmma_gemm";
+    c.program = tk.program;
     std::mt19937 rng(3);
     std::vector<uint16_t> A(n * n), B(n * n);
     for (auto* m : {&A, &B})
@@ -1174,31 +1172,52 @@ void tensorKernels(const std::string& level, uint32_t n) {
     std::vector<float> C(n * n);
     std::uniform_real_distribution<float> d(-2, 2);
     for (auto& v : C) v = d(rng);
-    const uint32_t pa = base.allocate(n * n * 2), pb = base.allocate(n * n * 2), pc = base.allocate(n * n * 4), pd = base.allocate(n * n * 4);
-    base.write(pa, A.data(), n * n * 2);
-    base.write(pb, B.data(), n * n * 2);
-    base.write(pc, C.data(), n * n * 4);
-    KernelLaunch launch;
-    launch.grid = {n / 16, n / 16, 1};
-    launch.block = {32, 1, 1};
-    launch.param(pa).param(pb).param(pc).param(pd).param(n);
-    GlobalMemory reference = base;
-    std::map<WarpKey, std::vector<Retired>> want, got;
-    std::map<WarpKey, std::vector<Retirement>> wantFull;
+    const uint32_t pa = c.memory.allocate(n * n * 2), pb = c.memory.allocate(n * n * 2), pc = c.memory.allocate(n * n * 4),
+                   pd = c.memory.allocate(n * n * 4);
+    c.memory.write(pa, A.data(), n * n * 2);
+    c.memory.write(pb, B.data(), n * n * 2);
+    c.memory.write(pc, C.data(), n * n * 4);
+    c.launch.grid = {n / 16, n / 16, 1};
+    c.launch.block = {32, 1, 1};
+    c.launch.param(pa).param(pb).param(pc).param(pd).param(n);
+    return c;
+}
+
+// The reference simulator's dispatches per warp for a case, at warp size W.
+struct ReferenceRun {
+    std::map<WarpKey, std::vector<Retired>> want;
+    std::map<WarpKey, std::vector<Retirement>> full;
+    GlobalMemory memory{1};
+    RunStats stats;
+};
+ReferenceRun referenceRun(const SubPartitionCase& c, size_t W) {
+    ReferenceRun r;
+    r.memory = c.memory;
     ReferenceOptions o;
     o.warpSize = unsigned(W);
-    o.onRetire = [&](const Retirement& r) {
-        const uint64_t blockLinear = (uint64_t(r.block[2]) * launch.grid.y + r.block[1]) * launch.grid.x + r.block[0];
-        want[{blockLinear, r.warp}].push_back({r.pc, r.exec});
-        wantFull[{blockLinear, r.warp}].push_back(r);
+    o.onRetire = [&](const Retirement& x) {
+        const uint64_t blockLinear = (uint64_t(x.block[2]) * c.launch.grid.y + x.block[1]) * c.launch.grid.x + x.block[0];
+        r.want[{blockLinear, x.warp}].push_back({x.pc, x.exec});
+        r.full[{blockLinear, x.warp}].push_back(x);
     };
-    const RunStats rs = runKernel(tk.program, launch, reference, o);
-    GlobalMemory onUnit = base;
-    const auto run = runOnSubPartition(rig, N, W, tk.program, launch, onUnit, got, -1, &wantFull);
-    require(onUnit.bytes() == reference.bytes(), "GpuTensorTest wmma_gemm: GPU memory differs from the reference simulator's");
-    require(got == want, "GpuTensorTest wmma_gemm: the dispatches differ from the reference simulator's");
+    r.stats = runKernel(c.program, c.launch, r.memory, o);
+    return r;
+}
+
+// wmma_gemm on the 32-thread sub-partition against the reference simulator:
+// every warp's dispatches and GPU memory.
+void tensorKernels(const std::string& level, uint32_t n) {
+    const size_t N = 2, W = 32, L = 16, R = 32, T = 4;
+    const auto made = rigAt(families::gpuSubPartition(N, W, L, R, T), level);
+    const auto c = wmmaCase(n);
+    const auto ref = referenceRun(c, W);
+    GlobalMemory onUnit = c.memory;
+    std::map<WarpKey, std::vector<Retired>> got;
+    const auto run = runOnSubPartition(*made, N, W, c.program, c.launch, onUnit, got, -1, &ref.full);
+    require(onUnit.bytes() == ref.memory.bytes(), "GpuTensorTest wmma_gemm: GPU memory differs from the reference simulator's");
+    require(got == ref.want, "GpuTensorTest wmma_gemm: the dispatches differ from the reference simulator's");
     std::cout << "GpuSubPartition<" << N << "," << W << "," << L << "," << R << "," << T << "> " << level << " wmma_gemm (" << n << " x " << n
-              << "): " << rs.warpInstructions << " warp instructions, " << run.cycles << " cycles, " << run.requests << " memory requests\n";
+              << "): " << ref.stats.warpInstructions << " warp instructions, " << run.cycles << " cycles, " << run.requests << " memory requests\n";
 }
 
 // Latency hiding (stage 9's measurement): 64 threads of one kernel, in
@@ -1522,6 +1541,31 @@ void smKernels(size_t SP, size_t N, size_t W, size_t L, size_t R, size_t T, size
 }
 
 
+// The SM of 32-thread warps (one sub-partition with the tensor unit, a
+// 32-bank shared memory, the L1): wmma_gemm, and block_sum (two warps,
+// shared memory and BAR.SYNC), against the reference simulator.
+void tensorSmKernels(const std::string& level) {
+    const size_t SP = 1, N = 2, W = 32, L = 16, R = 32, T = 4, K = 1;
+    const auto made = rigAt(families::gpuSm(SP, N, W, L, R, T, K), level);
+    const char* filter = std::getenv("GPU_CORE_FILTER");
+    std::vector<SubPartitionCase> cases;
+    cases.push_back(wmmaCase(32));
+    for (auto& c : smCases(N, W))
+        if (c.name == "block_sum") cases.push_back(std::move(c));
+    for (const auto& c : cases) {
+        if (filter && std::string(filter) != c.name) continue;
+        const auto ref = referenceRun(c, W);
+        GlobalMemory onSm = c.memory;
+        std::map<WarpKey, std::vector<Retired>> got;
+        const auto run = runOnSm(*made, SP, N, W, c.program, c.launch, onSm, got, -1, &ref.full);
+        require(onSm.bytes() == ref.memory.bytes(), "GpuSm (32 threads) " + c.name + ": GPU memory differs from the reference simulator's");
+        require(got == ref.want, "GpuSm (32 threads) " + c.name + ": the dispatches differ from the reference simulator's");
+        std::cout << "GpuSm<" << SP << "," << N << "," << W << "," << L << "," << R << "," << T << "," << K << "> " << level << " " << c.name << ": "
+                  << ref.stats.warpInstructions << " warp instructions, " << run.cycles << " cycles, " << run.requests << " memory requests ("
+                  << run.fills << " line fills), L1 " << run.hits << " hits / " << run.misses << " misses (last block)\n";
+    }
+}
+
 // Stage 10's measurement (label "slow"): memory-heavy kernels with memory
 // 100 cycles away, on the sub-partition alone (every access goes to memory)
 // and on the SM (its L1 merges and keeps lines; shared memory for
@@ -1655,6 +1699,7 @@ void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
                 tensorUnitCheck("compact", 200);
                 tensorUnitCheck("block", 100);
                 tensorKernels("compact", 32);
+                tensorSmKernels("compact");
             });
         },
         false});

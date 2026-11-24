@@ -230,6 +230,10 @@ const ComponentFamily& gpuSm(size_t subPartitions, size_t warps, size_t threads,
         return smFamily<1, 8, 8, 4, 32, 16, 1>();
     if (subPartitions == 4 && warps == 8 && threads == 8 && lanes == 4 && registers == 32 && tags == 16 && sharedKb == 2)
         return smFamily<4, 8, 8, 4, 32, 16, 2>();
-    throw std::invalid_argument("GpuSm: instances are (1, 4, 4, 2, 16, 4, 1 KB), (1, 8, 8, 4, 32, 16, 1 KB) and (4, 8, 8, 4, 32, 16, 2 KB)");
+    // Stage 11's tensor unit: one sub-partition of 32-thread warps.
+    if (subPartitions == 1 && warps == 2 && threads == 32 && lanes == 16 && registers == 32 && tags == 4 && sharedKb == 1)
+        return smFamily<1, 2, 32, 16, 32, 4, 1>();
+    throw std::invalid_argument("GpuSm: instances are (1, 4, 4, 2, 16, 4, 1 KB), (1, 8, 8, 4, 32, 16, 1 KB), (4, 8, 8, 4, 32, 16, 2 KB) and "
+                                "(1, 2, 32, 16, 32, 4, 1 KB)");
 }
 } // namespace circuit::families

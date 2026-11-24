@@ -7,6 +7,24 @@ history remains in Git and the archived reports.
 
 ## 2026-11-25
 
+### The tensor unit in an SM; local memory on the GPU
+
+- New instances `gpu.sm.p1.n2.w32.l16.r32.t4.k1` and
+  `gpu.shared-memory.w32.k1`: an SM of 32-thread warps, so the tensor unit
+  sits in an SM. `GpuTensorTest` now also runs `wmma_gemm` (18,254
+  cycles, 768 line fills) and `block_sum` on it against the reference
+  simulator; the whole test passes (66 min, 950 MB). Not built: an SM of
+  four 32-thread sub-partitions, or the GPU with such SMs. One 32-thread
+  sub-partition already takes 950 MB to simulate here.
+- Local memory on the GPU (stage 12). The crossbar maps a local access
+  (thread t of SM s) to slot 1024 s + t of the local size from
+  `LOCAL_BASE`, a new command-processor register (20). The host runtime
+  reserves the slots. `GpuDeviceTest` gains `stencil5`, whose weights sit
+  in a local array: run alone, it matches the reference simulator (1,204
+  warp instructions, 280 s), and the register rule still holds.
+- Not run yet: the whole `GpuDeviceTest`, waiting for free memory. The
+  step tables are still not rewritten.
+
 ### Stage 11's tensor cores: `HMMA`, `wmma`, and the tensor unit
 
 - `HMMA.Tq` (opcode 0x236): one step of a 32-thread warp's

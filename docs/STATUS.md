@@ -331,8 +331,10 @@ work state changes. Keep dated decisions and validation results in
   `histogram256` and `matmul_tiled` match the reference simulator on the
   full SM. Tensor cores (2026-11-25): `HMMA` and our fragment layout,
   `wmma` in the translator, `GpuTensorUnit` on Part II's 4 × 4 × 4 core in
-  a 32-thread sub-partition; `wmma_gemm` matches the reference simulator
-  there and a host model on the reference. Open: the step tables for the
+  a 32-thread sub-partition and its SM (`gpu.sm.p1.n2.w32.l16.r32.t4.k1`);
+  `wmma_gemm` matches the reference simulator on both and a host model on
+  the reference. An SM of four 32-thread sub-partitions does not fit this
+  machine's memory (not built). Open: the step tables for the
   tensor work (not rewritten: `BlockStepDelaysComplete*Test` fails until
   they are); the tensor unit in a full SM or the GPU (8- and 4-thread
   warps), at gate level; the other kernels on the full SM.
@@ -342,8 +344,9 @@ work state changes. Keep dated decisions and validation results in
   slices and two memory controllers; three whole CUDA programs (copies,
   launches over both SMs, atomics from both, two launches in a row) leave
   host memory equal to the reference simulator's. Simplifications in the
-  record: register commands, instruction ports, a write-through L2, no
-  local memory on the device, the host runtime in C++. Step tables
+  record: register commands, instruction ports, a write-through L2, the
+  host runtime in C++. Local memory is mapped by the crossbar (2026-11-25;
+  `stencil5` runs on the GPU). Step tables
   rewritten for both stages (unit profile verified). Open: the host as
   the RV32 CPU, the full suite, the embedded and desktop table verifies. The owner's goal
   (2026-11-24, "proceed until 12") reached stage 12.

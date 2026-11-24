@@ -6,7 +6,9 @@
 // commands. Registers: 0-2 GRID_X/Y/Z, 3-5 BLOCK_X/Y/Z, 6 LOCAL_BYTES,
 // 7 PARAM_COUNT (at most 8), 8-15 PARAM_0..7, 16 COPY_DIR (0 host to GPU,
 // 1 GPU to host), 17 COPY_HOST, 18 COPY_GPU, 19 COPY_BYTES (a multiple of 4),
-// 31 DOORBELL (1 launch, 2 copy).
+// 20 LOCAL_BASE (where local memory starts in GPU memory: 1,024 thread
+// slots of LOCAL_BYTES per SM, SM 0 first), 31 DOORBELL (1 launch, 2 copy).
+// LOCAL_BASE and LOCAL_BYTES are also outputs, for the crossbar's mapping.
 //
 // A launch empties the L2 slices (L2_RST; they are written through), then
 // hands out the grid's blocks in order: an SM that is free or done is
@@ -23,7 +25,8 @@
 //   out: BUSY, COMMANDS_DONE[16], ERROR, L2_RST, SM_RST_s, SM_LAUNCH_s,
 //        SM_CONST_WE_s, SM_CONST_ADDR_s[7], SM_CONST_DATA_s[32],
 //        SM_CTAID_X_s / Y / Z[32], HMEM_EN, HMEM_WRITE, HMEM_ADDR[32],
-//        HMEM_DATA[32], GMEM_EN, GMEM_WRITE, GMEM_ADDR[32], GMEM_DATA[32]
+//        HMEM_DATA[32], GMEM_EN, GMEM_WRITE, GMEM_ADDR[32], GMEM_DATA[32],
+//        LOCAL_BASE[32], LOCAL_SIZE[32]
 // Every output comes from a register.
 #include "modules/gpu/GpuCommandProcessor.hpp"
 
@@ -36,7 +39,7 @@ using namespace circuit::floating::detail;
 using namespace circuit::gpu_hw::core_parts;
 
 namespace {
-constexpr size_t REGS = 20;
+constexpr size_t REGS = 21;
 enum Cmd : uint64_t { C_IDLE = 0, C_LAUNCH = 1, C_COPY = 2 };
 enum Disp : uint64_t { D_IDLE = 0, D_RESET = 1, D_CONST = 2, D_GO = 3 };
 }
@@ -49,7 +52,7 @@ void commandProcessorPins(IOComponent* p, size_t sms) {
     wordPins(p, "GMEM_DATA_IN", PinType::INPUT, 32);
     for (auto n : {"BUSY", "ERROR", "L2_RST", "HMEM_EN", "HMEM_WRITE", "GMEM_EN", "GMEM_WRITE"}) p->addPin(n, PinType::OUTPUT);
     wordPins(p, "COMMANDS_DONE", PinType::OUTPUT, 16);
-    for (auto n : {"HMEM_ADDR", "HMEM_DATA", "GMEM_ADDR", "GMEM_DATA"}) wordPins(p, n, PinType::OUTPUT, 32);
+    for (auto n : {"HMEM_ADDR", "HMEM_DATA", "GMEM_ADDR", "GMEM_DATA", "LOCAL_BASE", "LOCAL_SIZE"}) wordPins(p, n, PinType::OUTPUT, 32);
     for (size_t s = 0; s < sms; ++s) {
         const std::string n = "_" + std::to_string(s);
         p->addPin("SM_DONE" + n, PinType::INPUT);
@@ -342,6 +345,8 @@ void GpuCommandProcessor::buildInternals(ComponentBuilder& b) {
     driveWord(l, done.q, *this, "COMMANDS_DONE");
     driveWord(l, error.q, *this, "ERROR");
     driveWord(l, l2Rst.q, *this, "L2_RST");
+    driveWord(l, reg[20].q, *this, "LOCAL_BASE");
+    driveWord(l, reg[6].q, *this, "LOCAL_SIZE");
     driveWord(l, hEn.q, *this, "HMEM_EN");
     driveWord(l, hWrite.q, *this, "HMEM_WRITE");
     driveWord(l, hAddr.q, *this, "HMEM_ADDR");

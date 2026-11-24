@@ -306,6 +306,8 @@ void registerGpuMemoryParts(ComponentCatalog& c) {
     registerStructural(c, circuit::families::gpuSfu(), "GpuSfuTest", "clock-boundary");
     registerStructural(c, circuit::families::gpuTensorUnit(), "GpuTensorTest", "clock-boundary");
     registerStructural(c, circuit::families::gpuSubPartition(2, 32, 16, 32, 4), "GpuTensorTest", "clock-boundary");
+    registerStructural(c, circuit::families::gpuSharedMemory(32, 1), "GpuTensorTest", "clock-boundary");
+    registerStructural(c, circuit::families::gpuSm(1, 2, 32, 16, 32, 4, 1), "GpuTensorTest", "clock-boundary");
     // Stage 12: the GPU.
     registerStructural(c, circuit::families::gpuCrossbar(2, 2), "GpuDeviceTest", "clock-boundary");
     registerStructural(c, circuit::families::gpuL2(5), "GpuDeviceTest", "clock-boundary");
@@ -334,6 +336,7 @@ const ComponentFamily& gpuSharedMemory(size_t threads, size_t kilobytes) {
     if (threads == 4 && kilobytes == 1) return sharedFamily<4, 1>();
     if (threads == 8 && kilobytes == 1) return sharedFamily<8, 1>();
     if (threads == 8 && kilobytes == 2) return sharedFamily<8, 2>();
-    throw std::invalid_argument("GpuSharedMemory: instances are 4 threads 1 KB, 8 threads 1 or 2 KB");
+    if (threads == 32 && kilobytes == 1) return sharedFamily<32, 1>(); // stage 11's 32-thread SM
+    throw std::invalid_argument("GpuSharedMemory: instances are 4 threads 1 KB, 8 threads 1 or 2 KB, 32 threads 1 KB");
 }
 } // namespace circuit::families

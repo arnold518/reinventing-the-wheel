@@ -107,3 +107,26 @@ embedded and desktop verifies were not run (written by the same binary
 from the same source). `GpuSfuTest` at Block passes with the tables
 compiled in (277 s). The three CTest entries' timeout was 3,600 s, below
 these times; it is now 10,800 s.
+
+## 2026-11-25 — Local memory on the device
+
+Replaces the decision "no local memory on the device" above (the owner,
+2026-11-25: "continue fully to complete until stage 12").
+
+The crossbar maps a local access (space 1) to a global one as it enters,
+before choosing the slice: thread t of SM s uses slot 1024 s + t of
+`LOCAL_SIZE` bytes from `LOCAL_BASE` (a `LOCAL_MAP` step per SM: the
+slot times the size by shift and add, then two adds). The command
+processor gains register 20 (`LOCAL_BASE`) and drives it and register 6
+(the local size) to the crossbar; both come from registers. The host
+runtime reserves 2 × 1,024 slots of the kernel's local size and writes
+register 20 before the launch. After the crossbar a local access is an
+ordinary global one (the L2 caches its line), so no other unit changed.
+The test bench's DRAM grows to 1 MB.
+
+`GpuDeviceTest` gains `stencil5` (weights in a local array; 3 blocks of
+16 threads, 40 floats, mode 2, radius 2), run last so the other programs'
+inputs do not change. Alone: 1,204 warp instructions (= the reference),
+4,655 cycles, L2 166 hits / 37 misses, DRAM 174 row hits / 103 misses
+(280 s, 549 MB); the register rule holds for the command processor's 29
+outputs.
