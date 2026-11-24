@@ -7,6 +7,38 @@ history remains in Git and the archived reports.
 
 ## 2026-11-24
 
+### Stage 10: the SM's memory (shared memory, L1, the SM)
+
+- `GpuSharedMemory<W>` (`gpu.shared-memory.w4.k1`, `.w8.k1`): 1 KB in 32
+  banks of 4-byte words, one warp-wide port; each bank serves one word per
+  cycle to every thread that wants it, conflicts take further cycles
+  (`CONFLICT_CYCLES`).
+- `GpuL1<U>` (`gpu.l1.u4`, `.u6`): 8 sets × 2 ways × 32-byte lines,
+  non-blocking with 4 miss entries of up to 8 waiters (a warp's misses to
+  one line cost one fill: the coalescing), write-through, local accesses
+  passed through; both ports speak § 8.5's protocol and every output comes
+  from a register.
+- `GpuSm` (`gpu.sm.p1.n4.w4.l2.r16.t4`, `gpu.sm.p1.n8.w8.l4.r32.t16`): one
+  sub-partition, the shared memory, the L1. The sub-partition decodes
+  `LDS`/`STS` (a shared variant of the decode step; the stage-8 core's
+  gates unchanged), sends them as one warp-wide request and writes a load
+  back to all threads through one write port; fault cause bit 9 is a bad
+  shared address.
+- Tests: new `GpuSharedMemoryTest` (gates, compact, Block: every word and
+  every request's cycle count against a model of the banks), `GpuL1Test`
+  (random loads and stores over 2 KB, out-of-order fills: every load
+  equals memory as the L1 took it), `GpuSmTest` (nine kernels including
+  the shared-memory reduction `block_sum`, 27 runs, against the reference
+  simulator), `GpuSmMemoryTest` (label `slow`: `conv3x3_relu` with memory
+  100 cycles away takes 10,573 cycles and 81 memory requests on the SM
+  against 16,129 and 1,280 on the sub-partition alone). Step tables
+  rewritten for the three profiles, including the memory-protocol stage's
+  steps. Site § 8.5. Not run: the full suite, gate-level SM, the
+  WebAssembly checks, `tools/build-pages.sh`.
+- Decided (stage 10 record): the L1's miss table is the coalescer (a
+  request per thread reaches the L1); local memory is not cached; only
+  32-bit shared accesses.
+
 ### The GPU memory protocol: numbered requests, several in flight
 
 - The sub-partition's data port speaks a tagged protocol (site § 8.5):

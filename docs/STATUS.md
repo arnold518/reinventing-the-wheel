@@ -310,19 +310,25 @@ work state changes. Keep dated decisions and validation results in
   flip-flops, not the SRAM banks the stage-8 decision named (reason in
   the record).
 
+- [The GPU memory protocol](records/2026-11-24-part3-memory-protocol.md)
+  (closed 2026-11-24) and [Part III stage 10: the SM's memory](records/2026-11-24-part3-stage10-sm-memory.md)
+  (closed 2026-11-24): the sub-partition's data port is a tagged protocol
+  with up to 16 requests in flight, answers in any order, every output
+  from a register (site § 8.5; `saxpy` with memory 100 cycles away: 2,058
+  cycles with 16 tags against 20,323 with one request at a time). The SM
+  (`GpuSm`) joins one sub-partition, a 1 KB banked shared memory and a
+  512-byte non-blocking L1 that merges a warp's misses to a line; nine
+  kernels including the shared-memory reduction match the reference
+  simulator; `conv3x3_relu` sends memory 81 requests instead of 1,280.
+
 ## In progress
 
-- [The GPU memory protocol](records/2026-11-24-part3-memory-protocol.md)
-  (open, 2026-11-24): decision D7's stage between stages 9 and 10:
-  numbered (tagged) requests, several in flight, answers in any order,
-  and the register rule (protocol outputs from registers only) as the
-  clock certificate where pipelined units meet. Built on the
-  sub-partition's load/store unit (up to 16 requests in flight, site
-  § 8.5) and checked against an out-of-order test memory; the register
-  rule is checked by a walk of the circuit. Open: the latency table with
-  1, 4 and 16 tags (running), the step tables (rewritten after stage 10).
-  The owner's goal (2026-11-24): stages 9 to 12 in order.
-
+- [Part III stage 11: the full SM](records/2026-11-24-part3-stage11-full-sm.md)
+  (open, 2026-11-24): four sub-partitions on one SM (port and shared
+  multiplexers, the block barrier across them), atomics, the
+  special-function unit's `RSQ`/`EX2`/`LG2`, and tensor cores on a
+  32-thread sub-partition (the `wmma` mapping). Planned. The owner's goal
+  (2026-11-24): stages 9 to 12 in order.
 - [The Block fidelity and the GPU core in the visualizer](records/2026-11-22-block-fidelity.md)
   (open, 2026-11-22): Block is a preset (Gate, Logic, Visual, Block,
   Compact): Logic plus every named step as one compiled part. The GPU

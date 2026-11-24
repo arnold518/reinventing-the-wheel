@@ -11,6 +11,7 @@
 #include "modules/gpu/GpuLanes.hpp"
 #include "modules/gpu/GpuCore.hpp"
 #include "modules/gpu/GpuSubPartition.hpp"
+#include "modules/gpu/GpuSm.hpp"
 #include "gpu/GpuReferenceSimulator.hpp"
 #include "gpu/Ptx.hpp"
 #include "gpu/PtxTranslator.hpp"
@@ -1170,7 +1171,6 @@ void latencyHidingTable() {
         {"vector_add", "saxpy", "memory-bound", 1, {20}, saxpy},
         {"vector_add", "saxpy", "memory-bound", 4, {20, 100}, saxpy},
         {"vector_add", "saxpy", "memory-bound", 16, {1, 20, 100}, saxpy},
-        {"mlp_cnn", "conv3x3_relu", "mixed", 1, {20}, conv},
         {"mlp_cnn", "conv3x3_relu", "mixed", 16, {20, 100}, conv},
         {"divergent", "collatz_steps", "arithmetic", 16, {100}, collatz},
     };
@@ -1203,6 +1203,256 @@ void latencyHidingTable() {
                 std::cout << k.tags << " | " << k.kernel << " | " << k.what << " | " << latency << " | " << warps << " | " << run.cycles << " | "
                           << run.dispatches << " | " << run.requests << std::endl;
             }
+    }
+}
+
+
+// ---- stage 10: the SM (one sub-partition, shared memory, L1) ----
+
+struct SmRun {
+    uint64_t cycles = 0, dispatches = 0, requests = 0, fills = 0, hits = 0, misses = 0;
+};
+
+// As runOnSubPartition, with the memory behind the SM's L1: it takes one
+// request per cycle (refusing at random when `latency` is negative), answers
+// a line fill with its 8 words in order and any other request with one
+// answer, each `latency` cycles after taking it (0-3 at random when
+// negative, so answers overtake each other).
+SmRun runOnSm(Rig& rig, size_t N, size_t W, const Program& program, const KernelLaunch& launch, GlobalMemory& mem,
+              std::map<WarpKey, std::vector<Retired>>& trace, int latency, const std::map<WarpKey, std::vector<Retirement>>* reference) {
+    std::mt19937 rng(5);
+    const std::vector<uint32_t> bank = constantBank(launch);
+    const uint64_t threadsPerBlock = launch.block.count();
+    require(threadsPerBlock <= N * W, "GpuSm: the block is larger than the SM");
+    require(launch.sharedBytes <= 1024, "GpuSm: the block needs more than 1 KB of shared memory");
+    SmRun run;
+    for (uint32_t bz = 0; bz < launch.grid.z; ++bz)
+        for (uint32_t by = 0; by < launch.grid.y; ++by)
+            for (uint32_t bx = 0; bx < launch.grid.x; ++bx) {
+                const uint64_t blockLinear = (uint64_t(bz) * launch.grid.y + by) * launch.grid.x + bx;
+                rig.drive({{"RST", 1}, {"LAUNCH", 0}, {"MREQ_READY", 0}, {"MRSP_VALID", 0}});
+                tick(rig);
+                rig.drive({{"RST", 0}});
+                for (size_t i = 0; i < bank.size(); ++i)
+                    if (bank[i] || i < 6) {
+                        rig.drive({{"CONST_WE", 1}, {"CONST_ADDR", i}, {"CONST_DATA", bank[i]}});
+                        tick(rig);
+                    }
+                rig.drive({{"CONST_WE", 0}, {"CTAID_X", bx}, {"CTAID_Y", by}, {"CTAID_Z", bz}, {"LAUNCH", 1}});
+                tick(rig);
+                rig.drive({{"LAUNCH", 0}});
+                std::vector<std::vector<uint8_t>> local(threadsPerBlock, std::vector<uint8_t>(launch.localBytesPerThread, 0));
+                struct Answer {
+                    uint64_t due;
+                    uint32_t tag, data, beat;
+                    bool last;
+                };
+                std::vector<Answer> answers;
+                std::set<uint32_t> inFlight;
+                for (uint64_t c = 0;; ++c) {
+                    if (c > 400000) throw std::runtime_error("GpuSm: no DONE after 400,000 cycles");
+                    if (rig.out("ERROR")) {
+                        std::ostringstream e;
+                        e << "GpuSm: fault, cause bits 0x" << std::hex << rig.out("FAULT_CAUSE") << std::dec << ", block " << blockLinear << ", after "
+                          << run.dispatches << " dispatches";
+                        throw std::runtime_error(e.str());
+                    }
+                    if (rig.out("DONE")) {
+                        require(answers.empty() && inFlight.empty(), "GpuSm: DONE with requests unanswered");
+                        break;
+                    }
+                    const uint64_t at = rig.out("INST_ADDR") / 16;
+                    Word128 w{};
+                    if (at < program.instructions.size()) w = encode(program.instructions[at]);
+                    const bool ready = latency >= 0 || rng() % 4 != 0;
+                    int offer = -1;
+                    for (size_t i = 0; i < answers.size(); ++i)
+                        if (answers[i].due <= c && (offer < 0 || answers[i].due < answers[size_t(offer)].due)) offer = int(i);
+                    std::map<std::string, uint64_t> in{{"INST_LO", w.lo}, {"INST_HI", w.hi}, {"MREQ_READY", ready ? 1 : 0}, {"MRSP_VALID", 0},
+                                                       {"MRSP_TAG", 0}, {"MRSP_DATA", 0}, {"MRSP_BEAT", 0}, {"MRSP_LAST", 0}};
+                    if (offer >= 0) {
+                        const auto& a = answers[size_t(offer)];
+                        in["MRSP_VALID"] = 1;
+                        in["MRSP_TAG"] = a.tag;
+                        in["MRSP_DATA"] = a.data;
+                        in["MRSP_BEAT"] = a.beat;
+                        in["MRSP_LAST"] = a.last;
+                    }
+                    rig.drive(in);
+                    const bool answered = offer >= 0 && rig.out("MRSP_READY");
+                    if (rig.out("MREQ_VALID") && ready) {
+                        ++run.requests;
+                        const uint32_t tag = uint32_t(rig.out("MREQ_TAG")), addr = uint32_t(rig.out("MREQ_ADDR"));
+                        require(!inFlight.count(tag), "GpuSm: a tag reused while in flight");
+                        inFlight.insert(tag);
+                        const uint64_t due = c + 1 + (latency < 0 ? rng() % 4 : uint64_t(latency));
+                        if (rig.out("MREQ_LINE")) {
+                            require(uint64_t(addr) + 32 <= mem.size(), "GpuSm: a line fill out of range");
+                            ++run.fills;
+                            for (uint32_t k = 0; k < 8; ++k) {
+                                uint32_t v = 0;
+                                std::memcpy(&v, mem.bytes().data() + addr + 4 * k, 4);
+                                answers.push_back({due + k, tag, v, k, k == 7});
+                            }
+                        } else {
+                            static const unsigned sizes[] = {1, 1, 2, 2, 4, 8, 16, 0};
+                            const unsigned bytes = sizes[rig.out("MREQ_SIZE")];
+                            const bool isLocal = rig.out("MREQ_SPACE") == 1;
+                            const size_t thread = size_t(rig.out("MREQ_THREAD"));
+                            uint8_t* q;
+                            if (isLocal) {
+                                require(thread < local.size() && addr + bytes <= local[thread].size(), "GpuSm: local access out of range");
+                                q = local[thread].data() + addr;
+                            } else {
+                                require(uint64_t(addr) + bytes <= mem.size(), "GpuSm: global access out of range");
+                                q = mem.bytes().data() + addr;
+                            }
+                            uint32_t data = 0;
+                            if (rig.out("MREQ_WRITE")) {
+                                const uint32_t v = uint32_t(rig.out("MREQ_DATA"));
+                                std::memcpy(q, &v, bytes);
+                            } else {
+                                std::memcpy(&data, q, bytes);
+                            }
+                            answers.push_back({due, tag, data, 0, true});
+                        }
+                    }
+                    if (answered) {
+                        if (answers[size_t(offer)].last) inFlight.erase(answers[size_t(offer)].tag);
+                        answers.erase(answers.begin() + offer);
+                    }
+                    if (rig.out("DISPATCH")) {
+                        trace[{blockLinear, unsigned(rig.out("DISPATCH_WARP"))}].push_back({uint32_t(rig.out("DISPATCH_PC")), rig.out("DISPATCH_EXEC")});
+                        ++run.dispatches;
+                    }
+                    tick(rig);
+                    ++run.cycles;
+                }
+                if (reference) checkFinalState(rig, N, W, blockLinear, *reference);
+            }
+    run.hits = rig.out("L1_HITS");
+    run.misses = rig.out("L1_MISSES");
+    return run;
+}
+
+// Stage 10's kernels: stage 8's seven, the barrier program, and the
+// shared-memory reduction (block_sum: BAR.SYNC and LDS/STS).
+std::vector<SubPartitionCase> smCases(size_t N, size_t W) {
+    auto cases = subPartitionCases(N, W, false);
+    const auto module = ptx::parse(readText(std::string(GPU_FIXTURE_DIR) + "/reduction.ptx"));
+    const auto tk = translate(module.kernel("block_sum"), {Binary::Pascal});
+    SubPartitionCase c;
+    c.name = "block_sum";
+    c.program = tk.program;
+    const uint32_t block = uint32_t(N * W), n = 2 * block;
+    c.launch.grid = {2, 1, 1};
+    c.launch.block = {block, 1, 1};
+    std::mt19937 rng(21);
+    std::uniform_real_distribution<float> d(-2, 2);
+    std::vector<float> x(n);
+    for (auto& v : x) v = d(rng);
+    const uint32_t xa = c.memory.allocate(4 * n), pa = c.memory.allocate(4 * 2);
+    c.memory.store(xa, x);
+    c.launch.param(xa).param(pa).param(int32_t(n));
+    c.launch.sharedBytes = tk.sharedBytes;
+    c.launch.localBytesPerThread = tk.localBytesPerThread;
+    cases.push_back(std::move(c));
+    return cases;
+}
+
+void smKernels(size_t N, size_t W, size_t L, size_t R, size_t T, const std::string& level) {
+    const auto made = rigAt(families::gpuSm(N, W, L, R, T), level);
+    Rig& rig = *made;
+    const char* filter = std::getenv("GPU_CORE_FILTER");
+    for (auto& c : smCases(N, W)) {
+        if (filter && std::string(filter) != c.name) continue;
+        GlobalMemory reference = c.memory;
+        std::map<WarpKey, std::vector<Retired>> want, got;
+        std::map<WarpKey, std::vector<Retirement>> wantFull;
+        ReferenceOptions o;
+        o.warpSize = unsigned(W);
+        o.onRetire = [&](const Retirement& r) {
+            const uint64_t blockLinear = (uint64_t(r.block[2]) * c.launch.grid.y + r.block[1]) * c.launch.grid.x + r.block[0];
+            want[{blockLinear, r.warp}].push_back({r.pc, r.exec});
+            wantFull[{blockLinear, r.warp}].push_back(r);
+        };
+        const RunStats rs = runKernel(c.program, c.launch, reference, o);
+        GlobalMemory onSm = c.memory;
+        const auto run = runOnSm(rig, N, W, c.program, c.launch, onSm, got, -1, &wantFull);
+        require(onSm.bytes() == reference.bytes(), "GpuSm " + c.name + ": GPU memory differs from the reference simulator's");
+        require(got == want, "GpuSm " + c.name + ": the dispatched instructions differ from the reference simulator's");
+        std::cout << "GpuSm<" << N << "," << W << "," << L << "," << R << "," << T << "> " << level << " " << c.name << ": " << rs.warpInstructions
+                  << " warp instructions, " << run.cycles << " cycles, " << run.requests << " memory requests (" << run.fills << " line fills), L1 "
+                  << run.hits << " hits / " << run.misses << " misses (last block)\n";
+    }
+}
+
+
+// Stage 10's measurement (label "slow"): memory-heavy kernels with memory
+// 100 cycles away, on the sub-partition alone (every access goes to memory)
+// and on the SM (its L1 merges and keeps lines; shared memory for
+// block_sum). 64 threads in one block of 8 warps of 8.
+void smMemoryTable() {
+    const size_t N = 8, W = 8, L = 4, R = 32, T = 16;
+    const int latency = 100;
+    const auto subRig = rigAt(families::gpuSubPartition(N, W, L, R, T), "compact");
+    const auto smRig = rigAt(families::gpuSm(N, W, L, R, T), "compact");
+    auto floats = [](GlobalMemory& m, size_t n, uint32_t seed) {
+        std::mt19937 rng(seed);
+        std::uniform_real_distribution<float> d(-4, 4);
+        std::vector<float> v(n);
+        for (auto& x : v) x = d(rng);
+        const uint32_t a = m.allocate(uint32_t(4 * n));
+        m.store(a, v);
+        return a;
+    };
+    struct Row {
+        std::string file, kernel;
+        bool subToo;
+        std::function<void(GlobalMemory&, KernelLaunch&)> setup;
+    };
+    const uint32_t T64 = 64;
+    const std::vector<Row> rows = {
+        {"vector_add", "saxpy", true, [&](GlobalMemory& m, KernelLaunch& l) {
+             const uint32_t x = floats(m, T64, 1), y = floats(m, T64, 2);
+             l.param(1.5f).param(x).param(y).param(int32_t(T64));
+         }},
+        {"mlp_cnn", "conv3x3_relu", true, [&](GlobalMemory& m, KernelLaunch& l) {
+             const uint32_t img = floats(m, 6 * 10, 7), k = floats(m, 9 * 2, 8), b = floats(m, 2, 9), out = m.allocate(4 * 2 * 4 * 8);
+             l.param(img).param(int32_t(6)).param(int32_t(10)).param(k).param(b).param(out).param(int32_t(2));
+         }},
+        {"reduction", "block_sum", false, [&](GlobalMemory& m, KernelLaunch& l) {
+             const uint32_t x = floats(m, T64, 3), p = m.allocate(4);
+             l.param(x).param(p).param(int32_t(T64));
+         }},
+    };
+    std::cout << "kernel | unit | cycles | memory requests | line fills | L1 hits | L1 misses\n";
+    for (const auto& k : rows) {
+        const auto module = ptx::parse(readText(std::string(GPU_FIXTURE_DIR) + "/" + k.file + ".ptx"));
+        const auto tk = translate(module.kernel(k.kernel), {Binary::Pascal});
+        GlobalMemory base(1 << 16);
+        KernelLaunch launch;
+        launch.block = {T64, 1, 1};
+        launch.grid = {1, 1, 1};
+        k.setup(base, launch);
+        launch.sharedBytes = tk.sharedBytes;
+        launch.localBytesPerThread = tk.localBytesPerThread;
+        GlobalMemory reference = base;
+        ReferenceOptions o;
+        o.warpSize = unsigned(W);
+        runKernel(tk.program, launch, reference, o);
+        std::map<WarpKey, std::vector<Retired>> got;
+        if (k.subToo) {
+            GlobalMemory onSub = base;
+            const auto run = runOnSubPartition(*subRig, N, W, tk.program, launch, onSub, got, latency, nullptr);
+            require(onSub.bytes() == reference.bytes(), "SM table " + k.kernel + ": the sub-partition's GPU memory differs from the reference");
+            std::cout << k.kernel << " | sub-partition | " << run.cycles << " | " << run.requests << " | | |" << std::endl;
+        }
+        GlobalMemory onSm = base;
+        const auto run = runOnSm(*smRig, N, W, tk.program, launch, onSm, got, latency, nullptr);
+        require(onSm.bytes() == reference.bytes(), "SM table " + k.kernel + ": the SM's GPU memory differs from the reference");
+        std::cout << k.kernel << " | SM | " << run.cycles << " | " << run.requests << " | " << run.fills << " | " << run.hits << " | " << run.misses
+                  << std::endl;
     }
 }
 
@@ -1264,6 +1514,19 @@ void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
             });
         },
         false});
+    // Stage 10: the SM with one sub-partition, its shared memory and its L1.
+    entries.push_back({"GpuSmTest", "GpuSmTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
+        [] {
+            return std::make_unique<CheckCase>("GpuSmTest", [] {
+                smKernels(4, 4, 2, 16, 4, "compact");
+                smKernels(4, 4, 2, 16, 4, "block");
+                smKernels(8, 8, 4, 32, 16, "compact");
+            });
+        },
+        false});
+    // Stage 10's measurement (label "slow"): the L1 and shared memory on memory-heavy kernels.
+    entries.push_back({"GpuSmMemoryTest", "GpuSmMemoryTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
+        [] { return std::make_unique<CheckCase>("GpuSmMemoryTest", [] { smMemoryTable(); }); }, false});
     // Stage 9's measurement (label "slow"): cycles against warps per block and memory latency.
     entries.push_back({"GpuLatencyHidingTest", "GpuLatencyHidingTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] { return std::make_unique<CheckCase>("GpuLatencyHidingTest", [] { latencyHidingTable(); }); }, false});

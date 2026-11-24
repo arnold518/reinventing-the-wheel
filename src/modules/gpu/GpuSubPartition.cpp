@@ -58,8 +58,18 @@ void subPartitionPins(IOComponent* p, size_t warps, size_t threads) {
     wordPins(p, "DISPATCH_EXEC", PinType::OUTPUT, threads);
     for (auto n : {"DONE", "ERROR"}) p->addPin(n, PinType::OUTPUT);
     // Why the unit stopped: bits 0-7 as GpuSimtCore's FAULT_CAUSE, bit 8 a
-    // block with more threads than the sub-partition holds.
-    wordPins(p, "FAULT_CAUSE", PinType::OUTPUT, 9);
+    // block with more threads than the sub-partition holds, bit 9 a bad
+    // shared-memory address.
+    wordPins(p, "FAULT_CAUSE", PinType::OUTPUT, 10);
+    // The shared-memory port (stage 10): one warp-wide request at a time.
+    for (auto n : {"SH_REQ_READY", "SH_RSP_VALID", "SH_FAULT"}) p->addPin(n, PinType::INPUT);
+    for (size_t t = 0; t < threads; ++t) wordPins(p, "SH_RSP_DATA_" + std::to_string(t), PinType::INPUT, 32);
+    for (auto n : {"SH_REQ_VALID", "SH_REQ_WRITE"}) p->addPin(n, PinType::OUTPUT);
+    wordPins(p, "SH_REQ_MASK", PinType::OUTPUT, threads);
+    for (size_t t = 0; t < threads; ++t) {
+        wordPins(p, "SH_REQ_ADDR_" + std::to_string(t), PinType::OUTPUT, 16);
+        wordPins(p, "SH_REQ_DATA_" + std::to_string(t), PinType::OUTPUT, 32);
+    }
 }
 
 GpuSubPartition::GpuSubPartition(std::string name, size_t warps, size_t threads, size_t lanes, size_t registers, size_t tags)
@@ -99,6 +109,11 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     const P rspValid = readWord(l, *this, "RSP_VALID", 1)[0];
     const auto rspTag = readWord(l, *this, "RSP_TAG", TAG_BITS);
     const auto rspData = readWord(l, *this, "RSP_DATA", 32);
+    const P shReqReady = readWord(l, *this, "SH_REQ_READY", 1)[0];
+    const P shRspValid = readWord(l, *this, "SH_RSP_VALID", 1)[0];
+    const P shFault = readWord(l, *this, "SH_FAULT", 1)[0];
+    std::vector<V> shRspData;
+    for (size_t t = 0; t < W; ++t) shRspData.push_back(readWord(l, *this, "SH_RSP_DATA_" + std::to_string(t), 32));
     const auto inst = concat(instLo, instHi);
     auto num = [](size_t k) { return std::to_string(k); };
 
@@ -117,7 +132,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     auto fetchPtr = stateReg(l, "FETCH_PTR", nw, clk, rst);
     auto sub = stateReg(l, "STEP", 6, clk, rst);
     auto clock = stateReg(l, "CLOCK", 32, clk, rst);
-    auto cause = stateReg(l, "FAULT_CAUSE", 9, clk, rst);
+    auto cause = stateReg(l, "FAULT_CAUSE", 10, clk, rst);
     auto launchIdx = stateReg(l, "LAUNCH_INDEX", 11, clk, rst);
     auto launchTid = stateReg(l, "LAUNCH_TID", TID_BITS, clk, rst);
     auto launchEnd = stateReg(l, "LAUNCH_END", 1, clk, rst);
@@ -157,6 +172,10 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     }
     V slotBusyBits;
     for (size_t sl = 0; sl < SLOTS; ++sl) slotBusyBits.push_back(slotBusy[sl].q[0]);
+    // The shared-memory path: 0 to send, 1 waiting for the answer, 2 writing it back.
+    auto shState = stateReg(l, "SH_STATE", 2, clk, rst);
+    auto shqValid = stateReg(l, "SHQ_VALID", 1, clk, rst);
+    auto shq = heldReg(b, l, "SHQ", 1 + W + 48 * W, clk, rst); // write, mask, then each thread's address and data
     auto slowBusy = stateReg(l, "SLOW_BUSY", 1, clk, rst);
     auto slowPhase = stateReg(l, "SLOW_PHASE", 1, clk, rst); // 0 starting a thread, 1 waiting for its result
     auto slowWarp = stateReg(l, "SLOW_WARP", nw, clk, rst);
@@ -292,7 +311,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
                 const P done = matches(g, ws, W_DONE);
                 return {{"RUNNING", {run}}, {"NEEDS_POP", {matches(g, ws, W_POP)}}, {"AT_BAR", {matches(g, ws, W_BAR)}},
                         {"FINISHED", {g.lor({off, done})}}, {"READY", {readyNow}},
-                        {"IS_MEM", {anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD, Op::STG, Op::STL, Op::ST, Op::LDC})}},
+                        {"IS_MEM", {anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD, Op::STG, Op::STL, Op::ST, Op::LDC, Op::LDS, Op::STS})}},
                         {"IS_SLOW", {anyOp(g, opcode, {Op::FDIV, Op::FSQRT, Op::MUFU, Op::I2F, Op::F2I})}}};
             },
             "warp");
@@ -429,7 +448,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     const auto cw = step(b, l, "WARP_SELECT", "GpuSpWarpSelect", curIn, curOut, selectBody(N, curNames));
 
     // ---- DECODE ----
-    const auto dec = step(b, l, "DECODE", "GpuCoreDecode", {{"IR", I}}, decodeOutputs(), decodeBody(aw));
+    const auto dec = step(b, l, "DECODE", "GpuSpDecode", {{"IR", I}}, decodeOutputs(true), decodeBody(aw, true));
     auto D = [&](const char* name) { return dec.at(name)[0]; };
 
     // ---- constant bank 0 (as GpuSimtCore) ----
@@ -906,7 +925,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     }
 
     // ---- the load/store unit ----
-    const auto lsuDec = step(b, l, "LSU_DECODE", "GpuCoreDecode", {{"IR", lsuIr.q}}, decodeOutputs(), decodeBody(aw));
+    const auto lsuDec = step(b, l, "LSU_DECODE", "GpuSpDecode", {{"IR", lsuIr.q}}, decodeOutputs(true), decodeBody(aw, true));
     auto LD = [&](const char* name) { return lsuDec.at(name)[0]; };
     auto serve = [&](const std::string& name, const StateReg& thread, const StateReg& execMask, const std::vector<StateReg>& x,
                      const std::vector<StateReg>& y) {
@@ -935,11 +954,29 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     };
     const auto lsuServed = serve("LSU_SERVE", lsuThread, lsuExec, lsuA, lsuC);
     const auto mem = step(b, l, "LSU_MEMORY", "GpuCoreMemory",
-        {{"A", lsuServed.at("X")}, {"B_FIELD", slice(lsuIr.q, 32, 32)}, {"IN_EXEC", {S("LSU_SERVING")}}, {"MEM", {LD("MEM")}},
+        {{"A", lsuServed.at("X")}, {"B_FIELD", slice(lsuIr.q, 32, 32)}, {"IN_EXEC", {S("LSU_SERVING")}}, {"MEM", {LD("PORT_MEM")}},
          {"LDC", {LD("LDC")}}, {"STORE", {LD("STORE")}}, {"LOCAL_OP", {LD("LOCAL_OP")}}, {"GENERIC_OP", {LD("GENERIC_OP")}},
          {"THREAD_EXEC", lsuServed.at("EXEC")}},
         {{"ADDR", 32}, {"LOCAL", 1}, {"REQUEST", 1}, {"WRITE", 1}, {"FAULT", 1}, {"LDC_INDEX", 7}, {"LDC_FAULT", 1}}, memoryBody());
     const auto ldcValue = readConstant("CONST_LDC", mem.at("LDC_INDEX"));
+
+    // ---- SH_ADDRESS: each thread's shared-window offset (Ra + immediate), all threads at once ----
+    Signals shIn{{"B_FIELD", slice(lsuIr.q, 32, 32)}};
+    Widths shOut;
+    for (size_t t = 0; t < W; ++t) {
+        shIn.push_back({"A_" + num(t), lsuA[t].q});
+        shOut.push_back({"ADDR_" + num(t), 16});
+    }
+    const auto shAddr = step(b, l, "SH_ADDRESS", "GpuSpSharedAddress", shIn, shOut,
+        [W](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            Signals out;
+            for (size_t t = 0; t < W; ++t) {
+                const auto sum = add(g, slice(in.at("A_" + std::to_string(t)), 0, 16), slice(in.at("B_FIELD"), 0, 16));
+                out.push_back({"ADDR_" + std::to_string(t), sum});
+            }
+            return out;
+        });
     V tagValidBits;
     for (size_t k = 0; k < T; ++k) tagValidBits.push_back(tagValid[k].q[0]);
 
@@ -1001,23 +1038,38 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     const auto loadY = step(b, l, "LOAD", "GpuCoreLoad", loadIn, {{"Y", 32}}, loadBody()).at("Y");
 
     // ---- LSU_WRITE: the unit's write request: the first response, else a waiting LDC value ----
-    const auto lsuWrite = step(b, l, "LSU_WRITE", "GpuSpLsuWrite",
-        {{"RSP_VALID", rb0Valid.q}, {"WRITES", {infoWrites}}, {"RSP_RD", slice(info, nw + tw, aw)}, {"RSP_WARP", slice(info, 0, nw)},
-         {"RSP_THREAD", slice(info, nw, tw)}, {"RSP_DATA", loadY}, {"LDC_PENDING", {S("LSU_WRITING")}}, {"LDC_RD", slice(lsuIr.q, 16, aw)},
-         {"LDC_WARP", lsuWarp.q}, {"LDC_THREAD", slice(lsuThread.q, 0, tw)}, {"LDC_DATA", lsuData.q}},
-        {{"WREQ", 1}, {"FROM_RESPONSE", 1}, {"RD", aw}, {"WARP", nw}, {"THREAD", tw}, {"DATA", 32}},
-        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+    // The sender writes an LDC value (one thread) or a shared load (the executing threads).
+    Signals lwIn{{"RSP_VALID", rb0Valid.q}, {"WRITES", {infoWrites}}, {"RSP_RD", slice(info, nw + tw, aw)}, {"RSP_WARP", slice(info, 0, nw)},
+                 {"RSP_THREAD", slice(info, nw, tw)}, {"RSP_DATA", loadY}, {"LDC_PENDING", {S("LSU_WRITING")}}, {"SH_STATE", shState.q},
+                 {"SND_RD", slice(lsuIr.q, 16, aw)}, {"SND_WARP", lsuWarp.q}, {"LDC_THREAD", slice(lsuThread.q, 0, tw)}, {"LDC_DATA", lsuData.q},
+                 {"SH_MASK", lsuExec.q}};
+    for (size_t t = 0; t < W; ++t) lwIn.push_back({"SH_DATA_" + num(t), shRspData[t]});
+    Widths lwOut{{"WREQ", 1}, {"FROM_RESPONSE", 1}, {"RD", aw}, {"WARP", nw}, {"MASK", W}};
+    for (size_t t = 0; t < W; ++t) lwOut.push_back({"DATA_" + num(t), 32});
+    const auto lsuWrite = step(b, l, "LSU_WRITE", "GpuSpLsuWrite", lwIn, lwOut,
+        [W](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             constantsFirst(g);
             const P resp = g.land({in.at("RSP_VALID")[0], in.at("WRITES")[0]});
-            const P wreq = g.lor({resp, in.at("LDC_PENDING")[0]});
-            Signals out{{"WREQ", {wreq}}, {"FROM_RESPONSE", {resp}}};
-            for (const char* n : {"RD", "WARP", "THREAD", "DATA"})
-                out.push_back({n, choose(g, resp, in.at(std::string("LDC_") + n), in.at(std::string("RSP_") + n))});
+            const P shWriting = matches(g, in.at("SH_STATE"), 2);
+            const P ldc = in.at("LDC_PENDING")[0];
+            const P wreq = anyOf(g, {resp, ldc, shWriting});
+            V respOne, ldcOne;
+            for (size_t t = 0; t < W; ++t) {
+                respOne.push_back(matches(g, in.at("RSP_THREAD"), t));
+                ldcOne.push_back(matches(g, in.at("LDC_THREAD"), t));
+            }
+            const auto senderMask = choose(g, ldc, in.at("SH_MASK"), ldcOne);
+            Signals out{{"WREQ", {wreq}}, {"FROM_RESPONSE", {resp}}, {"RD", choose(g, resp, in.at("SND_RD"), in.at("RSP_RD"))},
+                        {"WARP", choose(g, resp, in.at("SND_WARP"), in.at("RSP_WARP"))}, {"MASK", choose(g, resp, senderMask, respOne)}};
+            for (size_t t = 0; t < W; ++t) {
+                const auto sender = choose(g, ldc, in.at("SH_DATA_" + std::to_string(t)), in.at("LDC_DATA"));
+                out.push_back({"DATA_" + std::to_string(t), choose(g, resp, sender, in.at("RSP_DATA"))});
+            }
             return out;
         });
 
     // ---- the slow unit, its own copy of the operands ----
-    const auto slowDec = step(b, l, "SLOW_DECODE", "GpuCoreDecode", {{"IR", slowIr.q}}, decodeOutputs(), decodeBody(aw));
+    const auto slowDec = step(b, l, "SLOW_DECODE", "GpuSpDecode", {{"IR", slowIr.q}}, decodeOutputs(true), decodeBody(aw, true));
     const auto slowServed = serve("SLOW_SERVE", slowThread, slowExec, slowA, slowB);
     auto slow = part(b, circuit::families::gpuSlowUnit(), "SLOW_UNIT");
     l.wire(clk, slow->getInputPin("CLK"));
@@ -1031,10 +1083,12 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
 
     // ---- WRITE_ARBITER: one write port per bank; the datapath first, then the load/store unit, then the slow unit ----
     Signals arbIn{{"DP_MASK", dpMask}, {"DP_RD", slice(rd, 0, aw)}, {"CUR", cur.q}, {"LSU_WREQ", lsuWrite.at("WREQ")},
-                  {"LSU_RD", lsuWrite.at("RD")}, {"LSU_WARP", lsuWrite.at("WARP")}, {"LSU_THREAD", lsuWrite.at("THREAD")},
-                  {"LSU_DATA", lsuWrite.at("DATA")}, {"SLOW_RD", slice(slowIr.q, 16, aw)}, {"SLOW_WARP", slowWarp.q},
+                  {"LSU_RD", lsuWrite.at("RD")}, {"LSU_WARP", lsuWrite.at("WARP")}, {"LSU_MASK", lsuWrite.at("MASK")}, {"SLOW_RD", slice(slowIr.q, 16, aw)}, {"SLOW_WARP", slowWarp.q},
                   {"SLOW_THREAD", slice(slowThread.q, 0, tw)}, {"SLOW_DATA", slowY}};
-    for (size_t t = 0; t < W; ++t) arbIn.push_back({"DP_DATA_" + num(t), dpData[t]});
+    for (size_t t = 0; t < W; ++t) {
+        arbIn.push_back({"DP_DATA_" + num(t), dpData[t]});
+        arbIn.push_back({"LSU_DATA_" + num(t), lsuWrite.at("DATA_" + num(t))});
+    }
     // The slow unit's write request comes from its control, below; it is an input here.
     const auto slowWantsWrite = step(b, l, "SLOW_WANTS", "GpuSpSlowWants",
         {{"BUSY", slowBusy.q}, {"PHASE", slowPhase.q}, {"DONE", {slowDone}}, {"WRITES_RD", {slowDec.at("WRITES_RD")[0]}},
@@ -1063,11 +1117,9 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
             const P dpWrite = anyOf(g, dpMask);
             const auto &dpRd = in.at("DP_RD"), &lsuRd = in.at("LSU_RD"), &slowRd = in.at("SLOW_RD");
             const P lsuWants = in.at("LSU_WREQ")[0], slowWants = in.at("SLOW_WREQ")[0];
-            V lsuOne, slowOne;
-            for (size_t t = 0; t < W; ++t) {
-                lsuOne.push_back(matches(g, in.at("LSU_THREAD"), t));
-                slowOne.push_back(matches(g, in.at("SLOW_THREAD"), t));
-            }
+            V slowOne;
+            for (size_t t = 0; t < W; ++t) slowOne.push_back(matches(g, in.at("SLOW_THREAD"), t));
+            const auto& lsuOne = in.at("LSU_MASK");
             Signals out;
             P lsuGrant = g.bit(false), slowGrant = g.bit(false);
             for (size_t bank = 0; bank < 2; ++bank) {
@@ -1088,9 +1140,10 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
                 out.push_back({"WARP" + s, warp});
                 out.push_back({"ROW" + s, row});
                 out.push_back({"MASK" + s, mask});
-                const auto unitData = choose(g, lsuHere, in.at("SLOW_DATA"), in.at("LSU_DATA"));
-                for (size_t t = 0; t < W; ++t)
+                for (size_t t = 0; t < W; ++t) {
+                    const auto unitData = choose(g, lsuHere, in.at("SLOW_DATA"), in.at("LSU_DATA_" + std::to_string(t)));
                     out.push_back({"DATA" + s + "_" + std::to_string(t), choose(g, dpHere, unitData, in.at("DP_DATA_" + std::to_string(t)))});
+                }
             }
             out.push_back({"LSU_GRANT", {lsuGrant}});
             out.push_back({"SLOW_GRANT", {slowGrant}});
@@ -1144,12 +1197,18 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
                 const P waiting = g.land({busy, phase});
                 P advance = g.bit(false);
                 Signals out = rule(g, in, serving, waiting, advance);
-                // rule() returns PHASE_SET and PHASE_CLEAR first.
+                // rule() returns PHASE_SET and PHASE_CLEAR first, then FINISH_NOW if it has one.
                 const P phaseSet = out[0].second[0], phaseClear = out[1].second[0];
                 out.erase(out.begin(), out.begin() + 2);
+                P finishNow = nullptr;
+                if (!out.empty() && out[0].first == "FINISH_NOW") {
+                    finishNow = out[0].second[0];
+                    out.erase(out.begin());
+                }
                 const auto& thread = in.at("THREAD");
                 const P last = matches(g, thread, W - 1);
-                const P finish = g.land({advance, last});
+                P finish = g.land({advance, last});
+                if (finishNow) finish = g.lor({finish, finishNow});
                 const auto incremented = increment(g, thread);
                 const auto zero6 = constantBits(g, 0, 6);
                 V nextThread = choose(g, advance, thread, incremented);
@@ -1220,20 +1279,58 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     // ---- LSU_CONTROL: the sender, thread by thread ----
     const auto lsuCtl = unitControl("LSU_CONTROL", "GpuSpLsu", lsuBusy, lsuPhase, lsuThread, lsuWarp, lsuExec,
         {{"TAKE", {C("TO_LSU")}}, {"SERVED_EXEC", lsuServed.at("EXEC")}, {"LDC", {LD("LDC")}}, {"SEND", {sending}},
-         {"LDC_GRANT", rsp.at("LDC_GRANT")}, {"WRITES_RD", {LD("WRITES_RD")}}, {"RD_RZ", {LD("RD_RZ")}}},
-        {{"CAPTURE", 1}},
+         {"LDC_GRANT", rsp.at("LDC_GRANT")}, {"WRITES_RD", {LD("WRITES_RD")}}, {"RD_RZ", {LD("RD_RZ")}}, {"SHARED", {LD("SHARED_OP")}},
+         {"LOAD", {LD("LOAD")}}, {"SH_STATE", shState.q}, {"SH_RSP_VALID", {shRspValid}}},
+        {{"CAPTURE", 1}, {"SH_SEND", 1}, {"SH_STATE_NEXT", 2}},
         [](Logic& g, const StepValues& in, P serving, P waiting, P& advance) -> Signals {
             auto f = [&](const char* name) { return in.at(name)[0]; };
             const P threadExec = f("SERVED_EXEC");
-            const P skip = g.land({serving, g.inv(threadExec)});
-            const P ldcHere = g.land({g.land({serving, threadExec}), f("LDC")});
+            const P shared = f("SHARED");
+            const P walking = g.land({serving, g.inv(shared)});
+            const P skip = g.land({walking, g.inv(threadExec)});
+            const P ldcHere = g.land({g.land({walking, threadExec}), f("LDC")});
             const P needsWrite = g.land({f("WRITES_RD"), g.inv(f("RD_RZ"))});
             const P capture = g.land({ldcHere, needsWrite});
             const P ldcDone = g.land({ldcHere, g.inv(needsWrite)});
             const P written = g.land({waiting, f("LDC_GRANT")});
             advance = anyOf(g, {skip, f("SEND"), ldcDone, written});
-            return {{"PHASE_SET", {capture}}, {"PHASE_CLEAR", {written}}, {"CAPTURE", {capture}}};
+            // The shared path: send the warp's request, wait for the answer, write a load back.
+            const auto& st = in.at("SH_STATE");
+            const P shSend = g.land({g.land({serving, shared}), matches(g, st, 0)});
+            const P waitingSh = matches(g, st, 1);
+            const P answered = g.land({waitingSh, f("SH_RSP_VALID")});
+            const P loadBack = g.land({f("LOAD"), needsWrite});
+            const P toWrite = g.land({answered, loadBack});
+            const P writingSh = matches(g, st, 2);
+            const P shWritten = g.land({writingSh, f("LDC_GRANT")});
+            const P shDone = g.lor({g.land({answered, g.inv(loadBack)}), shWritten});
+            V next = st;
+            const auto one = constantBits(g, 1, 2), two = constantBits(g, 2, 2), zero = constantBits(g, 0, 2);
+            next = choose(g, shSend, next, one);
+            next = choose(g, toWrite, next, two);
+            next = choose(g, shDone, next, zero);
+            return {{"PHASE_SET", {capture}}, {"PHASE_CLEAR", {written}}, {"FINISH_NOW", {shDone}}, {"CAPTURE", {capture}},
+                    {"SH_SEND", {shSend}}, {"SH_STATE_NEXT", next}};
         });
+    setD(l, shState, lsuCtl.at("SH_STATE_NEXT"));
+    // The shared request register: the port's outputs come from it alone.
+    V shqD{LD("STORE")};
+    shqD.insert(shqD.end(), lsuExec.q.begin(), lsuExec.q.end());
+    for (size_t t = 0; t < W; ++t) {
+        const auto& a = shAddr.at("ADDR_" + num(t));
+        shqD.insert(shqD.end(), a.begin(), a.end());
+        shqD.insert(shqD.end(), lsuC[t].q.begin(), lsuC[t].q.end());
+    }
+    setEnable(l, shq, lsuCtl.at("SH_SEND")[0]);
+    setD(l, shq, shqD);
+    const auto shqNext = step(b, l, "SH_REQUEST", "GpuSpSharedRequest",
+        {{"SEND", lsuCtl.at("SH_SEND")}, {"VALID", shqValid.q}, {"READY", {shReqReady}}}, {{"VALID_NEXT", 1}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            const P stays = g.land({in.at("VALID")[0], g.inv(in.at("READY")[0])});
+            return {{"VALID_NEXT", {g.lor({in.at("SEND")[0], stays})}}};
+        });
+    setD(l, shqValid, shqNext.at("VALID_NEXT"));
 
     // ---- LSU_SLOTS: each instruction's unanswered requests; its barrier is released at zero ----
     Signals slotIn{{"TAKE", {C("TO_LSU")}}, {"CUR", cur.q}, {"IR_BAR", slice(I, HI + 46, 3)}, {"LSU_SLOT", lsuSlot.q}, {"SEND", {sending}},
@@ -1345,13 +1442,14 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
         {{"G_IDLE", {S("G_IDLE")}}, {"G_LAUNCH", {S("G_LAUNCH")}}, {"G_RUN", {S("G_RUN")}}, {"G_FAULT", {S("G_FAULT")}},
          {"GSTATE", gstate.q}, {"LAUNCH", {launchPin}}, {"INDEX", launchIdx.q}, {"TID", launchTid.q}, {"END", launchEnd.q},
          {"BX", constWords[0]}, {"BY", constWords[1]}, {"BZ", constWords[2]}, {"ALL_DONE", {K("ALL_DONE")}},
-         {"CTL_FAULT", {C("FAULT")}}, {"MEM_FAULT", mem.at("FAULT")}, {"LDC_FAULT", mem.at("LDC_FAULT")}, {"CAUSE", cause.q},
+         {"CTL_FAULT", {C("FAULT")}}, {"MEM_FAULT", mem.at("FAULT")}, {"LDC_FAULT", mem.at("LDC_FAULT")}, {"SH_FAULT", {shFault}},
+         {"CAUSE", cause.q},
          {"CAUSE_NOW", ctl.at("CAUSE_NOW")}, {"D_NEXT", ctl.at("DSTATE_NEXT")}, {"ISSUE", {K("ISSUE")}},
          {"PICK", sched.at("PICK")}, {"PICK_POP", {K("PICK_POP")}}, {"PICK_YIELD", {picked[HI + 45]}}, {"CUR", cur.q},
          {"LAST", lastWarp.q}, {"LAST_YIELD", lastYield.q}, {"FETCH", {K("FETCH")}}, {"FETCH_WARP", sched.at("FETCH_WARP")},
          {"FETCH_PTR", fetchPtr.q}},
         {{"GSTATE_NEXT", 3}, {"INDEX_NEXT", 11}, {"TID_NEXT", TID_BITS}, {"END_NEXT", 1}, {"LAUNCH_WRITE", 1}, {"LAUNCH_DONE", 1},
-         {"CAUSE_NEXT", 9}, {"DSTATE_NEXT", 2}, {"CUR_NEXT", nw}, {"LAST_NEXT", nw}, {"YIELD_NEXT", 1},
+         {"CAUSE_NEXT", 10}, {"DSTATE_NEXT", 2}, {"CUR_NEXT", nw}, {"LAST_NEXT", nw}, {"YIELD_NEXT", 1},
          {"FETCH_PTR_NEXT", nw}},
         [N, W](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             constantsFirst(g);
@@ -1395,11 +1493,11 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
             const P tooBig = g.land({g.land({launching, full}), g.inv(end)});
             const P launchDone = g.land({g.land({launching, g.lor({end, full})}), g.inv(tooBig)});
             // Faults.
-            const P runFault = g.land({run, anyOf(g, {f("CTL_FAULT"), f("MEM_FAULT"), f("LDC_FAULT")})});
+            const P runFault = g.land({run, anyOf(g, {f("CTL_FAULT"), f("MEM_FAULT"), f("LDC_FAULT"), f("SH_FAULT")})});
             const P anyFault = g.lor({runFault, tooBig});
             const auto& now6 = in.at("CAUSE_NOW");
             V causeNow = now6;
-            for (P p : {f("MEM_FAULT"), f("LDC_FAULT"), tooBig}) causeNow.push_back(p);
+            for (P p : {f("MEM_FAULT"), f("LDC_FAULT"), tooBig, f("SH_FAULT")}) causeNow.push_back(p);
             const P newFault = g.land({anyFault, g.inv(inFault)});
             const auto nextCause = choose(g, newFault, in.at("CAUSE"), causeNow);
             V nextG = in.at("GSTATE");
@@ -1552,6 +1650,13 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     // RSP_READY: the second response register is empty (one inverter of a register).
     const P rspReady = l.inv(rb1Valid.q[0]);
     driveWord(l, {rspReady}, *this, "RSP_READY");
+    driveWord(l, shqValid.q, *this, "SH_REQ_VALID");
+    driveWord(l, slice(shq.q, 0, 1), *this, "SH_REQ_WRITE");
+    driveWord(l, slice(shq.q, 1, W), *this, "SH_REQ_MASK");
+    for (size_t t = 0; t < W; ++t) {
+        driveWord(l, slice(shq.q, 1 + W + 48 * t, 16), *this, "SH_REQ_ADDR_" + num(t));
+        driveWord(l, slice(shq.q, 1 + W + 48 * t + 16, 32), *this, "SH_REQ_DATA_" + num(t));
+    }
     driveWord(l, ctl.at("COMPLETE"), *this, "DISPATCH");
     driveWord(l, cur.q, *this, "DISPATCH_WARP");
     driveWord(l, cw.at("PC"), *this, "DISPATCH_PC");

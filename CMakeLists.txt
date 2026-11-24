@@ -163,7 +163,11 @@ set(CORE_LOGIC_SOURCES
     src/modules/gpu/GpuLanes.cpp
     src/modules/gpu/GpuCore.cpp
     src/modules/gpu/GpuSubPartition.cpp
+    src/modules/gpu/GpuSharedMemory.cpp
+    src/modules/gpu/GpuL1.cpp
+    src/modules/gpu/GpuSm.cpp
     src/tests/GpuTests.cpp
+    src/tests/GpuMemoryTests.cpp
     src/gpu/GpuIsa.cpp
     src/gpu/GpuAssembler.cpp
     src/gpu/GpuLaneValue.cpp

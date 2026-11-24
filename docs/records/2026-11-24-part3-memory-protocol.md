@@ -1,6 +1,6 @@
 # Part III: the GPU memory protocol (numbered requests)
 
-Started: 2026-11-24. Status: open. Code state: `alpha` after stage 9
+Started: 2026-11-24. Status: closed (2026-11-24). Code state: `alpha` after stage 9
 ([stage 9 record](2026-11-24-part3-stage9-many-warps.md)).
 
 ## Summary
@@ -107,3 +107,40 @@ out of order, and checks that no tag is reused in flight. All pass
 571, 1,768, 605, 3,159 (3,752), 1,231, 1,734 (2,090). (Stage 9's memory
 answered after 0–2 waits; this one also refuses requests, so the numbers
 are close but not the same experiment.)
+
+## 2026-11-24 — The latency table (measured after the stage's commit)
+
+`GpuLatencyHidingTest` on `gpu.sub-partition.n8.w8.l4.r32` with compact
+children: `saxpy` over 64 threads (192 requests), the same work in blocks
+of 1, 2, 4 or 8 warps, memory answering each request a fixed number of
+cycles after taking it (cycles):
+
+| Tags | Latency | 1 warp per block | 2 | 4 | 8 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 20 | 5,544 | 5,332 | 5,286 | 5,263 |
+| 4 | 20 | 2,136 | 1,900 | 1,842 | 1,813 |
+| 16 | 20 | 1,528 | 1,164 | 1,114 | 1,098 |
+| 4 | 100 | 5,976 | 5,740 | 5,682 | 5,653 |
+| 16 | 100 | 2,808 | 2,124 | 2,074 | 2,058 |
+| 16 | 1 | 1,224 | 1,016 | 988 | 978 |
+
+(Stage 9, one request at a time: 4,963 to 5,112 at latency 20 and
+20,323 to 20,472 at 100.) With T tags about T requests overlap: at
+latency 100, 16 tags take 2,058 cycles instead of 20,323, ten times
+fewer, and at 16 tags the memory's latency costs about 1,100 cycles over
+the 978 of a nearly immediate memory. Warps now matter too: one warp per
+block cannot keep 16 requests going (2,808), two or more can (2,124 to
+2,058).
+
+The rows for `conv3x3_relu` with one tag were stopped after an hour of
+the run (they repeat stage 9's single request and take about 112,000
+cycles); that row was removed from the test. The rows for
+`conv3x3_relu` and `collatz_steps` with 16 tags were not run here.
+
+## 2026-11-24 — Closed
+
+The stage's subject is built and measured. The sub-partition's changed
+steps got their stored tables with stage 10's rewrite. Not run: the
+latency rows of `conv3x3_relu` and `collatz_steps` with 16 tags, the
+gate-level sub-partition, the full suite. Follow-up: the
+[stage 10 record](2026-11-24-part3-stage10-sm-memory.md).

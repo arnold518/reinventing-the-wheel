@@ -604,6 +604,7 @@ const std::vector<TestRegistryEntry>& getTestRegistry() {
         circuit::floating::test::appendFloatTests(entries);
         circuit::rv32f_test::appendRV32IMFTests(entries);
         circuit::gpu_test::appendGpuTests(entries);
+        circuit::gpu_test::appendGpuMemoryTests(entries);
         attachComponentMetadata(entries);
         attachNonComponentMetadata(entries);
         markVisualizable(entries);

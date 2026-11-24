@@ -119,16 +119,25 @@ inline size_t log2Exact(size_t n) {
 }
 
 
-// The DECODE step's outputs: what kind of instruction IR holds.
-inline Widths decodeOutputs() {
-    return bitWidths({"INT", "FP", "SLOW", "S2R", "SHFL", "VOTE", "XBAR", "LDC", "LOAD", "STORE", "MEM", "BRA", "EXIT", "SSY", "PBK",
+// The DECODE step's outputs: what kind of instruction IR holds. With
+// `shared` (stage 10's sub-partition), also SHARED_OP (LDS, STS) and
+// PORT_MEM (a load or store through the data port).
+inline Widths decodeOutputs(bool shared = false) {
+    Widths w = bitWidths({"INT", "FP", "SLOW", "S2R", "SHFL", "VOTE", "XBAR", "LDC", "LOAD", "STORE", "MEM", "BRA", "EXIT", "SSY", "PBK",
                    "SYNC", "BRK", "BAR", "CONTROL", "LOCAL_OP", "GENERIC_OP", "WRITES_PRED", "WRITES_RD", "RD_RZ", "RA_RZ", "RB_RZ",
                    "RC_RZ", "B_IMM", "B_CONST", "GUARDED", "U8", "S8", "U16", "S16", "UNKNOWN", "REG_BEYOND", "WIDE_MEM",
                    "CONST_BAD", "MUFU_BAD", "DECODE_FAULT"});
+    if (shared) {
+        w.push_back({"SHARED_OP", 1});
+        w.push_back({"PORT_MEM", 1});
+    }
+    return w;
 }
 
-inline StepBody decodeBody(size_t aw) {
-    return [aw](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+// With `shared`, LDS and STS are loads and stores of the shared window (32
+// bits only: another size is an access size not built, WIDE_MEM).
+inline StepBody decodeBody(size_t aw, bool shared = false) {
+    return [aw, shared](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             constantsFirst(g);
             const auto& I = in.at("IR");
             const auto opcode = slice(I, 0, 12), guardIdx = slice(I, 12, 3);
@@ -144,8 +153,8 @@ inline StepBody decodeBody(size_t aw) {
             const P isS2R = isOp(g, opcode, Op::S2R), isShfl = isOp(g, opcode, Op::SHFL), isVote = isOp(g, opcode, Op::VOTE);
             const P isXbar = anyOf(g, {isS2R, isShfl, isVote});
             const P isLdc = isOp(g, opcode, Op::LDC);
-            const P isLoad = anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD});
-            const P isStore = anyOp(g, opcode, {Op::STG, Op::STL, Op::ST});
+            const P isLoad = shared ? anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD, Op::LDS}) : anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD});
+            const P isStore = shared ? anyOp(g, opcode, {Op::STG, Op::STL, Op::ST, Op::STS}) : anyOp(g, opcode, {Op::STG, Op::STL, Op::ST});
             const P isMem = anyOf(g, {isLoad, isStore, isLdc});
             const P isBra = isOp(g, opcode, Op::BRA), isExit = isOp(g, opcode, Op::EXIT), isSsy = isOp(g, opcode, Op::SSY);
             const P isPbk = isOp(g, opcode, Op::PBK), isSync = isOp(g, opcode, Op::SYNC), isBrk = isOp(g, opcode, Op::BRK);
@@ -165,7 +174,13 @@ inline StepBody decodeBody(size_t aw) {
             const P rdBeyond = beyond(rd, rdRz), raBeyond = beyond(ra, raRz), rcBeyond = beyond(rc, rcRz), rbBeyond = beyond(rb, rbRz);
             const P regBeyond = anyOf(g, {rdBeyond, raBeyond, rcBeyond, g.land({bReg, rbBeyond})});
             const auto memSizeCode = slice(mods, 0, 3);
-            const P wideMem = g.land({isMem, g.lor({matches(g, memSizeCode, 5), matches(g, memSizeCode, 6)})});
+            P wideMem = g.land({isMem, g.lor({matches(g, memSizeCode, 5), matches(g, memSizeCode, 6)})});
+            P isSharedOp = nullptr;
+            if (shared) {
+                isSharedOp = anyOp(g, opcode, {Op::LDS, Op::STS});
+                const P notWord = g.inv(matches(g, memSizeCode, 4));
+                wideMem = g.lor({wideMem, g.land({isSharedOp, notWord})});
+            }
             const P constHigh = g.lor({anyOf(g, slice(bField, 16, 5)), anyOf(g, slice(bField, 9, 7))});
             const P constBad = g.land({bConst, constHigh});
             const auto mufuFn = slice(mods, 0, 4);
@@ -174,7 +189,7 @@ inline StepBody decodeBody(size_t aw) {
             const P unknown = g.inv(known);
             const P decodeFault = anyOf(g, {unknown, regBeyond, wideMem, constBad, mufuBad});
             const P alwaysTrue = g.land({matches(g, guardIdx, 7), g.inv(guardNeg)});
-            return {{"INT", {isInt}}, {"FP", {isFp}}, {"SLOW", {isSlow}}, {"S2R", {isS2R}}, {"SHFL", {isShfl}}, {"VOTE", {isVote}},
+            Signals out{{"INT", {isInt}}, {"FP", {isFp}}, {"SLOW", {isSlow}}, {"S2R", {isS2R}}, {"SHFL", {isShfl}}, {"VOTE", {isVote}},
                     {"XBAR", {isXbar}}, {"LDC", {isLdc}}, {"LOAD", {isLoad}}, {"STORE", {isStore}}, {"MEM", {isMem}},
                     {"BRA", {isBra}}, {"EXIT", {isExit}}, {"SSY", {isSsy}}, {"PBK", {isPbk}}, {"SYNC", {isSync}},
                     {"BRK", {isBrk}}, {"BAR", {isBar}}, {"CONTROL", {isControl}},
@@ -185,6 +200,11 @@ inline StepBody decodeBody(size_t aw) {
                     {"U16", {matches(g, memSizeCode, 2)}}, {"S16", {matches(g, memSizeCode, 3)}}, {"UNKNOWN", {unknown}},
                     {"REG_BEYOND", {regBeyond}}, {"WIDE_MEM", {wideMem}}, {"CONST_BAD", {constBad}}, {"MUFU_BAD", {mufuBad}},
                     {"DECODE_FAULT", {decodeFault}}};
+            if (shared) {
+                out.push_back({"SHARED_OP", {isSharedOp}});
+                out.push_back({"PORT_MEM", {g.land({isMem, g.inv(isSharedOp)})}});
+            }
+            return out;
         };
 }
 
@@ -423,6 +443,44 @@ inline StepBody selectBody(size_t count, std::vector<std::string> names) {
         }
         return out;
     };
+}
+
+// A queue of two registers: READY while the second is empty (from a register).
+struct Queue {
+    StateReg v0, v1, e0, e1;
+};
+inline Queue makeQueue(ComponentBuilder& b, Logic& l, const std::string& name, size_t width, P clk, P rst) {
+    return {stateReg(l, name + "0_VALID", 1, clk, rst), stateReg(l, name + "1_VALID", 1, clk, rst), heldReg(b, l, name + "0", width, clk, rst),
+            heldReg(b, l, name + "1", width, clk, rst)};
+}
+// `inValid`: an entry is offered; `consume`: the head leaves at this edge.
+inline void wireQueue(ComponentBuilder& b, Logic& l, const std::string& name, const Queue& q, P inValid, const V& incoming, P consume) {
+    const size_t width = incoming.size();
+    const auto s = step(b, l, name, "GpuQueue2",
+        {{"V0", q.v0.q}, {"V1", q.v1.q}, {"IN_VALID", {inValid}}, {"CONSUME", {consume}}, {"E1", q.e1.q}, {"INCOMING", incoming}},
+        {{"E0_LOAD", 1}, {"E0_D", width}, {"V0_NEXT", 1}, {"E1_LOAD", 1}, {"V1_NEXT", 1}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            auto f = [&](const char* n) { return in.at(n)[0]; };
+            const P rb0 = f("V0"), rb1 = f("V1");
+            const P arrive = g.land({f("IN_VALID"), g.inv(rb1)});
+            const P consume = g.land({f("CONSUME"), rb0});
+            const P fill = g.land({g.inv(rb0), arrive});
+            const P stays = g.land({rb0, g.inv(consume)});
+            const P refilled = g.land({consume, g.lor({rb1, arrive})});
+            const P e1Load = g.land({arrive, stays});
+            const P v1Next = g.lor({g.land({rb1, g.inv(consume)}), e1Load});
+            const auto e0D = choose(g, rb1, in.at("INCOMING"), in.at("E1"));
+            return {{"E0_LOAD", {g.lor({fill, consume})}}, {"E0_D", e0D}, {"V0_NEXT", {anyOf(g, {stays, refilled, fill})}},
+                    {"E1_LOAD", {e1Load}}, {"V1_NEXT", {v1Next}}};
+        },
+        "queue");
+    setEnable(l, q.e0, s.at("E0_LOAD")[0]);
+    setD(l, q.e0, s.at("E0_D"));
+    setEnable(l, q.e1, s.at("E1_LOAD")[0]);
+    setD(l, q.e1, incoming);
+    setD(l, q.v0, s.at("V0_NEXT"));
+    setD(l, q.v1, s.at("V1_NEXT"));
 }
 
 } // namespace circuit::gpu_hw::core_parts
