@@ -1,12 +1,22 @@
 #pragma once
 // The GPU hardware's registry tests (Part III stage 8).
 #include "tests/TestRegistry.hpp"
+
+#include <memory>
+#include <string>
 #include <vector>
+
+class IOComponent;
 
 namespace circuit::gpu_test {
 void appendGpuTests(std::vector<TestRegistryEntry>& entries);
 // Stage 10's memory units on their own (GpuMemoryTests.cpp).
 void appendGpuMemoryTests(std::vector<TestRegistryEntry>& entries);
+// Stage 12's whole programs on the GPU (GpuDeviceTests.cpp).
+void appendGpuDeviceTests(std::vector<TestRegistryEntry>& entries);
+// The first input of `root` that one of `outputs` depends on through parts
+// that are not registers, or "" (the register rule; GpuTests.cpp).
+std::string combinationalSource(const std::shared_ptr<IOComponent>& root, const std::vector<std::string>& outputs, size_t& walked);
 // The integer lane against the per-lane meaning, gates and compact
 // (`perOpcode` random vectors for each opcode). Throws on a difference.
 void integerLaneSweep(unsigned perOpcode);

@@ -330,6 +330,8 @@ nav:
       - 8.3. The SIMT Core: gpu/8.3.md
       - 8.4. Many Warps on a Sub-partition: gpu/8.4.md
       - 8.5. The Memory Path: gpu/8.5.md
+      - 8.6. The Full SM: gpu/8.6.md
+      - 8.7. The GPU: gpu/8.7.md
   - Blog:
       - blog/index.md
   - Simulator: visualizer.md

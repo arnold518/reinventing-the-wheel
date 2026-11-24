@@ -12,8 +12,9 @@ namespace {
 
 constexpr size_t SETS = 8, WAYS = 2, WORDS = 8, MSHRS = 4, WAITERS = 8, ENTRIES = 8, DTB = 4;
 constexpr size_t LINE_BITS = 27, TAG_BITS_L1 = 24; // a line: address bits 5-31; its tag: bits 8-31
-// A downstream request: tag 0-3, write 4, line 5, address 6-37, data 38-69, size 70-72, space 73-74, thread 75-84.
-constexpr size_t DQ_BITS = 85;
+// A downstream request: tag 0-3, write 4, line 5, address 6-37, data 38-69, size 70-72, space 73-74, thread 75-84,
+// atomic field 85-90.
+constexpr size_t DQ_BITS = 91;
 // A downstream answer: tag 0-3, data 4-35, beat 36-38, last 39.
 constexpr size_t MR_BITS = 40;
 
@@ -27,6 +28,7 @@ void l1Pins(IOComponent* p, size_t u) {
     wordPins(p, "REQ_SIZE", PinType::INPUT, 3);
     wordPins(p, "REQ_SPACE", PinType::INPUT, 2);
     wordPins(p, "REQ_THREAD", PinType::INPUT, 10);
+    wordPins(p, "REQ_ATOM", PinType::INPUT, 6);
     for (auto n : {"REQ_READY", "RSP_VALID"}) p->addPin(n, PinType::OUTPUT);
     wordPins(p, "RSP_TAG", PinType::OUTPUT, u);
     wordPins(p, "RSP_DATA", PinType::OUTPUT, 32);
@@ -37,6 +39,7 @@ void l1Pins(IOComponent* p, size_t u) {
     wordPins(p, "MREQ_SIZE", PinType::OUTPUT, 3);
     wordPins(p, "MREQ_SPACE", PinType::OUTPUT, 2);
     wordPins(p, "MREQ_THREAD", PinType::OUTPUT, 10);
+    wordPins(p, "MREQ_ATOM", PinType::OUTPUT, 6);
     for (auto n : {"MREQ_READY", "MRSP_VALID", "MRSP_LAST"}) p->addPin(n, PinType::INPUT);
     wordPins(p, "MRSP_TAG", PinType::INPUT, DTB);
     wordPins(p, "MRSP_DATA", PinType::INPUT, 32);
@@ -60,11 +63,12 @@ void GpuL1::buildInternals(ComponentBuilder& b) {
     const P reqValid = in1("REQ_VALID"), rspReady = in1("RSP_READY"), mreqReady = in1("MREQ_READY"), mrspValid = in1("MRSP_VALID");
     const auto incoming = concat(concat(concat(readWord(l, *this, "REQ_TAG", U), V{in1("REQ_WRITE")}), readWord(l, *this, "REQ_ADDR", 32)),
                                  concat(concat(readWord(l, *this, "REQ_DATA", 32), readWord(l, *this, "REQ_SIZE", 3)),
-                                        concat(readWord(l, *this, "REQ_SPACE", 2), readWord(l, *this, "REQ_THREAD", 10))));
+                                        concat(concat(readWord(l, *this, "REQ_SPACE", 2), readWord(l, *this, "REQ_THREAD", 10)),
+                                               readWord(l, *this, "REQ_ATOM", 6))));
     const auto mrIncoming = concat(concat(readWord(l, *this, "MRSP_TAG", DTB), readWord(l, *this, "MRSP_DATA", 32)),
                                    concat(readWord(l, *this, "MRSP_BEAT", 3), V{in1("MRSP_LAST")}));
-    // Fields of a request (U + 80 bits): tag, write, address, data, size, space, thread.
-    const size_t REQ_W = U + 80;
+    // Fields of a request (U + 86 bits): tag, write, address, data, size, space, thread, atomic field.
+    const size_t REQ_W = U + 86;
 
     // ---- state ----
     const Queue inq = makeQueue(b, l, "IN", REQ_W, clk, rst);
@@ -121,6 +125,7 @@ void GpuL1::buildInternals(ComponentBuilder& b) {
     const auto addr = slice(in0, U + 1, 32);
     const auto reqData = slice(in0, U + 33, 32), reqSize = slice(in0, U + 65, 3), reqSpace = slice(in0, U + 68, 2);
     const auto reqThread = slice(in0, U + 70, 10);
+    const auto reqAtom = slice(in0, U + 80, 6);
     const auto& mr0 = mrq.e0.q;
     const auto mrTag = slice(mr0, 0, DTB), mrData = slice(mr0, 4, 32), mrBeat = slice(mr0, 36, 3);
     const P mrLast = mr0[39];
@@ -287,10 +292,11 @@ void GpuL1::buildInternals(ComponentBuilder& b) {
     V eValidBits;
     for (size_t e = 0; e < ENTRIES; ++e) eValidBits.push_back(eValid[e].q[0]);
     Widths decideOut = bitWidths({"G_ANSWER", "G_PASS", "G_HIT", "ATTACH", "ALLOC", "STORE", "LOCAL", "CONSUME_IN", "SEND", "MR_POP",
-                                  "MR_FILL", "FILL_LAST", "STORE_HIT", "DQ_VALID_NEXT", "RSP_VALID_NEXT", "RSP_LOAD"});
+                                  "MR_FILL", "FILL_LAST", "STORE_HIT", "DQ_VALID_NEXT", "RSP_VALID_NEXT", "RSP_LOAD", "ATOMIC_HIT"});
     decideOut.push_back({"ENTRY", 3});
     const auto dec = step(b, l, "DECIDE", "GpuL1Decide",
-        {{"IN_VALID", inq.v0.q}, {"WRITE", {reqWrite}}, {"SPACE", reqSpace}, {"HIT", {LK("HIT")}}, {"VICTIM_OK", {LK("VICTIM_OK")}},
+        {{"IN_VALID", inq.v0.q}, {"WRITE", {reqWrite}}, {"ATOMIC", {reqAtom[4]}}, {"SPACE", reqSpace}, {"HIT", {LK("HIT")}},
+         {"VICTIM_OK", {LK("VICTIM_OK")}},
          {"MATCH", {MT("MATCH")}}, {"ROOM", {MT("ROOM")}}, {"ANY_FREE", {MT("ANY_FREE")}}, {"LINE_BUSY", {MT("LINE_BUSY")}},
          {"ANSWER_ANY", {PK("ANY")}}, {"MR_VALID", mrq.v0.q}, {"MR_TAG", mrTag}, {"MR_LAST", {mrLast}}, {"RSP_VALID", rspValid.q}, {"RSP_READY", {rspReady}},
          {"DQ_VALID", dqValid.q}, {"MREQ_READY", {mreqReady}}, {"ENTRY_VALID", eValidBits}},
@@ -316,8 +322,10 @@ void GpuL1::buildInternals(ComponentBuilder& b) {
             const P inValid = f("IN_VALID"), write = f("WRITE");
             const P local = matches(g, in.at("SPACE"), 1);
             const P global = g.inv(local);
-            const P gload = g.land({g.land({inValid, global}), g.inv(write)});
-            const P gstore = g.land({g.land({inValid, global}), write});
+            // A global atomic takes the store's path (it writes memory) and drops the line.
+            const P atomic = f("ATOMIC");
+            const P gload = g.land({g.land({inValid, global}), g.inv(g.lor({write, atomic}))});
+            const P gstore = g.land({g.land({inValid, global}), g.lor({write, atomic})});
             const P hit = f("HIT");
             const P rspForHit = g.land({rspFree, g.inv(g.lor({gAnswer, gPass}))});
             const P gHit = g.land({g.land({gload, hit}), rspForHit});
@@ -336,7 +344,7 @@ void GpuL1::buildInternals(ComponentBuilder& b) {
             return {{"G_ANSWER", {gAnswer}}, {"G_PASS", {gPass}}, {"G_HIT", {gHit}}, {"ATTACH", {attach}}, {"ALLOC", {alloc}},
                     {"STORE", {store}}, {"LOCAL", {localOk}}, {"CONSUME_IN", {consumeIn}}, {"SEND", {send}},
                     {"MR_POP", {g.lor({mrFill, gPass})}}, {"MR_FILL", {mrFill}}, {"FILL_LAST", {g.land({mrFill, f("MR_LAST")})}},
-                    {"STORE_HIT", {g.land({store, hit})}},
+                    {"STORE_HIT", {g.land({g.land({store, hit}), g.inv(atomic)})}}, {"ATOMIC_HIT", {g.land({g.land({store, hit}), atomic})}},
                     {"DQ_VALID_NEXT", {g.lor({send, stays})}}, {"RSP_VALID_NEXT", {g.lor({rspLoad, rspStays})}}, {"RSP_LOAD", {rspLoad}},
                     {"ENTRY", entry}};
         });
@@ -347,7 +355,7 @@ void GpuL1::buildInternals(ComponentBuilder& b) {
     // ---- DOWN_REQUEST: the downstream request register ----
     const auto down = step(b, l, "DOWN_REQUEST", "GpuL1DownRequest",
         {{"ALLOC", {DC("ALLOC")}}, {"FREE_INDEX", match.at("FREE_INDEX")}, {"ENTRY", dec.at("ENTRY")}, {"WRITE", {reqWrite}}, {"ADDR", addr},
-         {"DATA", reqData}, {"SIZE", reqSize}, {"SPACE", reqSpace}, {"THREAD", reqThread}},
+         {"DATA", reqData}, {"SIZE", reqSize}, {"SPACE", reqSpace}, {"THREAD", reqThread}, {"ATOM", reqAtom}},
         {{"DQ", DQ_BITS}},
         [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             constantsFirst(g);
@@ -363,8 +371,10 @@ void GpuL1::buildInternals(ComponentBuilder& b) {
             const auto a = choose(g, alloc, in.at("ADDR"), lineAddr);
             const auto four = constantBits(g, 4, 3); // a fill reads whole words
             const auto size = choose(g, alloc, in.at("SIZE"), four);
+            const auto zeroAtom = constantBits(g, 0, 6);
+            const auto atom = choose(g, alloc, in.at("ATOM"), zeroAtom);
             const auto dq = concat(concat(concat(tag, V{write, alloc}), concat(a, in.at("DATA"))),
-                                   concat(concat(size, in.at("SPACE")), in.at("THREAD")));
+                                   concat(concat(concat(size, in.at("SPACE")), in.at("THREAD")), atom));
             return {{"DQ", dq}};
         });
     setEnable(l, dq, DC("SEND"));
@@ -575,7 +585,8 @@ void GpuL1::buildInternals(ComponentBuilder& b) {
     for (size_t s = 0; s < SETS; ++s) {
         const std::string n = "_" + num(s);
         Signals in{{"ME", constantBits(l, s, 3)}, {"ADDR_SET", slice(addr, 5, 3)}, {"ALLOC", {DC("ALLOC")}}, {"VICTIM", look.at("VICTIM")},
-                   {"HIT", {DC("G_HIT")}}, {"STORE_HIT", {DC("STORE_HIT")}}, {"HIT_WAY", {LK("HIT_WAY")}}, {"FILL_LAST", {fillLast}},
+                   {"HIT", {DC("G_HIT")}}, {"STORE_HIT", {DC("STORE_HIT")}}, {"ATOMIC_HIT", {DC("ATOMIC_HIT")}}, {"HIT_WAY", {LK("HIT_WAY")}},
+                   {"FILL_LAST", {fillLast}},
                    {"FILL_SET", slice(fillInfo.at("LINE"), 0, 3)}, {"FILL_WAY", fillInfo.at("WAY")}, {"LRU", lruReg[s].q}};
         for (size_t w = 0; w < WAYS; ++w) {
             in.push_back({"VALID_" + num(w), validReg[s][w].q});
@@ -617,7 +628,10 @@ void GpuL1::buildInternals(ComponentBuilder& b) {
                         const P freed = g.land({lastAnswer, matches(g, in.at("ANSWER_M"), m)});
                         freedHere.push_back(g.land({freed, g.land({sameSet, sameWay})}));
                     }
-                    V valid = choose(g, evict, in.at("VALID_" + std::to_string(w)), V{g.bit(false)});
+                    // An atomic drops the line it hits (memory holds the new word).
+                    const P hitWayIs = w ? f("HIT_WAY") : g.inv(f("HIT_WAY"));
+                    const P dropped = g.land({g.land({f("ATOMIC_HIT"), here}), hitWayIs});
+                    V valid = choose(g, g.lor({evict, dropped}), in.at("VALID_" + std::to_string(w)), V{g.bit(false)});
                     valid = choose(g, filled, valid, V{g.bit(true)});
                     V reserved = choose(g, anyOf(g, freedHere), in.at("RESERVED_" + std::to_string(w)), V{g.bit(false)});
                     reserved = choose(g, evict, reserved, V{g.bit(true)});
@@ -671,6 +685,7 @@ void GpuL1::buildInternals(ComponentBuilder& b) {
     driveWord(l, slice(dq.q, 70, 3), *this, "MREQ_SIZE");
     driveWord(l, slice(dq.q, 73, 2), *this, "MREQ_SPACE");
     driveWord(l, slice(dq.q, 75, 10), *this, "MREQ_THREAD");
+    driveWord(l, slice(dq.q, 85, 6), *this, "MREQ_ATOM");
     const P mrReady = l.inv(mrq.v1.q[0]);
     driveWord(l, {mrReady}, *this, "MRSP_READY");
     driveWord(l, hits.q, *this, "HITS");

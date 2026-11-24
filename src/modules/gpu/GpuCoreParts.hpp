@@ -130,6 +130,11 @@ inline Widths decodeOutputs(bool shared = false) {
     if (shared) {
         w.push_back({"SHARED_OP", 1});
         w.push_back({"PORT_MEM", 1});
+        // Stage 11: atomics. ATOM: operation (bits 0-3), atomic (4), signed (5);
+        // SIZE_CODE: the access size (32 bits for an atomic).
+        w.push_back({"ATOMIC", 1});
+        w.push_back({"ATOM", 6});
+        w.push_back({"SIZE_CODE", 3});
     }
     return w;
 }
@@ -153,8 +158,10 @@ inline StepBody decodeBody(size_t aw, bool shared = false) {
             const P isS2R = isOp(g, opcode, Op::S2R), isShfl = isOp(g, opcode, Op::SHFL), isVote = isOp(g, opcode, Op::VOTE);
             const P isXbar = anyOf(g, {isS2R, isShfl, isVote});
             const P isLdc = isOp(g, opcode, Op::LDC);
-            const P isLoad = shared ? anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD, Op::LDS}) : anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD});
-            const P isStore = shared ? anyOp(g, opcode, {Op::STG, Op::STL, Op::ST, Op::STS}) : anyOp(g, opcode, {Op::STG, Op::STL, Op::ST});
+            // With `shared`, ATOMG and ATOMS are loads (they return the old word) and RED a store.
+            const P isLoad = shared ? anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD, Op::LDS, Op::ATOMG, Op::ATOMS})
+                                    : anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD});
+            const P isStore = shared ? anyOp(g, opcode, {Op::STG, Op::STL, Op::ST, Op::STS, Op::RED}) : anyOp(g, opcode, {Op::STG, Op::STL, Op::ST});
             const P isMem = anyOf(g, {isLoad, isStore, isLdc});
             const P isBra = isOp(g, opcode, Op::BRA), isExit = isOp(g, opcode, Op::EXIT), isSsy = isOp(g, opcode, Op::SSY);
             const P isPbk = isOp(g, opcode, Op::PBK), isSync = isOp(g, opcode, Op::SYNC), isBrk = isOp(g, opcode, Op::BRK);
@@ -173,18 +180,33 @@ inline StepBody decodeBody(size_t aw, bool shared = false) {
             };
             const P rdBeyond = beyond(rd, rdRz), raBeyond = beyond(ra, raRz), rcBeyond = beyond(rc, rcRz), rbBeyond = beyond(rb, rbRz);
             const P regBeyond = anyOf(g, {rdBeyond, raBeyond, rcBeyond, g.land({bReg, rbBeyond})});
-            const auto memSizeCode = slice(mods, 0, 3);
+            auto memSizeCode = slice(mods, 0, 3);
+            P isAtomic = nullptr, atomBad = nullptr;
+            if (shared) {
+                // An atomic's modifiers are its operation and type; it is 32 bits wide.
+                isAtomic = anyOp(g, opcode, {Op::ATOMG, Op::ATOMS, Op::RED});
+                const auto atomOp = slice(mods, 0, 4), atomType = slice(mods, 4, 3);
+                const P typeOk = g.lor({matches(g, atomType, 0), matches(g, atomType, 1)});
+                const P opHigh = g.land({atomOp[3], anyOf(g, slice(atomOp, 0, 3))}); // 9 (CAS) and above
+                atomBad = g.land({isAtomic, g.lor({g.inv(typeOk), opHigh})});
+                const auto word = constantBits(g, 4, 3);
+                memSizeCode = choose(g, isAtomic, memSizeCode, word);
+            }
             P wideMem = g.land({isMem, g.lor({matches(g, memSizeCode, 5), matches(g, memSizeCode, 6)})});
             P isSharedOp = nullptr;
             if (shared) {
-                isSharedOp = anyOp(g, opcode, {Op::LDS, Op::STS});
+                isSharedOp = anyOp(g, opcode, {Op::LDS, Op::STS, Op::ATOMS});
                 const P notWord = g.inv(matches(g, memSizeCode, 4));
                 wideMem = g.lor({wideMem, g.land({isSharedOp, notWord})});
+                wideMem = g.lor({wideMem, atomBad});
             }
             const P constHigh = g.lor({anyOf(g, slice(bField, 16, 5)), anyOf(g, slice(bField, 9, 7))});
             const P constBad = g.land({bConst, constHigh});
             const auto mufuFn = slice(mods, 0, 4);
-            const P mufuKnown = g.lor({matches(g, mufuFn, 4), matches(g, mufuFn, 8)});
+            // RCP and SQRT; with `shared` (stage 11's special-function unit) also EX2, LG2 and RSQ.
+            const P mufuKnown = shared ? anyOf(g, {matches(g, mufuFn, 4), matches(g, mufuFn, 8), matches(g, mufuFn, 2), matches(g, mufuFn, 3),
+                                                   matches(g, mufuFn, 5)})
+                                       : g.lor({matches(g, mufuFn, 4), matches(g, mufuFn, 8)});
             const P mufuBad = g.land({isOp(g, opcode, Op::MUFU), g.inv(mufuKnown)});
             const P unknown = g.inv(known);
             const P decodeFault = anyOf(g, {unknown, regBeyond, wideMem, constBad, mufuBad});
@@ -203,6 +225,10 @@ inline StepBody decodeBody(size_t aw, bool shared = false) {
             if (shared) {
                 out.push_back({"SHARED_OP", {isSharedOp}});
                 out.push_back({"PORT_MEM", {g.land({isMem, g.inv(isSharedOp)})}});
+                out.push_back({"ATOMIC", {isAtomic}});
+                const P isSigned = matches(g, slice(mods, 4, 3), 1);
+                out.push_back({"ATOM", concat(slice(mods, 0, 4), V{isAtomic, isSigned})});
+                out.push_back({"SIZE_CODE", memSizeCode});
             }
             return out;
         };
@@ -481,6 +507,37 @@ inline void wireQueue(ComponentBuilder& b, Logic& l, const std::string& name, co
     setD(l, q.e1, incoming);
     setD(l, q.v0, s.at("V0_NEXT"));
     setD(l, q.v1, s.at("V1_NEXT"));
+}
+
+
+// ---- atomics (stage 11) ----
+// The value an atomic writes, from the word before it (`old`) and the
+// thread's operand (`v`): op 0 ADD, 1 MIN, 2 MAX, 3 INC, 4 DEC, 5 AND, 6 OR,
+// 7 XOR, 8 EXCH (the reference simulator's meaning for U32 and S32; MIN and
+// MAX compare signed when `isSigned`).
+inline V atomicResult(Logic& g, const V& op, P isSigned, const V& old, const V& v) {
+    const auto sum = add(g, old, v);
+    // Unsigned order: old >= v exactly when old − v does not borrow.
+    const P oldAtLeast = subtractWide(g, old, v).second;
+    // Signed order: the same with the sign bits flipped.
+    V oldFlip = old, vFlip = v;
+    oldFlip[31] = g.inv(old[31]);
+    vFlip[31] = g.inv(v[31]);
+    const P oldAtLeastSigned = subtractWide(g, oldFlip, vFlip).second;
+    const P atLeast = choose(g, isSigned, V{oldAtLeast}, V{oldAtLeastSigned})[0];
+    const auto minimum = choose(g, atLeast, old, v);
+    const auto maximum = choose(g, atLeast, v, old);
+    const auto oldPlus = increment(g, old);
+    const auto zero = constantBits(g, 0, 32);
+    const auto inc = choose(g, oldAtLeast, oldPlus, zero);                // old >= v ? 0 : old + 1
+    const P oldZero = g.inv(anyOf(g, old));
+    const P oldAbove = g.land({oldAtLeast, g.inv(same(g, old, v))});      // old > v
+    const auto oldMinus = slice(subtractWide(g, old, constantBits(g, 1, 32)).first, 0, 32);
+    const auto dec = choose(g, g.lor({oldZero, oldAbove}), oldMinus, v); // (old == 0 || old > v) ? v : old − 1
+    const auto andV = andWords(g, old, v);
+    const auto orV = orWords(g, old, v);
+    const auto xorV = gateWords(g, GateKind::Xor, old, v);
+    return select(g, {sum, minimum, maximum, inc, dec, andV, orV, xorV, v}, op);
 }
 
 } // namespace circuit::gpu_hw::core_parts

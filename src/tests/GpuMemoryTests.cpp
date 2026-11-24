@@ -9,10 +9,14 @@
 #include "components/selection/StandardProfiles.hpp"
 #include "modules/gpu/GpuL1.hpp"
 #include "modules/gpu/GpuSharedMemory.hpp"
+#include "modules/gpu/GpuSfu.hpp"
+#include "gpu/GpuIsa.hpp"
+#include "gpu/GpuLaneValue.hpp"
 #include "tests/AcceleratorTests.hpp"
 #include "tests/TestHelpers.hpp"
 
 #include <array>
+#include <bit>
 #include <cstring>
 #include <iostream>
 #include <map>
@@ -64,33 +68,57 @@ void tick(Rig& rig) {
     }
 }
 
+// An atomic as the reference simulator does it (U32 and S32; op 0 ADD ... 8 EXCH).
+uint32_t atomicModel(unsigned op, bool isSigned, uint32_t old, uint32_t v) {
+    switch (op) {
+    case 0: return old + v;
+    case 1: return isSigned ? uint32_t(std::min(int32_t(old), int32_t(v))) : std::min(old, v);
+    case 2: return isSigned ? uint32_t(std::max(int32_t(old), int32_t(v))) : std::max(old, v);
+    case 3: return old >= v ? 0 : old + 1;
+    case 4: return (old == 0 || old > v) ? v : old - 1;
+    case 5: return old & v;
+    case 6: return old | v;
+    case 7: return old ^ v;
+    default: return v;
+    }
+}
+
 // ---- the shared memory ----
 
 // Random warp-wide requests; some with every thread in one bank (the worst
 // conflict), some broadcasting one word. Each answer and each request's
 // cycle count are checked against a model of the banks.
-void sharedMemoryCheck(size_t W, const std::string& level, unsigned requests) {
-    const auto made = memoryRig(families::gpuSharedMemory(W), level);
+// Atomic requests (every operation, U32 and S32) are applied one thread at a
+// time per word in thread order, each answered with the word before its update.
+void sharedMemoryCheck(size_t W, size_t K, const std::string& level, unsigned requests) {
+    const auto made = memoryRig(families::gpuSharedMemory(W, K), level);
     Rig& rig = *made;
     std::mt19937 rng(11);
-    std::vector<uint32_t> model(256, 0);
+    const uint32_t words = 256 * uint32_t(K);
+    std::vector<uint32_t> model(words, 0);
+    unsigned atomics = 0;
     rig.drive({{"RST", 1}, {"REQ_VALID", 0}});
     tick(rig);
     rig.drive({{"RST", 0}});
     unsigned conflicted = 0;
     for (unsigned n = 0; n < requests; ++n) {
         const unsigned kind = rng() % 4;
-        const bool write = n < 8 || rng() % 3 == 0;
+        const bool atomic = n >= 8 && rng() % 4 == 0;
+        const bool write = !atomic && (n < 8 || rng() % 3 == 0);
+        const unsigned op = rng() % 9;
+        const bool isSigned = rng() % 2;
+        atomics += atomic;
         const uint64_t mask = n < 8 ? (uint64_t(1) << W) - 1 : rng() & ((uint64_t(1) << W) - 1);
         std::vector<uint32_t> word(W), data(W);
-        const uint32_t base = rng() % 256;
+        const uint32_t base = rng() % words;
         for (size_t t = 0; t < W; ++t) {
-            if (kind == 0) word[t] = (base + 32 * uint32_t(t)) % 256;  // one bank, different rows
-            else if (kind == 1) word[t] = base;                       // one word for all
-            else word[t] = rng() % 256;
-            data[t] = rng();
+            if (kind == 0) word[t] = (base + 32 * uint32_t(t)) % words; // one bank, different rows
+            else if (kind == 1) word[t] = base;                         // one word for all
+            else word[t] = rng() % words;
+            data[t] = rng() % 7 == 0 ? rng() % 5 : rng();
         }
-        std::map<std::string, uint64_t> in{{"REQ_VALID", 1}, {"REQ_WRITE", write}, {"REQ_MASK", mask}};
+        const uint64_t atomField = atomic ? (op | 16u | (isSigned ? 32u : 0u)) : 0;
+        std::map<std::string, uint64_t> in{{"REQ_VALID", 1}, {"REQ_WRITE", write}, {"REQ_ATOM", atomField}, {"REQ_MASK", mask}};
         for (size_t t = 0; t < W; ++t) {
             in["REQ_ADDR_" + std::to_string(t)] = 4 * word[t];
             in["REQ_DATA_" + std::to_string(t)] = data[t];
@@ -104,30 +132,40 @@ void sharedMemoryCheck(size_t W, const std::string& level, unsigned requests) {
             require(++waited < 64, "shared memory: no answer");
             tick(rig);
         }
-        // The model: a bank serves one word per cycle; the cycles are its busiest bank's distinct words.
+        // The model: a bank serves one word per cycle, so the cycles are its busiest bank's distinct words; an atomic
+        // request serves one thread per cycle (one atomic unit), so the cycles are its threads.
         std::map<uint32_t, std::set<uint32_t>> perBank;
+        std::map<uint32_t, size_t> threadsPerBank;
         for (size_t t = 0; t < W; ++t)
-            if (mask >> t & 1) perBank[word[t] % 32].insert(word[t]);
+            if (mask >> t & 1) {
+                perBank[word[t] % 32].insert(word[t]);
+                ++threadsPerBank[word[t] % 32];
+            }
         size_t cycles = 1;
-        for (const auto& [bank, words] : perBank) cycles = std::max(cycles, words.size());
+        for (const auto& [bank, ws] : perBank) cycles = std::max(cycles, ws.size());
+        if (atomic) cycles = std::max<size_t>(1, std::popcount(mask));
         if (cycles > 1) ++conflicted;
         require(rig.out("CONFLICT_CYCLES") == cycles, "shared memory: " + std::to_string(rig.out("CONFLICT_CYCLES")) + " cycles, the model " +
                                                           std::to_string(cycles));
         for (size_t t = 0; t < W; ++t) {
             if (!(mask >> t & 1)) continue;
-            if (write) model[word[t]] = data[t]; // in thread order: the highest thread wins
+            if (atomic) {
+                require(rig.out("RSP_DATA_" + std::to_string(t)) == model[word[t]], "shared memory: an atomic answered a wrong old word");
+                model[word[t]] = atomicModel(op, isSigned, model[word[t]], data[t]);
+            } else if (write) model[word[t]] = data[t]; // in thread order: the highest thread wins
             else require(rig.out("RSP_DATA_" + std::to_string(t)) == model[word[t]], "shared memory: thread " + std::to_string(t) + " read a wrong word");
         }
         tick(rig);
     }
     require(rig.out("FAULT") == 0, "shared memory: a fault without a bad address");
     // A misaligned address faults.
-    rig.drive({{"REQ_VALID", 1}, {"REQ_WRITE", 0}, {"REQ_MASK", 1}, {"REQ_ADDR_0", 6}});
+    rig.drive({{"REQ_VALID", 1}, {"REQ_WRITE", 0}, {"REQ_ATOM", 0}, {"REQ_MASK", 1}, {"REQ_ADDR_0", 6}});
     tick(rig);
     rig.drive({{"REQ_VALID", 0}});
     tick(rig);
     require(rig.out("FAULT") == 1, "shared memory: no fault for a misaligned address");
-    std::cout << "GpuSharedMemory<" << W << "> " << level << ": " << requests << " requests, " << conflicted << " with bank conflicts\n";
+    std::cout << "GpuSharedMemory<" << W << "," << K << "> " << level << ": " << requests << " requests (" << atomics << " atomic), " << conflicted
+              << " taking more than one cycle\n";
 }
 
 // ---- the L1 ----
@@ -144,7 +182,7 @@ void l1Check(const std::string& level, unsigned requests) {
     std::vector<uint8_t> golden(4096, 0), memory(4096, 0);
     for (size_t i = 0; i < golden.size(); ++i) golden[i] = memory[i] = uint8_t(rng());
     std::map<size_t, std::vector<uint8_t>> local, localMemory;
-    rig.drive({{"RST", 1}, {"REQ_VALID", 0}, {"RSP_READY", 0}, {"MREQ_READY", 0}, {"MRSP_VALID", 0}});
+    rig.drive({{"RST", 1}, {"REQ_VALID", 0}, {"RSP_READY", 0}, {"MREQ_READY", 0}, {"MRSP_VALID", 0}, {"REQ_ATOM", 0}});
     tick(rig);
     rig.drive({{"RST", 0}});
     struct Want {
@@ -173,9 +211,11 @@ void l1Check(const std::string& level, unsigned requests) {
             const unsigned bytes = sizeCode == 0 ? 1 : sizeCode == 2 ? 2 : 4;
             const uint32_t addr = (rng() % 2048) & ~(bytes - 1); // four times the cache: lines are evicted
             const bool isLocal = rng() % 8 == 0;
-            const bool write = rng() % 3 == 0;
-            offer = {{"REQ_VALID", 1}, {"REQ_TAG", tag}, {"REQ_WRITE", write}, {"REQ_ADDR", addr}, {"REQ_DATA", rng()}, {"REQ_SIZE", sizeCode},
-                     {"REQ_SPACE", isLocal ? 1 : 0}, {"REQ_THREAD", rng() % 4}};
+            const bool atomic = !isLocal && rng() % 8 == 0;
+            const bool write = !atomic && rng() % 3 == 0;
+            const uint64_t atomField = atomic ? (rng() % 9) | 16u | (rng() % 2 ? 32u : 0u) : 0;
+            offer = {{"REQ_VALID", 1}, {"REQ_TAG", tag}, {"REQ_WRITE", write}, {"REQ_ADDR", atomic ? addr & ~3u : addr}, {"REQ_DATA", rng()},
+                     {"REQ_SIZE", atomic ? 4 : sizeCode}, {"REQ_SPACE", isLocal ? 1 : 0}, {"REQ_THREAD", rng() % 4}, {"REQ_ATOM", atomField}};
             offering = true;
         }
         if (offering) rig.drive(offer);
@@ -203,12 +243,17 @@ void l1Check(const std::string& level, unsigned requests) {
             const unsigned sizeCode = unsigned(offer["REQ_SIZE"]);
             const unsigned bytes = sizeCode == 0 ? 1 : sizeCode == 2 ? 2 : 4;
             const bool write = offer["REQ_WRITE"] != 0, isLocal = offer["REQ_SPACE"] == 1;
+            const uint64_t atom = offer["REQ_ATOM"];
             auto& space = isLocal ? local[size_t(offer["REQ_THREAD"])] : golden;
             if (space.size() < 4096) space.resize(4096, 0);
             uint32_t value = 0;
-            if (write) std::memcpy(&space[addr], &offer["REQ_DATA"], bytes);
+            if (atom >> 4 & 1) {
+                std::memcpy(&value, &space[addr], 4);
+                const uint32_t v = atomicModel(unsigned(atom & 15), (atom >> 5 & 1) != 0, value, uint32_t(offer["REQ_DATA"]));
+                std::memcpy(&space[addr], &v, 4);
+            } else if (write) std::memcpy(&space[addr], &offer["REQ_DATA"], bytes);
             else std::memcpy(&value, &space[addr], bytes);
-            inFlight[tag] = {!write, value, bytes};
+            inFlight[tag] = {!write, value, (atom >> 4 & 1) ? 4u : bytes};
             offering = false;
             ++issued;
         }
@@ -231,7 +276,12 @@ void l1Check(const std::string& level, unsigned requests) {
                 auto& space = isLocal ? localMemory[size_t(rig.out("MREQ_THREAD"))] : memory;
                 if (space.size() < 4096) space.resize(4096, 0);
                 uint32_t w = 0;
-                if (rig.out("MREQ_WRITE")) {
+                const uint64_t atom = rig.out("MREQ_ATOM");
+                if (atom >> 4 & 1) {
+                    std::memcpy(&w, &space[addr], 4);
+                    const uint32_t v = atomicModel(unsigned(atom & 15), (atom >> 5 & 1) != 0, w, uint32_t(rig.out("MREQ_DATA")));
+                    std::memcpy(&space[addr], &v, 4);
+                } else if (rig.out("MREQ_WRITE")) {
                     const uint32_t v = uint32_t(rig.out("MREQ_DATA"));
                     std::memcpy(&space[addr], &v, bytes);
                 } else {
@@ -267,16 +317,69 @@ void l1Check(const std::string& level, unsigned requests) {
               << rig.out("MISSES") << " misses, " << rig.out("FILLS") << " line fills\n";
 }
 
+// ---- the special-function unit ----
+
+// MUFU.EX2, LG2 and RSQ of random and special inputs, with -B and |B|: every
+// result against the instruction's meaning (gpu::laneValue, which uses the
+// rule of GpuSpecialFunction.hpp).
+void sfuCheck(const std::string& level, unsigned operations) {
+    const auto made = memoryRig(families::gpuSfu(), level);
+    Rig& rig = *made;
+    std::mt19937 rng(31);
+    rig.drive({{"RST", 1}, {"START", 0}, {"TAKE", 0}, {"OPCODE", uint64_t(gpu::Op::MUFU)}, {"A", 0}});
+    tick(rig);
+    rig.drive({{"RST", 0}});
+    const uint32_t special[] = {0, 0x80000000u, 0x3f800000u, 0xbf800000u, 0x7f800000u, 0xff800000u, 0x7fc00000u, 0x00000001u, 0x00800000u,
+                                0x42fe0000u, 0x43000000u, 0xc3150000u, 0xc3160000u, 0x40000000u, 0x40800000u, 0x3f000000u, 0x7f7fffffu};
+    unsigned checked = 0;
+    for (unsigned n = 0; n < operations; ++n) {
+        const unsigned fn = std::array<unsigned, 3>{2, 3, 5}[n % 3];
+        uint32_t b = n / 3 < std::size(special) ? special[n / 3] : uint32_t(rng());
+        if (n % 5 == 4) b = (b & 0x807fffffu) | uint32_t(120 + rng() % 16) << 23; // near 1
+        const bool neg = rng() % 4 == 0, absolute = rng() % 4 == 0;
+        gpu::Instruction in;
+        in.op = gpu::Op::MUFU;
+        in.modifiers = fn | (neg ? 1u << 5 : 0) | (absolute ? 1u << 6 : 0);
+        const uint32_t want = gpu::laneValue(in, 0, b, 0, false, false, false).value;
+        rig.drive({{"MODS", in.modifiers}, {"B", b}, {"START", 1}});
+        tick(rig);
+        rig.drive({{"START", 0}});
+        require(rig.out("DONE") == 1, "SFU: no DONE one edge after START");
+        if (rig.out("Y") != want) {
+            std::ostringstream e;
+            e << "SFU " << level << ": MUFU fn " << fn << " of 0x" << std::hex << b << (neg ? " (-B)" : "") << (absolute ? " (|B|)" : "") << " gave 0x"
+              << rig.out("Y") << ", the rule 0x" << want;
+            throw std::runtime_error(e.str());
+        }
+        rig.drive({{"TAKE", 1}});
+        tick(rig);
+        rig.drive({{"TAKE", 0}});
+        require(rig.out("DONE") == 0, "SFU: DONE held after TAKE");
+        ++checked;
+    }
+    std::cout << "GpuSfu " << level << ": " << checked << " operations equal to the rule\n";
+}
+
 } // namespace
 
 void appendGpuMemoryTests(std::vector<TestRegistryEntry>& entries) {
     entries.push_back({"GpuSharedMemoryTest", "GpuSharedMemoryTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] {
             return std::make_unique<MemoryCheck>("GpuSharedMemoryTest", [] {
-                sharedMemoryCheck(4, "gates", 40);
-                sharedMemoryCheck(4, "compact", 200);
-                sharedMemoryCheck(8, "compact", 200);
-                sharedMemoryCheck(8, "block", 200);
+                sharedMemoryCheck(4, 1, "gates", 40);
+                sharedMemoryCheck(4, 1, "compact", 200);
+                sharedMemoryCheck(8, 1, "compact", 200);
+                sharedMemoryCheck(8, 1, "block", 200);
+                sharedMemoryCheck(8, 2, "compact", 200);
+            });
+        },
+        false});
+    entries.push_back({"GpuSfuTest", "GpuSfuTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
+        [] {
+            return std::make_unique<MemoryCheck>("GpuSfuTest", [] {
+                sfuCheck("gates", 300);
+                sfuCheck("compact", 3000);
+                sfuCheck("block", 600);
             });
         },
         false});

@@ -324,11 +324,23 @@ work state changes. Keep dated decisions and validation results in
 ## In progress
 
 - [Part III stage 11: the full SM](records/2026-11-24-part3-stage11-full-sm.md)
-  (open, 2026-11-24): four sub-partitions on one SM (port and shared
-  multiplexers, the block barrier across them), atomics, the
-  special-function unit's `RSQ`/`EX2`/`LG2`, and tensor cores on a
-  32-thread sub-partition (the `wmma` mapping). Planned. The owner's goal
-  (2026-11-24): stages 9 to 12 in order.
+  (open, 2026-11-24): built and tested except the tensor cores (site
+  § 8.6): four sub-partitions on one SM with the block barrier across
+  them, atomics (shared in the shared memory, global at the memory side),
+  the special-function unit (`EX2`, `LG2`, `RSQ` by table and segment);
+  `histogram256` and `matmul_tiled` match the reference simulator on the
+  full SM. Open: tensor cores (designed, not built; `wmma_gemm` refused),
+  the other kernels on the full SM, the step tables.
+- [Part III stage 12: the GPU](records/2026-11-24-part3-stage12-gpu.md)
+  (open, 2026-11-24): `GpuDevice` (site § 8.7): a command processor with
+  the block dispatcher and copy engine, two SMs, a crossbar, two L2
+  slices and two memory controllers; three whole CUDA programs (copies,
+  launches over both SMs, atomics from both, two launches in a row) leave
+  host memory equal to the reference simulator's. Simplifications in the
+  record: register commands, instruction ports, a write-through L2, no
+  local memory on the device, the host runtime in C++. Open: the step
+  tables, the host as the RV32 CPU, the full suite. The owner's goal
+  (2026-11-24, "proceed until 12") reached stage 12.
 - [The Block fidelity and the GPU core in the visualizer](records/2026-11-22-block-fidelity.md)
   (open, 2026-11-22): Block is a preset (Gate, Logic, Visual, Block,
   Compact): Logic plus every named step as one compiled part. The GPU

@@ -166,8 +166,17 @@ set(CORE_LOGIC_SOURCES
     src/modules/gpu/GpuSharedMemory.cpp
     src/modules/gpu/GpuL1.cpp
     src/modules/gpu/GpuSm.cpp
+    src/modules/gpu/GpuPortMux.cpp
+    src/modules/gpu/GpuSharedMux.cpp
+    src/modules/gpu/GpuSfu.cpp
+    src/modules/gpu/GpuCrossbar.cpp
+    src/modules/gpu/GpuL2.cpp
+    src/modules/gpu/GpuMemoryController.cpp
+    src/modules/gpu/GpuCommandProcessor.cpp
+    src/modules/gpu/GpuDevice.cpp
     src/tests/GpuTests.cpp
     src/tests/GpuMemoryTests.cpp
+    src/tests/GpuDeviceTests.cpp
     src/gpu/GpuIsa.cpp
     src/gpu/GpuAssembler.cpp
     src/gpu/GpuLaneValue.cpp

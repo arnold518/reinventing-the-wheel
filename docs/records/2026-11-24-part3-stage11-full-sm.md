@@ -62,3 +62,66 @@ The tensor cores are built on a 32-thread sub-partition: an `HMMA` step
 a `wmma.mma` is) on Part II's 4 × 4 × 4 tensor core, the translator's
 `wmma` mapping, the reference simulator's `HMMA`, and `wmma_gemm` run
 against it.
+
+## 2026-11-24 — Built
+
+**Code.** `GpuPortMux` (`gpu.port-mux.p4.u4`), `GpuSharedMux`
+(`gpu.shared-mux.p4.w8`), `GpuSfu` (`gpu.unit.sfu`) and its rule
+(`include/gpu/GpuSpecialFunction.hpp`); `GpuSm` takes 1 or 4
+sub-partitions (`gpu.sm.p4.n8.w8.l4.r32.t16.k2`; the stage-10 instances
+become `gpu.sm.p1....k1`, with their pins numbered per sub-partition);
+the sub-partition gains `SP_INDEX`/`SP_SHIFT` (launch numbering, block
+thread and warp numbers), the barrier handshake (`BAR_QUIET`, `BAR_ANY`,
+`BAR_GO`, `BAR_LOCAL`), atomics (decode: `ATOMG`/`ATOMS` as loads, `RED`
+as a store, the atomic field on both ports, the size forced to 32 bits)
+and the special-function unit beside its slow unit. The shared memory
+takes its size as a parameter (2 KB) and runs atomics through one atomic
+unit; the L1 passes global atomics on and drops the line it holds. The
+atomic operation's gates have one owner (`atomicResult` in
+`GpuCoreParts.hpp`).
+
+Decided while building (mine):
+
+- **One atomic unit in the shared memory.** A first version put one in
+  every bank; the gate-level unit then needed more than 1.5 GB to build.
+  One unit serving one thread per cycle (the lowest pending first) keeps
+  thread order per word and fits.
+- **Global atomics at the memory side.** The L1 passes them on; in this
+  stage the test memory applies them, in stage 12 the memory controller.
+- **The special-function unit's precision is ours.** A table of 64
+  segments (RSQ 128) with linear interpolation, about 16 bits
+  (`EX2` worst 1.5e-5 relative, `LG2` 4.5e-5 absolute, `RSQ` 2.3e-5
+  relative over 200,000 random inputs). The reference simulator now uses
+  the same rule for `EX2`, `LG2` and `RSQ` (it rounded the host's double
+  result before); `SIN`/`COS` stay a fault in hardware.
+- **Atomic old values are not compared.** The word an atomic returns
+  depends on the order in which warps reach it, which the hardware does
+  not share with the reference simulator; final-register checks skip a
+  register last written by an atomic (GPU memory is compared).
+- **A step's word is at most 128 bits** (two pins). The shared
+  multiplexer's 399-bit request is chosen in 64-bit pieces.
+
+**Tests.** `GpuSfuTest` (new): 300 operations at gates, 3,000 compact,
+600 at Block, equal to the rule (255 s). `GpuSharedMemoryTest` with
+atomic requests (every operation, U32 and S32) and the 2 KB instance:
+passes (144 s; gates 850 MB). `GpuL1Test` with global atomics: passes.
+`GpuSubPartitionTest` (`barrier_neighbour`) and `GpuSmTest` (`block_sum`)
+after the changes: same cycles as before. `GpuFullSmTest` (new, label
+`slow`): `histogram256` (two blocks of 256 threads; shared and global
+atomics, `BAR.SYNC` across the four sub-partitions) passes: 2,336 warp
+instructions, 3,965 cycles (603 s, 663 MB).
+
+## 2026-11-24 — The rest of the tests
+
+`GpuFullSmTest`'s `matmul_tiled` (2 × 2 blocks of 16 × 16 threads,
+20 × 20 floats, two 16 × 16 tiles in the 2 KB shared memory) passes:
+25,360 warp instructions, 52,210 cycles, 680 memory requests (280 line
+fills); 7,081 s, 664 MB. The full `GpuSubPartitionTest` (gates rule
+check, Block and compact at W 4, compact at W 8, every kernel) passes
+after the sub-partition's changes (3,110 s, 746 MB). The other kernels of
+stage 10 were not run on the four-sub-partition SM (`GpuFullSmTest` with
+no filter runs them; at these speeds about 4 h more).
+
+**Tensor cores: deferred** (mine, under the goal's time). The design
+above stands; nothing of it is built. `wmma_gemm` is still refused by
+the translator, which names this stage.

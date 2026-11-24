@@ -1,5 +1,5 @@
 #pragma once
-// The SM's shared memory (Part III stage 10; the stage 10 record): 1 KB in
+// The SM's shared memory (Part III stages 10 and 11): K KB in
 // 32 banks of 4-byte words (word w in bank w mod 32, as Volta's), with one
 // warp-wide port. Each cycle every bank serves one word: all pending threads
 // that want that word (a read is broadcast, of a write the highest thread
@@ -7,7 +7,11 @@
 // for later cycles (a bank conflict).
 //
 // Pins (W threads):
-//   in:  CLK, RST, REQ_VALID, REQ_WRITE, REQ_MASK[W] (the threads that
+// An atomic request (stage 11, REQ_ATOM bit 4) goes through the one atomic
+// unit: one thread per cycle, in thread order, each answered with the word
+// before its update.
+//
+//   in:  CLK, RST, REQ_VALID, REQ_WRITE, REQ_ATOM[6], REQ_MASK[W] (the threads that
 //        access), REQ_ADDR_t[16] (thread t's byte address in the shared
 //        window), REQ_DATA_t[32] (its store data)
 //   out: REQ_READY, RSP_VALID (one cycle: every thread served; the loaded
@@ -25,22 +29,22 @@ namespace circuit::gpu_hw {
 
 class GpuSharedMemory : public IOComponent {
 public:
-    GpuSharedMemory(std::string name, size_t threads);
+    GpuSharedMemory(std::string name, size_t threads, size_t kilobytes);
     const char* getTypeName() const override { return type_.c_str(); }
     void buildInternals(ComponentBuilder&) override;
 private:
-    size_t threads_;
+    size_t threads_, kilobytes_;
     std::string type_;
 };
 
 void sharedMemoryPins(IOComponent* p, size_t threads);
+inline constexpr size_t SHARED_BANKS = 32;
 // The SM's memory units (shared memory, L1) in the catalog.
 void registerGpuMemoryParts(ComponentCatalog& catalog);
-inline constexpr size_t SHARED_BYTES = 1024, SHARED_BANKS = 32;
 
 } // namespace circuit::gpu_hw
 
 namespace circuit::families {
-// Instances: 4 and 8 threads.
-const ComponentFamily& gpuSharedMemory(size_t threads);
+// Instances: 4 threads 1 KB, 8 threads 1 KB and 2 KB.
+const ComponentFamily& gpuSharedMemory(size_t threads, size_t kilobytes = 1);
 }

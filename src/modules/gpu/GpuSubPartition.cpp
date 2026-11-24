@@ -3,6 +3,7 @@
 #include "GpuCoreParts.hpp"
 #include "components/selection/FamilyRegistration.hpp"
 #include "modules/gpu/GpuLanes.hpp"
+#include "modules/gpu/GpuSfu.hpp"
 
 #include <map>
 
@@ -25,14 +26,18 @@ constexpr size_t HI = 64; // the instruction's high half starts at bit 64
 constexpr size_t TAG_BITS = 4;
 // The load/store unit's instruction slots: instructions whose requests are not all answered.
 constexpr size_t SLOTS = 2;
-// The request register: address 0-31, data 32-63, tag 64-67, write 68, size 69-71, space 72-73, thread 74-83.
-constexpr size_t RQ_BITS = 84;
+// The request register: address 0-31, data 32-63, tag 64-67, write 68, size 69-71, space 72-73, thread 74-83,
+// atomic field 84-89 (operation 0-3, atomic 4, signed 5; stage 11).
+constexpr size_t RQ_BITS = 90;
 
 } // namespace
 
 void subPartitionPins(IOComponent* p, size_t warps, size_t threads) {
     const size_t nw = std::max<size_t>(1, log2Exact(warps));
-    for (auto n : {"CLK", "RST", "LAUNCH"}) p->addPin(n, PinType::INPUT);
+    for (auto n : {"CLK", "RST", "LAUNCH", "BAR_LOCAL", "BAR_GO"}) p->addPin(n, PinType::INPUT);
+    // Stage 11: which of the SM's sub-partitions this is, and log2 of how many.
+    wordPins(p, "SP_INDEX", PinType::INPUT, 2);
+    wordPins(p, "SP_SHIFT", PinType::INPUT, 2);
     for (auto n : {"CTAID_X", "CTAID_Y", "CTAID_Z"}) wordPins(p, n, PinType::INPUT, 32);
     p->addPin("CONST_WE", PinType::INPUT);
     wordPins(p, "CONST_ADDR", PinType::INPUT, 7);
@@ -52,8 +57,10 @@ void subPartitionPins(IOComponent* p, size_t warps, size_t threads) {
     wordPins(p, "REQ_SIZE", PinType::OUTPUT, 3);
     wordPins(p, "REQ_SPACE", PinType::OUTPUT, 2);
     wordPins(p, "REQ_THREAD", PinType::OUTPUT, 10);
+    wordPins(p, "REQ_ATOM", PinType::OUTPUT, 6);
     p->addPin("DISPATCH", PinType::OUTPUT);
-    wordPins(p, "DISPATCH_WARP", PinType::OUTPUT, nw);
+    wordPins(p, "DISPATCH_WARP", PinType::OUTPUT, nw + 2); // the block's warp number
+    for (auto n : {"BAR_QUIET", "BAR_ANY"}) p->addPin(n, PinType::OUTPUT);
     wordPins(p, "DISPATCH_PC", PinType::OUTPUT, 32);
     wordPins(p, "DISPATCH_EXEC", PinType::OUTPUT, threads);
     for (auto n : {"DONE", "ERROR"}) p->addPin(n, PinType::OUTPUT);
@@ -65,6 +72,7 @@ void subPartitionPins(IOComponent* p, size_t warps, size_t threads) {
     for (auto n : {"SH_REQ_READY", "SH_RSP_VALID", "SH_FAULT"}) p->addPin(n, PinType::INPUT);
     for (size_t t = 0; t < threads; ++t) wordPins(p, "SH_RSP_DATA_" + std::to_string(t), PinType::INPUT, 32);
     for (auto n : {"SH_REQ_VALID", "SH_REQ_WRITE"}) p->addPin(n, PinType::OUTPUT);
+    wordPins(p, "SH_REQ_ATOM", PinType::OUTPUT, 6);
     wordPins(p, "SH_REQ_MASK", PinType::OUTPUT, threads);
     for (size_t t = 0; t < threads; ++t) {
         wordPins(p, "SH_REQ_ADDR_" + std::to_string(t), PinType::OUTPUT, 16);
@@ -99,6 +107,10 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     const P clk = readWord(l, *this, "CLK", 1)[0];
     const P rst = readWord(l, *this, "RST", 1)[0];
     const P launchPin = readWord(l, *this, "LAUNCH", 1)[0];
+    const P barLocal = readWord(l, *this, "BAR_LOCAL", 1)[0];
+    const P barGo = readWord(l, *this, "BAR_GO", 1)[0];
+    const auto spIndex = readWord(l, *this, "SP_INDEX", 2);
+    const auto spShift = readWord(l, *this, "SP_SHIFT", 2);
     const V ctaid[3] = {readWord(l, *this, "CTAID_X", 32), readWord(l, *this, "CTAID_Y", 32), readWord(l, *this, "CTAID_Z", 32)};
     const P constWe = readWord(l, *this, "CONST_WE", 1)[0];
     const auto constAddr = readWord(l, *this, "CONST_ADDR", 7);
@@ -175,7 +187,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     // The shared-memory path: 0 to send, 1 waiting for the answer, 2 writing it back.
     auto shState = stateReg(l, "SH_STATE", 2, clk, rst);
     auto shqValid = stateReg(l, "SHQ_VALID", 1, clk, rst);
-    auto shq = heldReg(b, l, "SHQ", 1 + W + 48 * W, clk, rst); // write, mask, then each thread's address and data
+    auto shq = heldReg(b, l, "SHQ", 7 + W + 48 * W, clk, rst); // write, atomic field, mask, then each thread's address and data
     auto slowBusy = stateReg(l, "SLOW_BUSY", 1, clk, rst);
     auto slowPhase = stateReg(l, "SLOW_PHASE", 1, clk, rst); // 0 starting a thread, 1 waiting for its result
     auto slowWarp = stateReg(l, "SLOW_WARP", nw, clk, rst);
@@ -311,7 +323,8 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
                 const P done = matches(g, ws, W_DONE);
                 return {{"RUNNING", {run}}, {"NEEDS_POP", {matches(g, ws, W_POP)}}, {"AT_BAR", {matches(g, ws, W_BAR)}},
                         {"FINISHED", {g.lor({off, done})}}, {"READY", {readyNow}},
-                        {"IS_MEM", {anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD, Op::STG, Op::STL, Op::ST, Op::LDC, Op::LDS, Op::STS})}},
+                        {"IS_MEM", {anyOp(g, opcode, {Op::LDG, Op::LDL, Op::LD, Op::STG, Op::STL, Op::ST, Op::LDC, Op::LDS, Op::STS, Op::ATOMG,
+                                                     Op::ATOMS, Op::RED})}},
                         {"IS_SLOW", {anyOp(g, opcode, {Op::FDIV, Op::FSQRT, Op::MUFU, Op::I2F, Op::F2I})}}};
             },
             "warp");
@@ -326,14 +339,14 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     }
 
     // ---- SCHEDULE: the warp issued, the warp fetched, the block barrier ----
-    Widths schedOut = bitWidths({"ISSUE", "ISSUE_INST", "PICK_POP", "FETCH", "BAR_RELEASE", "ALL_DONE"});
+    Widths schedOut = bitWidths({"ISSUE", "ISSUE_INST", "PICK_POP", "FETCH", "BAR_RELEASE", "ALL_DONE", "BAR_QUIET", "BAR_ANY"});
     for (auto [n, w] : std::initializer_list<std::pair<const char*, size_t>>{{"PICK", nw}, {"FETCH_WARP", nw}, {"ISSUE_HERE", N}, {"FETCH_HERE", N}})
         schedOut.push_back({n, w});
     const auto sched = step(b, l, "SCHEDULE", "GpuSpScheduler",
         {{"READY", ready}, {"NEEDS_POP", needsPop}, {"IS_MEM", isMemW}, {"IS_SLOW", isSlowW}, {"RUNNING", running}, {"AT_BAR", atBar},
          {"FINISHED", finished}, {"IBUF_VALID", ibvBits}, {"CUR_IS", st.at("CUR_IS")}, {"LSU_BUSY", lsuBusy.q}, {"SLOT_BUSY", slotBusyBits},
          {"SLOW_BUSY", slowBusy.q}, {"LAST", lastWarp.q}, {"LAST_YIELD", lastYield.q}, {"FETCH_PTR", fetchPtr.q},
-         {"D_FREE", {S("D_FREE")}}, {"G_RUN", {S("G_RUN")}}},
+         {"D_FREE", {S("D_FREE")}}, {"G_RUN", {S("G_RUN")}}, {"BAR_LOCAL", {barLocal}}, {"BAR_GO", {barGo}}},
         schedOut,
         [N, nw](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             constantsFirst(g);
@@ -386,11 +399,16 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
             // BAR.SYNC: released when no warp is still running toward it.
             const P anyRunning = anyOf(g, in.at("RUNNING"));
             const P anyPop = anyOf(g, in.at("NEEDS_POP"));
-            const P release = g.land({anyOf(g, in.at("AT_BAR")), g.inv(g.lor({anyRunning, anyPop}))});
+            // A sub-partition alone releases on its own; on an SM of several the SM decides (BAR_GO).
+            const P quiet = g.inv(g.lor({anyRunning, anyPop}));
+            const P anyParked = anyOf(g, in.at("AT_BAR"));
+            const P localRelease = g.land({anyParked, quiet});
+            const P release = choose(g, f("BAR_LOCAL"), V{f("BAR_GO")}, V{localRelease})[0];
             const P unitsIdle = g.inv(anyOf(g, {lsuBusy, slowBusy, anyOf(g, in.at("SLOT_BUSY"))}));
             const P allDone = g.land({g.land({run, allOf(g, in.at("FINISHED"))}), g.land({free, unitsIdle})});
             return {{"ISSUE", {issue}}, {"ISSUE_INST", {g.land({issue, g.inv(pickPop)})}}, {"PICK_POP", {pickPop}}, {"FETCH", {fetch}},
-                    {"BAR_RELEASE", {release}}, {"ALL_DONE", {allDone}}, {"PICK", pick}, {"FETCH_WARP", fw},
+                    {"BAR_RELEASE", {release}}, {"ALL_DONE", {allDone}}, {"BAR_QUIET", {quiet}}, {"BAR_ANY", {anyParked}}, {"PICK", pick},
+                    {"FETCH_WARP", fw},
                     {"ISSUE_HERE", issueHere}, {"FETCH_HERE", fetchHere}};
         });
     auto K = [&](const char* name) { return sched.at(name)[0]; };
@@ -981,12 +999,13 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     for (size_t k = 0; k < T; ++k) tagValidBits.push_back(tagValid[k].q[0]);
 
     // ---- LSU_SEND: the served thread's request enters the request register with the lowest free tag ----
-    Widths sendOut = bitWidths({"SEND", "RQ_VALID_NEXT", "WRITES"});
+    Widths sendOut = bitWidths({"SEND", "RQ_VALID_NEXT", "WRITES", "WRITE_BIT"});
     sendOut.push_back({"TAG", TAG_BITS});
     sendOut.push_back({"ALLOC", T});
     const auto send = step(b, l, "LSU_SEND", "GpuSpLsuSend",
         {{"REQUEST", mem.at("REQUEST")}, {"FAULT", mem.at("FAULT")}, {"RQ_VALID", rqValid.q}, {"REQ_READY", {reqReady}},
-         {"TAG_VALID", tagValidBits}, {"LOAD", {LD("LOAD")}}, {"WRITES_RD", {LD("WRITES_RD")}}, {"RD_RZ", {LD("RD_RZ")}}},
+         {"TAG_VALID", tagValidBits}, {"LOAD", {LD("LOAD")}}, {"WRITES_RD", {LD("WRITES_RD")}}, {"RD_RZ", {LD("RD_RZ")}},
+         {"WRITE", mem.at("WRITE")}, {"ATOMIC", {LD("ATOMIC")}}},
         sendOut,
         [T](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             constantsFirst(g);
@@ -1006,13 +1025,34 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
             for (size_t k = 0; k < T; ++k) alloc.push_back(g.land({send, matches(g, tag, k)}));
             const P stays = g.land({rqValid, g.inv(ready)});
             const P writes = g.land({in.at("LOAD")[0], g.land({in.at("WRITES_RD")[0], g.inv(in.at("RD_RZ")[0])})});
-            return {{"SEND", {send}}, {"RQ_VALID_NEXT", {g.lor({send, stays})}}, {"WRITES", {writes}}, {"TAG", tag}, {"ALLOC", alloc}};
+            const P writeBit = g.land({in.at("WRITE")[0], g.inv(in.at("ATOMIC")[0])});
+            return {{"SEND", {send}}, {"RQ_VALID_NEXT", {g.lor({send, stays})}}, {"WRITES", {writes}}, {"WRITE_BIT", {writeBit}}, {"TAG", tag},
+                    {"ALLOC", alloc}};
         });
     const P sending = send.at("SEND")[0];
-    const auto blockThread = widen(l, concat(slice(lsuThread.q, 0, tw), slice(lsuWarp.q, 0, log2Exact(N))), 10);
+    // ---- WARP_NUMBER: the block's warp and thread numbers (warp g of the block is warp g / P of sub-partition g mod P) ----
+    const auto numbers = step(b, l, "WARP_NUMBER", "GpuSpWarpNumber",
+        {{"CUR", cur.q}, {"LSU_WARP", lsuWarp.q}, {"LSU_THREAD", slice(lsuThread.q, 0, tw)}, {"SP_INDEX", spIndex}, {"SP_SHIFT", spShift}},
+        {{"DISPATCH_WARP", nw + 2}, {"BLOCK_THREAD", 10}},
+        [nw](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            const auto& spi = in.at("SP_INDEX");
+            const auto& sps = in.at("SP_SHIFT");
+            auto global = [&](const V& warp) {
+                const auto s0 = widen(g, warp, nw + 2);
+                const auto s1 = widen(g, concat(slice(spi, 0, 1), warp), nw + 2);
+                const auto s2 = concat(spi, warp);
+                V r = choose(g, sps[0], s0, s1);
+                r = choose(g, sps[1], r, s2);
+                return r;
+            };
+            const auto thread = concat(in.at("LSU_THREAD"), global(in.at("LSU_WARP")));
+            return {{"DISPATCH_WARP", global(in.at("CUR"))}, {"BLOCK_THREAD", widen(g, slice(thread, 0, std::min<size_t>(10, thread.size())), 10)}};
+        });
+    const auto blockThread = numbers.at("BLOCK_THREAD");
     const V spaceBits{mem.at("LOCAL")[0], l.bit(false)};
-    const auto rqD = concat(concat(concat(mem.at("ADDR"), lsuServed.at("Y")), concat(send.at("TAG"), mem.at("WRITE"))),
-                            concat(concat(memSizeCode, spaceBits), blockThread));
+    const auto rqD = concat(concat(concat(mem.at("ADDR"), lsuServed.at("Y")), concat(send.at("TAG"), send.at("WRITE_BIT"))),
+                            concat(concat(concat(lsuDec.at("SIZE_CODE"), spaceBits), blockThread), lsuDec.at("ATOM")));
     setEnable(l, rq, sending);
     setD(l, rq, rqD);
     setD(l, rqValid, send.at("RQ_VALID_NEXT"));
@@ -1078,8 +1118,29 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     wireWord(l, slice(slowIr.q, 86, gpu::MODIFIER_BITS), slow, "MODS");
     wireWord(l, slowServed.at("X"), slow, "A");
     wireWord(l, slowServed.at("Y"), slow, "B");
-    const P slowDone = partWord(l, slow, "DONE", 1)[0];
-    const auto slowY = partWord(l, slow, "Y", 32);
+    // The special-function unit beside it (stage 11): MUFU.EX2, LG2 and RSQ.
+    auto sfu = part(b, circuit::families::gpuSfu(), "SFU");
+    l.wire(clk, sfu->getInputPin("CLK"));
+    l.wire(rst, sfu->getInputPin("RST"));
+    wireWord(l, slice(slowIr.q, 0, 12), sfu, "OPCODE");
+    wireWord(l, slice(slowIr.q, 86, gpu::MODIFIER_BITS), sfu, "MODS");
+    wireWord(l, slowServed.at("X"), sfu, "A");
+    wireWord(l, slowServed.at("Y"), sfu, "B");
+    const auto special = step(b, l, "SPECIAL_ROUTE", "GpuSpSpecialRoute",
+        {{"OPCODE", slice(slowIr.q, 0, 12)}, {"FN", slice(slowIr.q, 86, 4)}, {"SLOW_DONE", partWord(l, slow, "DONE", 1)},
+         {"SLOW_Y", partWord(l, slow, "Y", 32)}, {"SFU_DONE", partWord(l, sfu, "DONE", 1)}, {"SFU_Y", partWord(l, sfu, "Y", 32)}},
+        {{"IS_SFU", 1}, {"DONE", 1}, {"Y", 32}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            const auto& fnc = in.at("FN");
+            const P mufu = isOp(g, in.at("OPCODE"), Op::MUFU);
+            const P table = anyOf(g, {matches(g, fnc, 2), matches(g, fnc, 3), matches(g, fnc, 5)});
+            const P isSfu = g.land({mufu, table});
+            const P done = choose(g, isSfu, in.at("SLOW_DONE"), in.at("SFU_DONE"))[0];
+            return {{"IS_SFU", {isSfu}}, {"DONE", {done}}, {"Y", choose(g, isSfu, in.at("SLOW_Y"), in.at("SFU_Y"))}};
+        });
+    const P slowDone = special.at("DONE")[0];
+    const auto slowY = special.at("Y");
 
     // ---- WRITE_ARBITER: one write port per bank; the datapath first, then the load/store unit, then the slow unit ----
     Signals arbIn{{"DP_MASK", dpMask}, {"DP_RD", slice(rd, 0, aw)}, {"CUR", cur.q}, {"LSU_WREQ", lsuWrite.at("WREQ")},
@@ -1315,6 +1376,8 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     setD(l, shState, lsuCtl.at("SH_STATE_NEXT"));
     // The shared request register: the port's outputs come from it alone.
     V shqD{LD("STORE")};
+    const auto& atomField = lsuDec.at("ATOM");
+    shqD.insert(shqD.end(), atomField.begin(), atomField.end());
     shqD.insert(shqD.end(), lsuExec.q.begin(), lsuExec.q.end());
     for (size_t t = 0; t < W; ++t) {
         const auto& a = shAddr.at("ADDR_" + num(t));
@@ -1412,8 +1475,17 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
             advance = g.lor({skip, unitTake});
             return {{"PHASE_SET", {start}}, {"PHASE_CLEAR", {unitTake}}, {"START", {start}}, {"UNIT_TAKE", {unitTake}}};
         });
-    wireWord(l, slowCtl.at("START"), slow, "START");
+    const auto startRoute = step(b, l, "SPECIAL_START", "GpuSpSpecialStart", {{"START", slowCtl.at("START")}, {"IS_SFU", special.at("IS_SFU")}},
+        {{"SLOW", 1}, {"SFU", 1}},
+        [](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+            constantsFirst(g);
+            const P start = in.at("START")[0], isSfu = in.at("IS_SFU")[0];
+            return {{"SLOW", {g.land({start, g.inv(isSfu)})}}, {"SFU", {g.land({start, isSfu})}}};
+        });
+    wireWord(l, startRoute.at("SLOW"), slow, "START");
+    wireWord(l, startRoute.at("SFU"), sfu, "START");
     wireWord(l, slowCtl.at("UNIT_TAKE"), slow, "TAKE");
+    wireWord(l, slowCtl.at("UNIT_TAKE"), sfu, "TAKE");
     for (auto [r, name] : std::initializer_list<std::pair<const StateReg*, const char*>>{
              {&lsuBusy, "BUSY_NEXT"}, {&lsuPhase, "PHASE_NEXT"}, {&lsuThread, "THREAD_NEXT"}, {&lsuWarp, "WARP_NEXT"}, {&lsuExec, "EXEC_NEXT"}})
         setD(l, *r, lsuCtl.at(name));
@@ -1441,27 +1513,48 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     const auto global = step(b, l, "GLOBAL", "GpuSpGlobal",
         {{"G_IDLE", {S("G_IDLE")}}, {"G_LAUNCH", {S("G_LAUNCH")}}, {"G_RUN", {S("G_RUN")}}, {"G_FAULT", {S("G_FAULT")}},
          {"GSTATE", gstate.q}, {"LAUNCH", {launchPin}}, {"INDEX", launchIdx.q}, {"TID", launchTid.q}, {"END", launchEnd.q},
-         {"BX", constWords[0]}, {"BY", constWords[1]}, {"BZ", constWords[2]}, {"ALL_DONE", {K("ALL_DONE")}},
+         {"BX", constWords[0]}, {"BY", constWords[1]}, {"BZ", constWords[2]}, {"ALL_DONE", {K("ALL_DONE")}}, {"SP_INDEX", spIndex},
+         {"SP_SHIFT", spShift},
          {"CTL_FAULT", {C("FAULT")}}, {"MEM_FAULT", mem.at("FAULT")}, {"LDC_FAULT", mem.at("LDC_FAULT")}, {"SH_FAULT", {shFault}},
          {"CAUSE", cause.q},
          {"CAUSE_NOW", ctl.at("CAUSE_NOW")}, {"D_NEXT", ctl.at("DSTATE_NEXT")}, {"ISSUE", {K("ISSUE")}},
          {"PICK", sched.at("PICK")}, {"PICK_POP", {K("PICK_POP")}}, {"PICK_YIELD", {picked[HI + 45]}}, {"CUR", cur.q},
          {"LAST", lastWarp.q}, {"LAST_YIELD", lastYield.q}, {"FETCH", {K("FETCH")}}, {"FETCH_WARP", sched.at("FETCH_WARP")},
          {"FETCH_PTR", fetchPtr.q}},
-        {{"GSTATE_NEXT", 3}, {"INDEX_NEXT", 11}, {"TID_NEXT", TID_BITS}, {"END_NEXT", 1}, {"LAUNCH_WRITE", 1}, {"LAUNCH_DONE", 1},
+        {{"GSTATE_NEXT", 3}, {"INDEX_NEXT", 11}, {"TID_NEXT", TID_BITS}, {"END_NEXT", 1}, {"LAUNCH_WRITE", 1}, {"LAUNCH_DONE", 1}, {"LOCAL_INDEX", 11},
          {"CAUSE_NEXT", 10}, {"DSTATE_NEXT", 2}, {"CUR_NEXT", nw}, {"LAST_NEXT", nw}, {"YIELD_NEXT", 1},
          {"FETCH_PTR_NEXT", nw}},
-        [N, W](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
+        [N, W, tw](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             constantsFirst(g);
             auto f = [&](const char* name) { return in.at(name)[0]; };
             const P idle = f("G_IDLE"), launching = f("G_LAUNCH"), run = f("G_RUN"), inFault = f("G_FAULT");
+            const auto& spi = in.at("SP_INDEX");
+            const auto& sps = in.at("SP_SHIFT");
             const auto& index = in.at("INDEX");
             const auto& tid = in.at("TID");
             const P end = f("END");
             // Launch: one thread per cycle, tid.x fastest.
             const P begin = g.land({idle, f("LAUNCH")});
-            const P full = matches(g, index, N * W);
-            const P write = g.land({launching, g.land({g.inv(end), g.inv(full)})});
+            // The block's threads are walked in order; thread i is lane i mod W of the block's warp
+            // g = i / W, which runs on sub-partition g mod P as its warp g / P (P = 2^SP_SHIFT).
+            const P full0 = matches(g, index, N * W), full1 = matches(g, index, 2 * N * W), full2 = matches(g, index, 4 * N * W);
+            V fullV = choose(g, sps[0], V{full0}, V{full1});
+            fullV = choose(g, sps[1], fullV, V{full2});
+            const P full = fullV[0];
+            const P walking = g.land({launching, g.land({g.inv(end), g.inv(full)})});
+            const P mine1 = same(g, slice(index, tw, 1), slice(spi, 0, 1));
+            const P mine2 = same(g, slice(index, tw, 2), spi);
+            V mineV = choose(g, sps[0], V{g.bit(true)}, V{mine1});
+            mineV = choose(g, sps[1], mineV, V{mine2});
+            const P write = g.land({walking, mineV[0]});
+            auto local = [&](size_t shift) {
+                const auto lane = slice(index, 0, tw);
+                const auto warp = slice(index, tw + shift, 11 - tw - shift);
+                return widen(g, concat(lane, warp), 11);
+            };
+            const auto local0 = local(0), local1 = local(1), local2 = local(2);
+            V localIndex = choose(g, sps[0], local0, local1);
+            localIndex = choose(g, sps[1], localIndex, local2);
             const auto x = slice(tid, 0, TID_X_BITS), y = slice(tid, TID_X_BITS, TID_Y_BITS);
             const auto z = slice(tid, TID_X_BITS + TID_Y_BITS, TID_Z_BITS);
             auto wraps = [&](const V& v, const V& bound) {
@@ -1482,13 +1575,13 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
             const P endNow = g.land({xyWrap, zWrap});
             const auto advanced = concat(concat(nx, ny), nz);
             const auto zeroTid = constantBits(g, 0, TID_BITS);
-            V nextTid = choose(g, write, tid, advanced);
+            V nextTid = choose(g, walking, tid, advanced);
             nextTid = choose(g, begin, nextTid, zeroTid);
             const auto indexUp = increment(g, index);
             const auto zeroIndex = constantBits(g, 0, 11);
-            V nextIndex = choose(g, write, index, indexUp);
+            V nextIndex = choose(g, walking, index, indexUp);
             nextIndex = choose(g, begin, nextIndex, zeroIndex);
-            V nextEnd = choose(g, write, V{end}, V{endNow});
+            V nextEnd = choose(g, walking, V{end}, V{endNow});
             nextEnd = choose(g, begin, nextEnd, V{g.bit(false)});
             const P tooBig = g.land({g.land({launching, full}), g.inv(end)});
             const P launchDone = g.land({g.land({launching, g.lor({end, full})}), g.inv(tooBig)});
@@ -1522,7 +1615,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
             const auto fetchNext = increment(g, in.at("FETCH_WARP"));
             const auto nextPtr = choose(g, f("FETCH"), in.at("FETCH_PTR"), fetchNext);
             return {{"GSTATE_NEXT", nextG}, {"INDEX_NEXT", nextIndex}, {"TID_NEXT", nextTid}, {"END_NEXT", nextEnd},
-                    {"LAUNCH_WRITE", {write}}, {"LAUNCH_DONE", {launchDone}}, {"CAUSE_NEXT", nextCause},
+                    {"LAUNCH_WRITE", {write}}, {"LAUNCH_DONE", {launchDone}}, {"LOCAL_INDEX", localIndex}, {"CAUSE_NEXT", nextCause},
                     {"DSTATE_NEXT", nextD}, {"CUR_NEXT", nextCur}, {"LAST_NEXT", nextLast}, {"YIELD_NEXT", nextYield},
                     {"FETCH_PTR_NEXT", nextPtr}};
         });
@@ -1543,7 +1636,7 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     // ---- LAUNCH_DECODE: the thread written this cycle ----
     Widths hitOut;
     for (size_t k = 0; k < N * W; ++k) hitOut.push_back({"HIT_" + num(k), 1});
-    const auto hits = step(b, l, "LAUNCH_DECODE", "GpuSpLaunchDecode", {{"WRITE", {G("LAUNCH_WRITE")}}, {"INDEX", launchIdx.q}}, hitOut,
+    const auto hits = step(b, l, "LAUNCH_DECODE", "GpuSpLaunchDecode", {{"WRITE", {G("LAUNCH_WRITE")}}, {"INDEX", global.at("LOCAL_INDEX")}}, hitOut,
         [N, W](ComponentBuilder&, Logic& g, const StepValues& in) -> Signals {
             constantsFirst(g);
             Signals out;
@@ -1647,18 +1740,22 @@ void GpuSubPartition::buildInternals(ComponentBuilder& b) {
     driveWord(l, slice(rq.q, 69, 3), *this, "REQ_SIZE");
     driveWord(l, slice(rq.q, 72, 2), *this, "REQ_SPACE");
     driveWord(l, slice(rq.q, 74, 10), *this, "REQ_THREAD");
+    driveWord(l, slice(rq.q, 84, 6), *this, "REQ_ATOM");
     // RSP_READY: the second response register is empty (one inverter of a register).
     const P rspReady = l.inv(rb1Valid.q[0]);
     driveWord(l, {rspReady}, *this, "RSP_READY");
     driveWord(l, shqValid.q, *this, "SH_REQ_VALID");
     driveWord(l, slice(shq.q, 0, 1), *this, "SH_REQ_WRITE");
-    driveWord(l, slice(shq.q, 1, W), *this, "SH_REQ_MASK");
+    driveWord(l, slice(shq.q, 1, 6), *this, "SH_REQ_ATOM");
+    driveWord(l, slice(shq.q, 7, W), *this, "SH_REQ_MASK");
     for (size_t t = 0; t < W; ++t) {
-        driveWord(l, slice(shq.q, 1 + W + 48 * t, 16), *this, "SH_REQ_ADDR_" + num(t));
-        driveWord(l, slice(shq.q, 1 + W + 48 * t + 16, 32), *this, "SH_REQ_DATA_" + num(t));
+        driveWord(l, slice(shq.q, 7 + W + 48 * t, 16), *this, "SH_REQ_ADDR_" + num(t));
+        driveWord(l, slice(shq.q, 7 + W + 48 * t + 16, 32), *this, "SH_REQ_DATA_" + num(t));
     }
     driveWord(l, ctl.at("COMPLETE"), *this, "DISPATCH");
-    driveWord(l, cur.q, *this, "DISPATCH_WARP");
+    driveWord(l, numbers.at("DISPATCH_WARP"), *this, "DISPATCH_WARP");
+    driveWord(l, sched.at("BAR_QUIET"), *this, "BAR_QUIET");
+    driveWord(l, sched.at("BAR_ANY"), *this, "BAR_ANY");
     driveWord(l, cw.at("PC"), *this, "DISPATCH_PC");
     driveWord(l, exec, *this, "DISPATCH_EXEC");
     driveWord(l, {S("G_DONE")}, *this, "DONE");

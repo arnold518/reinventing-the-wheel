@@ -7,6 +7,46 @@ history remains in Git and the archived reports.
 
 ## 2026-11-24
 
+### Stages 11 and 12: the full SM, and the GPU running whole programs
+
+- **Stage 11** (stage 11 record; site § 8.6): `GpuSm` with four
+  sub-partitions (`gpu.sm.p4.n8.w8.l4.r32.t16.k2`): a block's warp g on
+  sub-partition g mod 4, the block barrier across them (`BAR_QUIET`,
+  `BAR_ANY`, `BAR_GO`), `GpuPortMux` and `GpuSharedMux` with registered
+  outputs, a 2 KB shared memory. Atomics: `ATOMS` in the shared memory's
+  one atomic unit (thread order), `ATOMG`/`RED` through the L1 (which
+  drops the line) to the memory side; ADD, MIN, MAX, INC, DEC, AND, OR,
+  XOR, EXCH on 32-bit integers. The special-function unit `GpuSfu`
+  (`MUFU.EX2`, `LG2`, `RSQ` by 64- or 128-segment tables with linear
+  interpolation; `GpuSpecialFunction.hpp` is the rule, which the reference
+  simulator now uses). The stage-10 SM IDs become `gpu.sm.p1....k1` with
+  per-sub-partition pins. **Not built: tensor cores** (the design is in
+  the record; `wmma_gemm` is still refused).
+- **Stage 12** (stage 12 record; site § 8.7): `GpuDevice`
+  (`gpu.device.s2`): the command processor (`GpuCommandProcessor`: the
+  host's registers and doorbell, the block dispatcher, the copy engine),
+  two SMs, `GpuCrossbar` (lines interleaved over two slices), two
+  `GpuL2` slices (1 KB, line fills of 8 words) and two
+  `GpuMemoryController`s (four banks with open rows; the memory side's
+  atomics). A C++ host runtime in the test drives the registers as a CUDA
+  program's calls would.
+- Tests: new `GpuSfuTest`, `GpuFullSmTest` (label `slow`:
+  `histogram256` and `matmul_tiled` on the full SM, against the reference
+  simulator), `GpuDeviceTest` (label `slow`: `saxpy` over 7 blocks,
+  `histogram256` with atomics from both SMs, and `block_sum` launched
+  twice; host memory after the last copy back equals the reference's, and
+  as many warp instructions dispatched as it ran; first the register rule
+  on the four new units); `GpuSharedMemoryTest` and `GpuL1Test` extended
+  to atomics. Run: `GpuSfuTest`, `GpuSharedMemoryTest`, `GpuL1Test`, the
+  whole `GpuSubPartitionTest` (52 min) and `GpuDeviceTest` (28 min), both
+  `GpuFullSmTest` kernels named above (`matmul_tiled` 2 h), `GpuSmTest`
+  on `block_sum` only; strict MkDocs build. Site §§ 8.6 and 8.7. Step tables
+  not rewritten for these stages (their new steps are proven at load;
+  `BlockStepDelaysComplete*Test` fails until they are). Not run: the
+  other kernels on the full SM, the gate-level units beyond the shared
+  memory and the special-function unit, the WebAssembly checks, the full
+  suite.
+
 ### Stage 10: the SM's memory (shared memory, L1, the SM)
 
 - `GpuSharedMemory<W>` (`gpu.shared-memory.w4.k1`, `.w8.k1`): 1 KB in 32

@@ -1,4 +1,5 @@
 #include "gpu/GpuLaneValue.hpp"
+#include "gpu/GpuSpecialFunction.hpp"
 
 #include "fp/FloatReference.hpp"
 
@@ -133,9 +134,10 @@ LaneResult laneValue(const Instruction &in, uint32_t A, uint32_t B, uint32_t C, 
             { out.value = ps ? A : B; }
             return out;
         case Op::MUFU:
-            // The special-function unit's precision is decided when it is
-            // designed; until then RCP and SQRT are correctly rounded and the
-            // others are the host's double result rounded to FP32.
+            // RCP and SQRT are correctly rounded (the slow unit's divider);
+            // EX2, LG2 and RSQ are the special-function unit's rule
+            // (GpuSpecialFunction.hpp); SIN and COS the host's double result
+            // rounded to FP32 (no hardware).
             {
                 const uint32_t x = fpIn(B, 1);
                 const double d = asFloat(x);
@@ -143,10 +145,10 @@ LaneResult laneValue(const Instruction &in, uint32_t A, uint32_t B, uint32_t C, 
                 switch (modifierBits(m, 0, 4)) {
                 case 0: r = roundDouble(std::cos(d)); break;
                 case 1: r = roundDouble(std::sin(d)); break;
-                case 2: r = roundDouble(std::exp2(d)); break;
-                case 3: r = roundDouble(std::log2(d)); break;
+                case 2: r = sfuEx2(x); break;
+                case 3: r = sfuLg2(x); break;
                 case 4: r = canonical(uint32_t(fp::divide(fp::FP32, asBits(1.0f), x).bits)); break;
-                case 5: r = roundDouble(1.0 / std::sqrt(d)); break;
+                case 5: r = sfuRsq(x); break;
                 case 8: r = canonical(uint32_t(fp::squareRoot(fp::FP32, x).bits)); break;
                 }
                 out.value = r;
