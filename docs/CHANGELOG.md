@@ -5,6 +5,16 @@ what changed and why, what was verified, and any limits or deliberate
 omissions. Entries begin with adoption of this recording workflow; older
 history remains in Git and the archived reports.
 
+## 2026-11-26
+
+### Stages 11 and 12 closed
+
+- The embedded and desktop step-table verifies recompute all 727 tables
+  identically, so all three profiles are verified. `histogram256` on the
+  full SM, rerun, gives the same cycles as before the tensor work. The
+  stage 11 and 12 records are closed, and STATUS lists both as done with
+  what was not built. Not run: the full suite and the WebAssembly checks.
+
 ## 2026-11-25
 
 ### The remaining kernels on the full SM

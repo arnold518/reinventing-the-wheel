@@ -1,7 +1,8 @@
 # Part III stage 12: the GPU
 
-Started: 2026-11-24. Status: open. Code state: `alpha` after stage 11's
-first commit ([stage 11 record](2026-11-24-part3-stage11-full-sm.md)).
+Started: 2026-11-24. Status: closed (2026-11-26). Code state: `alpha` at
+`94b44b4` and the step-table verify that closes it
+([stage 11 record](2026-11-24-part3-stage11-full-sm.md)).
 
 ## Summary
 
@@ -9,6 +10,21 @@ Stage 12 of the [roadmap](2026-11-09-gpu-and-ai-accelerator-roadmap.md):
 "GPU: several SMs, L2 slices, memory controllers, command processor, copy
 engine, host runtime → a whole CUDA program on the machine". The last
 stage of the owner's goal of 2026-11-24 ("proceed until 12").
+
+Done: `GpuDevice` (`gpu.device.s2`), which has a command processor with
+the block dispatcher and copy engine, two SMs, a crossbar (which also
+maps local memory), two L2 slices and two memory controllers. Four
+whole programs (`saxpy`, `histogram256`, `block_sum` twice, `stencil5`)
+run from a C++ host runtime and leave host memory equal to the reference
+simulator's. The register rule holds for the new units.
+
+Simplifications kept, each a possible follow-up for a new record:
+
+- registers and a doorbell instead of a command queue;
+- instructions from ports instead of instruction caches;
+- an L2 that writes through;
+- a host runtime in C++, not on the RV32 CPU of chapter 5;
+- 4-thread SMs, so no tensor unit in the GPU (memory).
 
 ## 2026-11-24 — Plan and decisions (mine)
 
@@ -135,3 +151,9 @@ The whole `GpuDeviceTest` (2026-11-25, as CTest runs it) passes in
 804 s, 543 MB: `saxpy`, `histogram256` and `block_sum` give the numbers
 above, `stencil5` 1,204 warp instructions, 4,655 cycles, L2 166 / 37,
 DRAM 174 / 103.
+
+## 2026-11-26 — Closed
+
+The step tables that cover this stage's parts are verified in all three
+profiles (stage 11 record, 2026-11-26). The record is closed. Its summary
+lists the simplifications kept.

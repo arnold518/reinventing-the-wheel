@@ -1,7 +1,8 @@
 # Part III stage 11: the full SM
 
-Started: 2026-11-24. Status: open. Code state: `alpha` after stage 10
-([stage 10 record](2026-11-24-part3-stage10-sm-memory.md)).
+Started: 2026-11-24. Status: closed (2026-11-26). Code state: `alpha` at
+`94b44b4` and the step-table verify that closes it (stage 10 record:
+[2026-11-24-part3-stage10-sm-memory](2026-11-24-part3-stage10-sm-memory.md)).
 
 ## Summary
 
@@ -9,6 +10,28 @@ Stage 11 of the [roadmap](2026-11-09-gpu-and-ai-accelerator-roadmap.md):
 "Full SM: 4 sub-partitions, barriers, atomics, special-function unit,
 tensor cores → one Volta-shaped SM". Part of the owner's goal of
 2026-11-24 (stages 9 to 12).
+
+Done:
+
+- An SM of four 8-thread sub-partitions (`gpu.sm.p4.n8.w8.l4.r32.t16.k2`)
+  with the block barrier across them, port and shared multiplexers,
+  atomics, and the special-function unit. Every kernel of the list except
+  `wmma_gemm` matches the reference simulator on it.
+- Tensor cores: `HMMA` and our fragment layout, `wmma` in the translator,
+  and `GpuTensorUnit` on Part II's 4 × 4 × 4 core. It runs in a 32-thread
+  sub-partition and in its SM (`gpu.sm.p1.n2.w32.l16.r32.t4.k1`), where
+  `wmma_gemm` matches the reference simulator. On the reference itself,
+  `wmma_gemm` matches a host model bit for bit.
+- Step tables: 727 per profile, all three recomputed identical.
+
+Not built, with the reason:
+
+- An SM of four 32-thread sub-partitions: one already takes 950 MB to
+  simulate here.
+- The tensor unit at gate level: 16 dot-product units.
+- `SIN` and `COS`, `CAS`, and 64-bit and FP32 atomics.
+
+These are possible follow-ups, each for a new record.
 
 ## 2026-11-24 — Plan and decisions (mine)
 
@@ -254,3 +277,16 @@ final registers against the reference simulator), about 610 MB:
 `matmul_tiled` was not rerun after the tensor work (it passed on
 2026-11-24; every sub-partition change since is made only at 32 threads,
 and the 4- and 8-thread sub-partitions gave the same cycles after it).
+
+## 2026-11-26 — Last checks; closed
+
+The embedded and desktop profiles' `--verify-steps` recomputed all 727
+tables from the gates, each identical to the stored file (11,159 s and
+10,929 s on a machine with load 6–7, 1.53 GB each), so all three
+profiles are verified. `histogram256` on the full SM, rerun after the
+tensor work, gives the same 2,336 warp instructions and 3,965 cycles as
+on 2026-11-24 (825 s, 626 MB). The host rebooted between the earlier
+runs and these; the cause is not in the log (no system out-of-memory
+kill), and all work was committed before it.
+
+The record is closed. Its summary lists what was not built.

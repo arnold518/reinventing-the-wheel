@@ -320,36 +320,29 @@ work state changes. Keep dated decisions and validation results in
   512-byte non-blocking L1 that merges a warp's misses to a line; nine
   kernels including the shared-memory reduction match the reference
   simulator; `conv3x3_relu` sends memory 81 requests instead of 1,280.
+- [Part III stage 11: the full SM](records/2026-11-24-part3-stage11-full-sm.md)
+  (closed 2026-11-26; site § 8.6): an SM of four sub-partitions
+  (`gpu.sm.p4.n8.w8.l4.r32.t16.k2`) with the block barrier across them,
+  atomics and the special-function unit; every kernel of the list except
+  `wmma_gemm` matches the reference simulator on it. Tensor cores: `HMMA`,
+  our fragment layout, `wmma` in the translator, and `GpuTensorUnit` on
+  Part II's 4 × 4 × 4 core, in a 32-thread sub-partition and its SM, where
+  `wmma_gemm` matches the reference simulator. Not built (this machine's
+  memory): an SM of four 32-thread sub-partitions, and the tensor unit at
+  gate level.
+- [Part III stage 12: the GPU](records/2026-11-24-part3-stage12-gpu.md)
+  (closed 2026-11-26; site § 8.7): `GpuDevice`, which has a command
+  processor (block dispatcher, copy engine), two SMs, a crossbar (it also
+  maps local memory), two L2 slices and two memory controllers. Four
+  whole CUDA programs from a C++ host runtime leave host memory equal to
+  the reference simulator's. Kept simple: register commands, instruction
+  ports, a write-through L2, the host in C++ (not chapter 5's RV32 CPU),
+  4-thread SMs. Step tables: 727 per profile, all three recomputed
+  identical. This completes the owner's goal of 2026-11-24 ("proceed
+  until 12"). Not run: the full suite and the WebAssembly checks.
 
 ## In progress
 
-- [Part III stage 11: the full SM](records/2026-11-24-part3-stage11-full-sm.md)
-  (open, 2026-11-24): built and tested except the tensor cores (site
-  § 8.6): four sub-partitions on one SM with the block barrier across
-  them, atomics (shared in the shared memory, global at the memory side),
-  the special-function unit (`EX2`, `LG2`, `RSQ` by table and segment);
-  `histogram256` and `matmul_tiled` match the reference simulator on the
-  full SM. Tensor cores (2026-11-25): `HMMA` and our fragment layout,
-  `wmma` in the translator, `GpuTensorUnit` on Part II's 4 × 4 × 4 core in
-  a 32-thread sub-partition and its SM (`gpu.sm.p1.n2.w32.l16.r32.t4.k1`);
-  `wmma_gemm` matches the reference simulator on both and a host model on
-  the reference. An SM of four 32-thread sub-partitions does not fit this
-  machine's memory (not built). Step tables rewritten (unit profile
-  verified). Open: the tensor unit in a four-sub-partition SM or the GPU,
-  and at gate level (memory). Every kernel of the list except `wmma_gemm`
-  runs on the full SM (2026-11-25).
-- [Part III stage 12: the GPU](records/2026-11-24-part3-stage12-gpu.md)
-  (open, 2026-11-24): `GpuDevice` (site § 8.7): a command processor with
-  the block dispatcher and copy engine, two SMs, a crossbar, two L2
-  slices and two memory controllers; four whole CUDA programs (copies,
-  launches over both SMs, atomics from both, two launches in a row, local
-  memory) leave host memory equal to the reference simulator's. Simplifications in the
-  record: register commands, instruction ports, a write-through L2, the
-  host runtime in C++. Local memory is mapped by the crossbar (2026-11-25;
-  `stencil5` runs on the GPU). Step tables
-  rewritten (unit profile verified, 2026-11-25). Open: the host as
-  the RV32 CPU, the full suite, the embedded and desktop table verifies. The owner's goal
-  (2026-11-24, "proceed until 12") reached stage 12.
 - [The Block fidelity and the GPU core in the visualizer](records/2026-11-22-block-fidelity.md)
   (open, 2026-11-22): Block is a preset (Gate, Logic, Visual, Block,
   Compact): Logic plus every named step as one compiled part. The GPU
