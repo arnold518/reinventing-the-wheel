@@ -334,20 +334,19 @@ work state changes. Keep dated decisions and validation results in
   a 32-thread sub-partition and its SM (`gpu.sm.p1.n2.w32.l16.r32.t4.k1`);
   `wmma_gemm` matches the reference simulator on both and a host model on
   the reference. An SM of four 32-thread sub-partitions does not fit this
-  machine's memory (not built). Open: the step tables for the
-  tensor work (not rewritten: `BlockStepDelaysComplete*Test` fails until
-  they are); the tensor unit in a full SM or the GPU (8- and 4-thread
-  warps), at gate level; the other kernels on the full SM.
+  machine's memory (not built). Step tables rewritten (unit profile
+  verified). Open: the tensor unit in a four-sub-partition SM or the GPU,
+  and at gate level (memory); the other kernels on the full SM (running).
 - [Part III stage 12: the GPU](records/2026-11-24-part3-stage12-gpu.md)
   (open, 2026-11-24): `GpuDevice` (site § 8.7): a command processor with
   the block dispatcher and copy engine, two SMs, a crossbar, two L2
-  slices and two memory controllers; three whole CUDA programs (copies,
-  launches over both SMs, atomics from both, two launches in a row) leave
-  host memory equal to the reference simulator's. Simplifications in the
+  slices and two memory controllers; four whole CUDA programs (copies,
+  launches over both SMs, atomics from both, two launches in a row, local
+  memory) leave host memory equal to the reference simulator's. Simplifications in the
   record: register commands, instruction ports, a write-through L2, the
   host runtime in C++. Local memory is mapped by the crossbar (2026-11-25;
   `stencil5` runs on the GPU). Step tables
-  rewritten for both stages (unit profile verified). Open: the host as
+  rewritten (unit profile verified, 2026-11-25). Open: the host as
   the RV32 CPU, the full suite, the embedded and desktop table verifies. The owner's goal
   (2026-11-24, "proceed until 12") reached stage 12.
 - [The Block fidelity and the GPU core in the visualizer](records/2026-11-22-block-fidelity.md)

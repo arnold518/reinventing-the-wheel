@@ -7,6 +7,15 @@ history remains in Git and the archived reports.
 
 ## 2026-11-25
 
+### Step tables for the tensor unit and local memory
+
+- The three profiles' step tables rewritten: 727 tables each, about 112
+  minutes and 1.54 GB per profile. The tensor unit, the 32-thread
+  sub-partition and SM, and the crossbar's `LOCAL_MAP` steps are no longer
+  proven at load. The unit profile's `BlockStepDelaysCompleteTest`
+  recomputation is identical (112 min). Not run: the embedded and desktop
+  verifies.
+
 ### The tensor unit in an SM; local memory on the GPU
 
 - New instances `gpu.sm.p1.n2.w32.l16.r32.t4.k1` and

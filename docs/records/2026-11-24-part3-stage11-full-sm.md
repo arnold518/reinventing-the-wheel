@@ -221,3 +221,12 @@ sub-partitions (one takes 950 MB to simulate with compact children), and
 the stage 12 GPU with such SMs. A first run of this test was stopped by
 a watchdog at 337 MB free when the editor's file watcher grew; the second
 ran through.
+
+## 2026-11-25 — Step tables with the tensor unit
+
+The three profiles' step tables rewritten after the tensor unit, the
+32-thread instances and stage 12's local-memory mapping: 727 tables each
+(669 before); unit 6,728 s, embedded 6,713 s, desktop 6,719 s, 1.54 GB
+each. The unit profile's `--verify-steps` recomputed all 727 from the
+gates, identical (6,721 s, 1.54 GB). The embedded and desktop verifies
+were not run: the same binary wrote all three from the same source.

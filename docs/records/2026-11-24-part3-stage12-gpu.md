@@ -130,3 +130,8 @@ inputs do not change. Alone: 1,204 warp instructions (= the reference),
 4,655 cycles, L2 166 hits / 37 misses, DRAM 174 row hits / 103 misses
 (280 s, 549 MB); the register rule holds for the command processor's 29
 outputs.
+
+The whole `GpuDeviceTest` (2026-11-25, as CTest runs it) passes in
+804 s, 543 MB: `saxpy`, `histogram256` and `block_sum` give the numbers
+above, `stencil5` 1,204 warp instructions, 4,655 cycles, L2 166 / 37,
+DRAM 174 / 103.
