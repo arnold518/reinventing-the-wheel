@@ -336,7 +336,8 @@ work state changes. Keep dated decisions and validation results in
   the reference. An SM of four 32-thread sub-partitions does not fit this
   machine's memory (not built). Step tables rewritten (unit profile
   verified). Open: the tensor unit in a four-sub-partition SM or the GPU,
-  and at gate level (memory); the other kernels on the full SM (running).
+  and at gate level (memory). Every kernel of the list except `wmma_gemm`
+  runs on the full SM (2026-11-25).
 - [Part III stage 12: the GPU](records/2026-11-24-part3-stage12-gpu.md)
   (open, 2026-11-24): `GpuDevice` (site § 8.7): a command processor with
   the block dispatcher and copy engine, two SMs, a crossbar, two L2

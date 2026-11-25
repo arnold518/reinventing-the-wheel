@@ -230,3 +230,27 @@ The three profiles' step tables rewritten after the tensor unit, the
 each. The unit profile's `--verify-steps` recomputed all 727 from the
 gates, identical (6,721 s, 1.54 GB). The embedded and desktop verifies
 were not run: the same binary wrote all three from the same source.
+
+## 2026-11-25 — The other kernels on the full SM
+
+`GpuFullSmTest`'s remaining kernels on `gpu.sm.p4.n8.w8.l4.r32.t16.k2`,
+run one at a time (`GPU_CORE_FILTER`; a whole run was stopped by the
+watchdog after 2 h 40 min when the editor's file watcher grew, and its
+buffered output was lost). Each passes (dispatches per warp, GPU memory,
+final registers against the reference simulator), about 610 MB:
+
+| Kernel | Warp instructions | Cycles | Requests (fills) | Time |
+| --- | ---: | ---: | ---: | ---: |
+| `saxpy` | 113 | 333 | 50 (10) | 91 s |
+| `if_else` | 105 | 290 | 45 (5) | 79 s |
+| `collatz_steps` | 4,496 | 7,181 | 45 (5) | 1,292 s |
+| `normalize4` | 60 | 1,390 | 45 (5) | 202 s |
+| `dense` | 82 | 656 | 12 (6) | 115 s |
+| `conv3x3_relu` | 300 | 1,979 | 24 (8) | 295 s |
+| `stencil5` | 240 | 886 | 128 (2) | 154 s |
+| `barrier_neighbour` | 1,216 | 3,596 | 1,090 (66) | 499 s |
+| `block_sum` | 7,404 | 11,080 | 66 (64) | 1,717 s |
+
+`matmul_tiled` was not rerun after the tensor work (it passed on
+2026-11-24; every sub-partition change since is made only at 32 threads,
+and the 4- and 8-thread sub-partitions gave the same cycles after it).

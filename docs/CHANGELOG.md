@@ -7,6 +7,14 @@ history remains in Git and the archived reports.
 
 ## 2026-11-25
 
+### The remaining kernels on the full SM
+
+- `GpuFullSmTest`'s other nine kernels (`saxpy`, `if_else`,
+  `collatz_steps`, `normalize4`, `dense`, `conv3x3_relu`, `stencil5`,
+  `barrier_neighbour`, `block_sum`) run on `gpu.sm.p4.n8.w8.l4.r32.t16.k2`
+  one at a time, and each equals the reference simulator. Site § 8.6 has
+  their table. `matmul_tiled` was not rerun (see the stage 11 record).
+
 ### Step tables for the tensor unit and local memory
 
 - The three profiles' step tables rewritten: 727 tables each, about 112
