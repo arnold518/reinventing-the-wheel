@@ -5,6 +5,98 @@ what changed and why, what was verified, and any limits or deliberate
 omissions. Entries begin with adoption of this recording workflow; older
 history remains in Git and the archived reports.
 
+## 2026-11-28
+
+### § 2.5 says what flags are for; § 2.6 states the compact forms correctly
+
+- § 2.5 opens by saying what flags are used for on flag-based processors,
+  why RISC-V has none, and that this project's RISC-V cores use `RV32IALU`.
+  The flag unit serves the chapter's general `ALU<W>`.
+- § 2.6 said compact forms existed only for every unit at W = 8, the
+  adders at every width and `ZeroDetect<32>`. `WordBehavioral.cpp` gives
+  every unit one at 8, 16 and 32 bits, so the sentence now says that, in
+  agreement with § 2.1. Both changes came from the owner's reading
+  ([reading review](records/2026-11-28-owner-reading-review.md), proposals
+  3 and 10).
+- Checks: `DocumentationStyleTest.py` and strict `mkdocs build` pass. Not
+  run: `tools/build-pages.sh` and the browser checks.
+
+### § 2.3 says why shifts are needed and how the barrel shifter works
+
+- An opening paragraph explains what shifts and rotations are for and why a
+  shift must take one step for any distance. A new "The idea" subsection
+  explains the distance in binary, with one optional stage per bit, and
+  works `0x81` SRL 5 stage by stage. It also compares the mux count with one
+  big mux per output bit (160 against 992 at 32 bits). Asked for by the
+  owner while reading
+  ([reading review](records/2026-11-28-owner-reading-review.md), proposals
+  7 and 8).
+- Checks: `DocumentationStyleTest.py` and strict `mkdocs build` pass. Not
+  run: `tools/build-pages.sh` and the browser checks.
+
+### § 1.5: two more mux examples and a readable `Decoder<5>` view
+
+- § 1.5.1 records `Mux<4,1>` (three `Mux<2,1>` in a tree) and `Mux<2,4>` (one
+  choice per bit) beside `Mux<2,1>`, each with a short explanation, its own
+  example table and embed. Asked for by the owner while reading
+  ([reading review](records/2026-11-28-owner-reading-review.md), proposals
+  4–6).
+- The `decoder-address5` view was unreadable. Its 32 output pins at the
+  default pin size forced a box 3.9 times taller than wide, so the 59 parts
+  were squeezed into a thin strip. The new generator
+  `tools/generate-decoder-layouts.py` writes a hand floorplan to the scenario's
+  three root entries: smaller pins, a 1.5 box, and parts in signal order, with
+  each `MATCH` gate level with its output. Its `--check` is CTest
+  `DecoderLayoutGenerationTest`. The `Decoder<5>` type layout is unchanged.
+  The page and the layout guide say why.
+- Six mux menu titles named the wrong type ("Mux<2,1> 4bit"). They are now
+  `Mux<2,4>`, `Mux<2,32>`, `Mux<4,32>`, `Mux<8,8>`, `Mux<8,32>` and
+  `Mux<32,32>`.
+- Checks: `DocumentationStyleTest.py` and the generator's `--check` pass.
+  Example rows were generated for the two new tests only (14 and 6 rows; the
+  other 185 scenarios are unchanged). Strict `mkdocs build` passes. Preview
+  screenshots of the decoder, the page and the menu were checked. Every
+  chapter 1–2 embed was screenshotted; no other one was unreadable. Not run:
+  `tools/build-pages.sh`, the browser suites, the whole CTest suite and
+  `check-static-layouts.py`, because the native backend predates the current
+  decoder.
+
+### § 2.1.4 explains the prefix adder's idea
+
+- The opening paragraph names the network: it is a Kogge–Stone prefix
+  adder, with about W log₂W combining cells. A new "The idea"
+  subsection, first under Implementation, explains generate, propagate
+  and stop in plain words, how two blocks combine, and how each level
+  doubles the distance, with 7 + 1 worked at 4 bits. Asked for by the
+  owner while reading the chapter
+  ([reading review](records/2026-11-28-owner-reading-review.md),
+  proposals 1 and 2).
+- Checks: `DocumentationStyleTest.py` passes (the C++ example
+  reproduction skipped: no probe given). `mkdocs build --strict` passes
+  with the existing example rows. Not run: `tools/build-pages.sh` and the
+  browser checks.
+
+## 2026-11-27
+
+### AGENTS.md brought up to chapter 8
+
+- The project overview covered only chapters 2–4. It now lists all eight
+  site chapters: the computer system, the AI accelerator, floating point
+  and the tensor core, and the GPU through Part III stage 12. It also
+  points to the GPU and AI accelerator roadmap for stages 13–14.
+- Added the `block` preset and named steps with their stored delay tables
+  (`ProvenStepDelays.*`, `--write-steps`/`--verify-steps`) to the fidelity
+  rules and the visualizer's preset list.
+- The file map now includes the newer `include/` and `include/modules/`
+  directories and the per-chapter `tools/` directories. Known limitations
+  now include the reduced GPU sizes and the WebAssembly memory need, both
+  taken from `docs/STATUS.md`.
+- Checks: every name and path cited was compared against the source tree,
+  and every link resolves. No build or test was run, since only
+  documentation changed. Not changed: `docs/STATUS.md` (still long) and
+  the site home page, whose § 8 row still says the GPU runs one warp and
+  is "in progress".
+
 ## 2026-11-26
 
 ### Stages 11 and 12 closed

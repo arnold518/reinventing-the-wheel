@@ -66,6 +66,20 @@ converted from child width units into parent height units; the parent's compact
 pin style must not substitute for a larger child's pins. Custom floorplans are
 preserved and checked separately by their existing layout tests.
 
+## Many pins: a hand floorplan
+
+A part's minimum box height grows with its pin count (title + pin size ×
+1.15 × (pins + 1), in box widths). At the default pin size of 10 % of the
+width, a part with 32 outputs is at least 3.9 times taller than wide, and the
+automatic placement then shrinks its children into a thin strip. The
+`decoder-address5` scenario root therefore uses a hand floorplan written by
+`tools/generate-decoder-layouts.py`: pins at 3.5 % of the width, a box 1.5
+times taller than wide, and columns in signal order with each `MATCH` gate
+level with its output. The script needs no native backend, marks its entries
+`layout_mode: manual`, checks bounds and overlaps itself, and `--check` (CTest
+`DecoderLayoutGenerationTest`) verifies the saved entries. At any box shape,
+32 stacked pins are too small for readable labels until the view is zoomed in.
+
 ## Browser migration
 
 Automatic geometry has a separate `automatic_layout_revision`, including a

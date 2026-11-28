@@ -922,13 +922,13 @@
       "fidelity": "gate"
     },
     "Mux2Width4Test": {
-      "title": "Mux<2,1> 4bit",
+      "title": "Mux<2,4>",
       "group": "wiring",
       "order": 23,
       "fidelity": "gate"
     },
     "Mux2Width32Test": {
-      "title": "Mux<2,1> 32bit",
+      "title": "Mux<2,32>",
       "group": "wiring",
       "order": 24,
       "fidelity": "gate"
@@ -940,7 +940,7 @@
       "fidelity": "gate"
     },
     "Mux4Width32Test": {
-      "title": "Mux<4,1> 32bit",
+      "title": "Mux<4,32>",
       "group": "wiring",
       "order": 26,
       "fidelity": "gate"
@@ -952,13 +952,13 @@
       "fidelity": "gate"
     },
     "Mux8Width8Test": {
-      "title": "Mux<8,1> 8bit",
+      "title": "Mux<8,8>",
       "group": "wiring",
       "order": 28,
       "fidelity": "gate"
     },
     "Mux8Width32Test": {
-      "title": "Mux<8,1> 32bit",
+      "title": "Mux<8,32>",
       "group": "wiring",
       "order": 29,
       "fidelity": "gate"
@@ -970,7 +970,7 @@
       "fidelity": "gate"
     },
     "Mux32Width32Test": {
-      "title": "Mux<32,1> 32bit",
+      "title": "Mux<32,32>",
       "group": "wiring",
       "order": 31,
       "fidelity": "gate"

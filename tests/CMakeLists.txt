@@ -213,6 +213,8 @@ add_test(NAME RegisterDocumentationTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CU
 set_tests_properties(RegisterDocumentationTest PROPERTIES LABELS "memory;register;documentation")
 add_test(NAME RegisterLayoutGenerationTest COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/generate-register-layouts.py --check)
 set_tests_properties(RegisterLayoutGenerationTest PROPERTIES LABELS "memory;register;layout;visualizer" TIMEOUT 30)
+add_test(NAME DecoderLayoutGenerationTest COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/generate-decoder-layouts.py --check)
+set_tests_properties(DecoderLayoutGenerationTest PROPERTIES LABELS "layout;visualizer" TIMEOUT 30)
 add_executable(RegisterFileFFIntegrationTest cpp/RegisterFileFFIntegrationTest.cpp)
 target_link_libraries(RegisterFileFFIntegrationTest PRIVATE SimulatorLib)
 add_test(NAME RegisterFileFFIntegrationTest COMMAND RegisterFileFFIntegrationTest)

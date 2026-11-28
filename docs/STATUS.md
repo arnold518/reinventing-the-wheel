@@ -343,6 +343,9 @@ work state changes. Keep dated decisions and validation results in
 
 ## In progress
 
+- [Owner's reading review](records/2026-11-28-owner-reading-review.md)
+  (open, 2026-11-28): the owner reads the site from § 2 on; page problems
+  found by their questions are proposed there and changed only on approval.
 - [The Block fidelity and the GPU core in the visualizer](records/2026-11-22-block-fidelity.md)
   (open, 2026-11-22): Block is a preset (Gate, Logic, Visual, Block,
   Compact): Logic plus every named step as one compiled part. The GPU
