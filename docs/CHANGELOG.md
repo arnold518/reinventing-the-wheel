@@ -5,6 +5,21 @@ what changed and why, what was verified, and any limits or deliberate
 omissions. Entries begin with adoption of this recording workflow; older
 history remains in Git and the archived reports.
 
+## 2026-11-30
+
+### Chapter 2: outdated statements about compact forms and their tests
+
+- § 2.4.1 and § 2.6 still described the state before every Chapter 2 part had
+  a compact form at 8, 16 and 32 bits; § 2.1.1–2.1.2 said the one-bit adders
+  had only a structural form above a description of their compact form.
+- The test tables now name `CompactFormEquivalenceTest` (and
+  `ZeroDetectWidth32Test`) where they cover the 16- and 32-bit forms, and
+  § 2.6.3 no longer credits `ALUFidelityContractTest` with every compact form.
+- § 2.4.2 drops the leftover name "extended complete ALU".
+- Checks: `DocumentationStyleTest` passed (one skipped). The strict MkDocs
+  build stopped on two missing-`gpu/8.8.md` links from other work in progress,
+  with no warning about Chapter 2. No component test or Pages build was run.
+
 ## 2026-11-28
 
 ### § 2.5 says what flags are for; § 2.6 states the compact forms correctly

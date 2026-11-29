@@ -9,7 +9,8 @@ The owner is reading the public site chapter by chapter, starting at § 2,
 asking questions as they go. Every place where a question shows that a page
 is unclear, wrong or missing something is listed below as a proposal, and
 the owner is asked before any page is changed. Current position: end of § 2.6 (after a
-detour to § 1.5).
+detour to § 1.5); a second pass over chapter 2 is finished (11–15 done,
+16–18 not taken up).
 
 ## Proposals
 
@@ -25,6 +26,14 @@ detour to § 1.5).
 | 8 | § 2.3.1 Implementation | The structure (distance in binary, one optional stage per bit, reversal for left shifts, fills) is packed into one dense paragraph, as § 2.1.4 was | Add "The idea" before "Structural implementation" with the 8-bit example `0x81` SRL 5 = 1 + 4, stage by stage, and the cost against one big mux per output bit ($W \log_2 W$ against $W(W-1)$ two-input muxes: 160 against 992 at W = 32) | approved and done 2026-11-28 |
 | 9 | § 2.4.2 `CompareSelect<W>` | The rules `Lu = NOT CARRY_IN` and `Ls = DIFF[W−1] XOR OVERFLOW_IN` are stated without reasons; the `0x80`/`0x01` case is one sentence under Examples; the pin name `CARRY_IN` reads like a carry going in | Add "The idea": the subtraction is shared with the arithmetic unit; carry-out 1 means no borrow (A ≥ B unsigned); the sign bit is wrong exactly when the signed subtraction overflows, so XOR fixes it; table of `0x80` and `0x01` as unsigned (128, 1) and signed (−128, 1) with `DIFF = 0x7F`, carry 1, overflow 1 | declined 2026-11-28 ("no, this is okay"): page left as it is |
 | 10 | § 2.5 opening | The page never says what flags are for, nor that no machine in the project uses them: `ALU<W>` (the only user of `ALUFlagUnit`) is not instantiated outside its own tests and scenarios, and the RV32I cores use `RV32IALU`, which has no flags (§ 4.3) | Add an opening paragraph: flags describe the last result for flag-based processors (branch after compare: equal = Z, unsigned less = NOT C, signed less = N XOR V; multi-word add with ADC; overflow checks); RISC-V compares inside the branch and has no flags, so this project's cores do not use them; § 2.5 serves the chapter's general `ALU<W>` | approved and done 2026-11-28 |
+| 11 | § 2.4.1 `ZeroDetect<W>` | Says the compact form exists at W = 8 and 32 and the 16-bit detector is structural. All three widths have one (`src/modules/composite/WordBehavioral.cpp:106-114`, a `word.zero-detect.16.behavioral` delay table, `src/tests/CompactFormEquivalenceTests.cpp:60`) | State W = 8, 16 and 32 | approved and done 2026-11-30 |
+| 12 | § 2.6 opening (note under the table) | Says `ALU<16>` and `ALU<32>` have a compiled gate-list form chosen only by an exact path rule. They have the same kind of compact form as `ALU<8>` (same factory; no `word.alu` entry in `GateListCompacts.generated.inc`). The page's own "Behavioral implementation" says W = 8, 16 and 32 | Say all three widths have a compact form; only `ALU<8>` has delays per operation code (the 16- and 32-bit tables have none) | approved and done 2026-11-30 |
+| 13 | § 2.1.1, § 2.1.2 | "has only this structural implementation" stands just above a "Behavioral implementation" that describes a compiled gate-list form | Remove the two sentences' claim; keep what they say about the visible gates | approved and done 2026-11-30 |
+| 14 | § 2.6.3 tests and the other test tables | `ALUFidelityContractTest` is said to compare every compact Chapter 2 form; it covers the 8-bit forms and the 16/32-bit adders (`src/tests/WordFidelityTests.cpp:86-91`). `CompactFormEquivalenceTest`, which compares the other 16/32-bit forms, is named on no Chapter 2 page; § 2.4.1 also omits `ZeroDetectWidth32Test` | Correct the row and add the two tests where they apply | approved and done 2026-11-30 |
+| 15 | § 2.4.2 | "The extended complete ALU" is a leftover name; there is one `ALU<W>` | "The complete ALU" | approved and done 2026-11-30 |
+| 16 | § 2.1.5 `AddSub<W>` | No opening sentence, and nothing says why inverting B and adding 1 subtracts, or why the overflow formula works | Add an opening and "The idea": two's complement with a small worked example, and overflow as two like-signed inputs giving the other sign | not taken up 2026-11-30 ("go only for 11-15"): page left as it is |
+| 17 | § 2.1.6 `ArithmeticUnit<W>` | No opening; how one adder serves seven operations is one packed paragraph | Add "The idea" with a table of what reaches the adder (A, B, SUB, carry in) for each operation | not taken up 2026-11-30 ("go only for 11-15"): page left as it is |
+| 18 | § 2.6.3 `ALU<W>` | No plain account of how the ALU works; the owner had to ask for a summary | Add "The idea": every unit computes, the decoder enables one result, comparisons reuse the subtraction, flags come from the result and the enabled group | not taken up 2026-11-30 ("go only for 11-15"): page left as it is |
 
 ## 2026-11-28 — Start
 
@@ -150,3 +159,34 @@ Checks: `DocumentationStyleTest.py` passes (C++ reproduction skipped); strict
 `mkdocs build` passes with no warnings; the targets of the two new section
 links (`242-compareselectw`, `263-aluw`) exist in the built pages. Not run:
 `tools/build-pages.sh` and the browser suites.
+
+## 2026-11-29 — Second pass over chapter 2
+
+The owner asked whether chapter 2 is stated well enough. All six pages were
+read again and the doubtful claims compared with the source (code reading
+only; no test or build was run, and no page was changed). Proposals 11–18
+are the result. Proposals 11 and 12 are of the same kind as proposal 3 and
+were missed then: that pass corrected one sentence of § 2.6 and did not
+search the rest of the chapter. Code state: `alpha` at `61e4006`.
+
+## 2026-11-30 — Proposals 11–15 done
+
+The owner approved 11–15 only ("go only for 11-15"). Changes in
+`site-docs/alu/`: § 2.4.1 states compact forms at W = 8, 16 and 32 (11);
+the note under § 2.6's first table says the same for every part and that only
+`ALU<8>` has delays per operation code (12; the `word.alu.16` and
+`word.alu.32` tables have no per-operation arcs); the two "only this
+structural implementation" claims of § 2.1.1–2.1.2 are gone (13); the § 2.6.3
+row for `ALUFidelityContractTest` names what it covers, and
+`CompactFormEquivalenceTest` is listed in § 2.1.5, 2.1.6, 2.2–2.5, 2.6.2 and
+2.6.3, with `ZeroDetectWidth32Test` in § 2.4.1 (14; vector counts read from
+`sweep` in `src/tests/CompactFormEquivalenceTests.cpp`); "extended complete
+ALU" is "complete ALU" (15).
+
+Checks: `tests/checks/DocumentationStyleTest.py` passes (4 tests, one
+skipped). `mkdocs build --strict` stops on two warnings, both outside chapter
+2: `gpu/8.1.md` and `gpu/8.7.md` link to a `gpu/8.8.md` that does not exist
+yet (other uncommitted work in the tree). The six built chapter 2 pages
+contain the new test rows, and the output was deleted. The component tests
+named in the rows were not run, and neither was `tools/build-pages.sh`.
+
