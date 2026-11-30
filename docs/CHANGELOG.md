@@ -5,6 +5,19 @@ what changed and why, what was verified, and any limits or deliberate
 omissions. Entries begin with adoption of this recording workflow; older
 history remains in Git and the archived reports.
 
+## 2026-12-01
+
+### § 2.6.3 explains how the complete ALU works
+
+- New "The idea": every unit computes at once, the decoder's enables and the
+  mask-and-OR selector pass one result, each unit's own way of serving its
+  operations, the comparison's shared subtraction, flags, and why one
+  operation takes longer than another (gate delays per operation for
+  `ALU<8>`) and what a fixed clock must allow for.
+- Checks: `DocumentationStyleTest` reports nothing in Chapter 2 (its only
+  failure is in the new `gpu/8.8.md` from other work). The strict MkDocs build
+  was not run, to keep memory free for the running campaign 3 jobs.
+
 ## 2026-11-30
 
 ### Chapter 2: outdated statements about compact forms and their tests

@@ -9,8 +9,8 @@ The owner is reading the public site chapter by chapter, starting at § 2,
 asking questions as they go. Every place where a question shows that a page
 is unclear, wrong or missing something is listed below as a proposal, and
 the owner is asked before any page is changed. Current position: end of § 2.6 (after a
-detour to § 1.5); a second pass over chapter 2 is finished (11–15 done,
-16–18 not taken up).
+detour to § 1.5); a second pass over chapter 2 is finished (11–15 and 18 done,
+16 and 17 not taken up).
 
 ## Proposals
 
@@ -33,7 +33,7 @@ detour to § 1.5); a second pass over chapter 2 is finished (11–15 done,
 | 15 | § 2.4.2 | "The extended complete ALU" is a leftover name; there is one `ALU<W>` | "The complete ALU" | approved and done 2026-11-30 |
 | 16 | § 2.1.5 `AddSub<W>` | No opening sentence, and nothing says why inverting B and adding 1 subtracts, or why the overflow formula works | Add an opening and "The idea": two's complement with a small worked example, and overflow as two like-signed inputs giving the other sign | not taken up 2026-11-30 ("go only for 11-15"): page left as it is |
 | 17 | § 2.1.6 `ArithmeticUnit<W>` | No opening; how one adder serves seven operations is one packed paragraph | Add "The idea" with a table of what reaches the adder (A, B, SUB, carry in) for each operation | not taken up 2026-11-30 ("go only for 11-15"): page left as it is |
-| 18 | § 2.6.3 `ALU<W>` | No plain account of how the ALU works; the owner had to ask for a summary | Add "The idea": every unit computes, the decoder enables one result, comparisons reuse the subtraction, flags come from the result and the enabled group | not taken up 2026-11-30 ("go only for 11-15"): page left as it is |
+| 18 | § 2.6.3 `ALU<W>` | No plain account of how the ALU works; the owner had to ask for a summary | Add "The idea": every unit computes, the decoder enables one result, comparisons reuse the subtraction, flags come from the result and the enabled group | not taken up 2026-11-30; approved and done 2026-12-01, after the owner asked how the ALU works and how long an operation takes |
 
 ## 2026-11-28 — Start
 
@@ -189,4 +189,26 @@ skipped). `mkdocs build --strict` stops on two warnings, both outside chapter
 yet (other uncommitted work in the tree). The six built chapter 2 pages
 contain the new test rows, and the output was deleted. The component tests
 named in the rows were not run, and neither was `tools/build-pages.sh`.
+
+## 2026-12-01 — Proposal 18 done
+
+The owner asked whether the ALU computes every operation and lets muxes
+choose, then whether it takes the longest operation's time, and approved
+putting the answers in § 2.6.3 ("update 2.6.3 to reflect the basic ideas of
+alu"). New "The idea", first under Implementation: all units compute at once;
+`CONTROL` gives six enables and `RESULT_SELECT` masks and ORs
+(`src/modules/composite/WordExtended.cpp:4-45`); how each unit serves its own
+operations (logic computes all and picks, arithmetic chooses its adder's
+inputs at `WordExtended.cpp:52-55`, the shifter's stages, compare reading
+the shared subtraction); flags last; energy as the price; and timing. The
+delays are the `unit`-profile per-opcode arcs of `word.alu.8.behavioral` in
+`src/components/selection/ProvenPartDelays.generated.inc` (A → OUT: PASS_A
+3, AND 11, SLL 15, ADD 19, EQ 29, MINS/MAXS 31); the 16/32-bit tables have no
+per-opcode arcs.
+
+Checks: `DocumentationStyleTest` finds nothing in chapter 2; it fails only on
+two formula lines of `site-docs/gpu/8.8.md`, the campaign 3 session's new
+page. The strict MkDocs build was not run: the campaign's memory-heavy runs
+leave too little free memory under the agreed margin. The link to
+`2.1.md#ripple-versus-prefix-carry` targets an anchor that page already uses.
 
