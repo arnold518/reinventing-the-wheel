@@ -8,9 +8,9 @@ uncommitted `AGENTS.md` update of 2026-11-27.
 The owner is reading the public site chapter by chapter, starting at § 2,
 asking questions as they go. Every place where a question shows that a page
 is unclear, wrong or missing something is listed below as a proposal, and
-the owner is asked before any page is changed. Current position: end of § 2.6 (after a
-detour to § 1.5); a second pass over chapter 2 is finished (11–15 and 18 done,
-16 and 17 not taken up).
+the owner is asked before any page is changed. Current position: start of § 3 (2026-12-01).
+Chapter 2 is finished, including a second pass (11–15 and 18 done, 16 and 17
+not taken up).
 
 ## Proposals
 
@@ -34,6 +34,7 @@ detour to § 1.5); a second pass over chapter 2 is finished (11–15 and 18 done
 | 16 | § 2.1.5 `AddSub<W>` | No opening sentence, and nothing says why inverting B and adding 1 subtracts, or why the overflow formula works | Add an opening and "The idea": two's complement with a small worked example, and overflow as two like-signed inputs giving the other sign | not taken up 2026-11-30 ("go only for 11-15"): page left as it is |
 | 17 | § 2.1.6 `ArithmeticUnit<W>` | No opening; how one adder serves seven operations is one packed paragraph | Add "The idea" with a table of what reaches the adder (A, B, SUB, carry in) for each operation | not taken up 2026-11-30 ("go only for 11-15"): page left as it is |
 | 18 | § 2.6.3 `ALU<W>` | No plain account of how the ALU works; the owner had to ask for a summary | Add "The idea": every unit computes, the decoder enables one result, comparisons reuse the subtraction, flags come from the result and the enabled group | not taken up 2026-11-30; approved and done 2026-12-01, after the owner asked how the ALU works and how long an operation takes |
+| 19 | § 3.1 Memory Architecture | The owner found parts of it unnecessary. It repeats detail owned by later pages (transaction reset, profile sources, `record_history`, the page-layout list, the meaning of "not checked", general four-state rules) | Shorten to what the reader needs before § 3.2–3.8, keeping every fact that is not stated elsewhere and both anchors other pages link to | approved and done 2026-12-01 ("review and revise") |
 
 ## 2026-11-28 — Start
 
@@ -211,4 +212,38 @@ two formula lines of `site-docs/gpu/8.8.md`, the campaign 3 session's new
 page. The strict MkDocs build was not run: the campaign's memory-heavy runs
 leave too little free memory under the agreed margin. The link to
 `2.1.md#ripple-versus-prefix-carry` targets an anchor that page already uses.
+
+## 2026-12-01 — Proposal 19: § 3.1 shortened
+
+The owner asked for § 3.1 to be reviewed and revised. Every claim was
+checked first: the `words_per_row` limits (`src/modules/memory/MemoryProtocol.cpp:37`,
+`DigitalMemory.cpp:61`, `SRAM.cpp:47`) and the 4,096-cell limit
+(`SRAM.cpp:50`) hold. The page went from 185 to about 130 lines. Removed, with
+where the reader finds each instead:
+
+- the last sentence on rows wider than a word and DRAM-style row opening
+  (§ 3.3's technology pages);
+- the transaction reset paragraph (`transactions.md` "RST resets the
+  transaction interface");
+- `BehavioralMemoryEndpoint` and its cycle claim, reduced to one sentence
+  linking § 3.5 (`controllers.md` covers it);
+- the FO4/CACTI/datasheet sources of the profiles (§ 3.6 and the SRAM, DRAM
+  and NOR-flash pages);
+- general four-state rules already in chapter 1;
+- `MemoryStateView`, initial images and `record_history` (the flip-flop and
+  scalable pages document `record_history`);
+- "How the component pages are organized": chapter 2 has no such list, the
+  "not checked" cells carry their own tooltip (`tools/mkdocs_examples.py:16`),
+  and each C++ example states its own scope.
+
+The derived rows of the geometry table became one sentence with LaTeX
+formulas, and the address kinds one paragraph. Kept: the section table, both
+diagrams, the layer table, the roles paragraph, the parameter table, the
+anchors `#storage-layers` and `#width-capacity-and-geometry` (linked from five
+pages), devices/controllers/endpoints, primitives, time, memory-specific
+unknown values and a short "In the simulator".
+
+Checks: `DocumentationStyleTest` passes (one skipped); every relative link
+target exists. The strict MkDocs build was not run: with campaign 3's job
+running, free memory is below the agreed margin.
 

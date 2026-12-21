@@ -373,12 +373,20 @@ void GpuCommandProcessor::buildInternals(ComponentBuilder& b) {
 } // namespace circuit::gpu_hw
 
 namespace circuit::families {
-const ComponentFamily& gpuCommandProcessor(size_t sms) {
-    if (sms != 2) throw std::invalid_argument("GpuCommandProcessor: the instance has 2 SMs");
-    static const ComponentFamily family{"gpu.command-processor.s2", "GpuCommandProcessor<2>",
-        [](IOComponent* p) { circuit::gpu_hw::commandProcessorPins(p, 2); },
-        [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return Component::createWithContext<circuit::gpu_hw::GpuCommandProcessor>(c, n, 2); },
+namespace {
+template <size_t S> const ComponentFamily& commandProcessorFamily() {
+    static const std::string id = "gpu.command-processor.s" + std::to_string(S);
+    static const std::string type = "GpuCommandProcessor<" + std::to_string(S) + ">";
+    static const ComponentFamily family{id, type, [](IOComponent* p) { circuit::gpu_hw::commandProcessorPins(p, S); },
+        [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return Component::createWithContext<circuit::gpu_hw::GpuCommandProcessor>(c, n, S); },
         nullptr};
     return family;
+}
+} // namespace
+const ComponentFamily& gpuCommandProcessor(size_t sms) {
+    if (sms == 1) return commandProcessorFamily<1>();
+    if (sms == 2) return commandProcessorFamily<2>();
+    if (sms == 4) return commandProcessorFamily<4>();
+    throw std::invalid_argument("GpuCommandProcessor: the instances have 1, 2 or 4 SMs");
 }
 } // namespace circuit::families

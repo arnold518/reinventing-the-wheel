@@ -22,6 +22,6 @@ void commandProcessorPins(IOComponent* p, size_t sms);
 } // namespace circuit::gpu_hw
 
 namespace circuit::families {
-// Instance: 2 SMs.
+// Instances: 1, 2 or 4 SMs.
 const ComponentFamily& gpuCommandProcessor(size_t sms);
 }

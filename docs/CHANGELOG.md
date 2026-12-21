@@ -5,7 +5,107 @@ what changed and why, what was verified, and any limits or deliberate
 omissions. Entries begin with adoption of this recording workflow; older
 history remains in Git and the archived reports.
 
+## 2026-12-03
+
+### Campaign 3 review: three corrections to § 8.8
+
+- A review of campaign 3 ([record](records/2026-12-03-campaign-3-review.md))
+  found three faults on site § 8.8, now fixed:
+  - **Per-cycle work:** the GPU does 5.7–6.7 times the CPU's work per cycle
+    on the matrix multiplies but only 4.0–4.9 times on the MLP. The page
+    said "5–7" for both.
+  - **Shared-memory latency:** the old figure (22.1 cycles) counted two
+    address instructions per load that the other chases don't have.
+    `chase_shared` (`tools/gpu/kernels/pointer_chase.cu`) now chases
+    shared-memory addresses, one `LDS` per step, and measures 11.9 cycles,
+    the same as an L1 hit (Volta: 19). It needs one inline
+    `cvta.to.shared`, so it has no host build any more, like `chase`. Its
+    PTX fixture was regenerated.
+  - **Clock note:** the SM is the slowest unit in `unit` ticks, but the
+    crossbar sets the `embedded` period (10,062 ps against 9,890).
+- Every other ratio on the page was recomputed from its table and held.
+- Checks run:
+  - `GpuKernelListTest` passed;
+  - the shared chase was re-run through `run-campaign3.py`, and its old
+    result was kept beside the new one;
+  - `table --write` changed no generated table;
+  - `DocumentationStyleTest` passed;
+  - the strict MkDocs build passed.
+- Not re-run: the full suite.
+
+### Chapter 2: "The idea" headings removed
+
+- The explanations added to §§ 2.1.4, 2.3.1 and 2.6.3 sat under a
+  `#### The idea` heading, which broke the page pattern that
+  `DocumentationExamplesTest` checks (a component's Implementation starts
+  with "Structural implementation"). The text stays where it was and now
+  opens the Implementation section without its own heading. No page linked
+  to the removed anchors.
+- Checked: `DocumentationExamplesTest.py` passes (12 tests). The strict
+  MkDocs build was not run.
+
+## 2026-12-02
+
+### Campaign 3: CPU, accelerator and GPU (site § 8.8)
+
+- The owner's third campaign, run before the remeasurement plan and Part III
+  stage 13: five questions fixed before any run (CPU, accelerator and GPU on
+  the same work; warps against memory delay; SM count; tensor unit against
+  FP32 lanes; load latency against Volta), 81 runs, each checked against
+  the reference simulator or the host. Results on the new page § 8.8 and in
+  the [campaign record](records/2026-11-30-campaign-3.md).
+- Built for it: `GpuDevice` with 1 and 4 SMs (`gpu.device.s1`, `.s4`, with
+  `gpu.crossbar.s4.k2`, `gpu.l2.u6`, `gpu.command-processor.s1`, `.s4`; one
+  SM uses the two-port crossbar with a port tied off); `runtime/GpuHost`
+  (the host test bench, moved out of `GpuDeviceTests.cpp`, with preloading
+  and per-launch counters); `gpu_experiment` (whole kernels, pointer
+  chases, latency hiding, tensor unit against lanes, per-unit clock
+  certificates) and `tools/gpu/run-campaign3.py` (one run at a time with a
+  memory guard; fills § 8.8's tables); kernels `matmul`, `gemm_lanes`,
+  `transpose`, `chase`, `chase_shared`; the float guest `fkernels`;
+  `GpuDeviceSizesTest`; the RV32IMF machine in `AcceleratorMachineTimingTest`
+  (reported as not certifiable).
+- Clocks: the GPU is certified unit by unit (its command processor resets
+  SMs, which the whole-GPU analysis cannot take): 170 ticks `unit`,
+  10,062 ps `embedded`; the CPU and the accelerator 160/162 ticks and
+  4,254 ps; the RV32IMF CPU has no certificate (no timing contract for its
+  compact pipeline parts), so its results are cycles only.
+- The step tables gain the 31 named steps of the new GPU sizes (758 per
+  profile, all three written by `part_delay_tables --write-steps`; no
+  existing table changed).
+- Two older faults found by the full suite (not run since stage 8) and
+  fixed: the GPU tests of stages 9-12 register their parts, which made them
+  visualizer scenarios with no menu entry (`VisualizerScenarioCatalogTest`
+  and every check that imports the visualizer's server failed with a
+  `KeyError`); they are now headless, as the earlier GPU tests are. And
+  `BuiltinComponentCatalogInventoryTest` lacked every GPU type from stage 9
+  on; the inventory now lists them, the new sizes included.
+- Checks: every campaign run passed its own checks; `GpuKernelListTest`,
+  `GpuDeviceSizesTest`, `DocumentationStyleTest` passed. The int8 runs of
+  § 6.6 and the RV32IMF `fmatmul`/`fmlp` of § 7.9 repeated their published
+  cycles exactly. Full native suite (715 selected): 708 passed, 1 skipped
+  (`RecordedTraceAssetsTest`, no MkDocs in CTest's Python); failing
+  `VisualizerColorPaletteTest` (older: no palette colours for GPU stage 8
+  and Part II types); stopped at the memory cap `DelayRuleTest`,
+  `DelayRuleStrictSettlingTest` (now over 2 GB) and
+  `PartDelayTablesComplete_embedded/desktop`. `TestRegistryCoverageTest`'s
+  older order mismatch of the GPU tests in `tests/CMakeLists.txt` was fixed
+  too. Strict MkDocs build passed. Not run: the three
+  `BlockStepDelaysComplete` verifies (tables written by this binary from
+  this source), `TensorCore4ScenarioTest`, `PartDelayTablesCompleteTest`,
+  `SettlingBoundTest` (memory), the browser and WebAssembly checks.
+
 ## 2026-12-01
+
+### § 3.1 shortened
+
+- § 3.1 drops detail that later pages own (transaction reset, the sources of
+  the timing profiles, `record_history`, general four-state rules) and the list
+  of how component pages are organized, keeping every fact found nowhere
+  else and the anchors other pages link to. The owner found parts of it
+  unnecessary.
+- Checks: `DocumentationStyleTest` passed and every relative link resolves.
+  The strict MkDocs build was not run, to keep memory free for campaign 3.
 
 ### § 2.6.3 explains how the complete ALU works
 

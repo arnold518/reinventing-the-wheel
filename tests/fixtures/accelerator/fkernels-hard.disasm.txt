@@ -1,0 +1,244 @@
+
+/home/arnold/arnold/github/reinventing-the-wheel/tests/fixtures/accelerator/fkernels-hard.elf:     file format elf32-littleriscv
+
+
+Disassembly of section .text:
+
+00000000 <_start>:
+   0:	lui	sp,0x3e
+   4:	auipc	t0,0x0
+   8:	addi	t0,t0,964 # 3c8 <c>
+   c:	auipc	t1,0x3
+  10:	addi	t1,t1,960 # 33cc <__bss_end>
+  14:	bgeu	t0,t1,24 <_start+0x24>
+  18:	sw	zero,0(t0)
+  1c:	addi	t0,t0,4
+  20:	j	14 <_start+0x14>
+  24:	auipc	ra,0x0
+  28:	jalr	72(ra) # 6c <main>
+  2c:	ebreak
+  30:	j	30 <_start+0x30>
+
+00000034 <end>:
+  34:	lui	a3,0x3f
+  38:	lw	a4,16(a3) # 3f010 <__bss_end+0x3bc44>
+  3c:	lui	a5,0x10001
+  40:	lw	a2,0(a5) # 10001000 <__bss_end+0xfffdc34>
+  44:	lui	a5,0x3
+  48:	lw	a1,968(a5) # 33c8 <section_start>
+  4c:	addi	a5,a4,4
+  50:	slli	a5,a5,0x2
+  54:	sub	a2,a2,a1
+  58:	add	a5,a3,a5
+  5c:	sw	a2,8(a5)
+  60:	addi	a4,a4,1
+  64:	sw	a4,16(a3)
+  68:	ret
+
+0000006c <main>:
+  6c:	addi	sp,sp,-32 # 3dfe0 <__bss_end+0x3ac14>
+  70:	lui	a4,0x32434
+  74:	sw	s0,24(sp)
+  78:	sw	s1,20(sp)
+  7c:	lui	a5,0x3f
+  80:	sw	ra,28(sp)
+  84:	sw	s2,16(sp)
+  88:	sw	s3,12(sp)
+  8c:	sw	s4,8(sp)
+  90:	sw	s5,4(sp)
+  94:	addi	a4,a4,833 # 32434341 <__bss_end+0x32430f75>
+  98:	sw	a4,0(a5) # 3f000 <__bss_end+0x3bc34>
+  9c:	li	a4,8
+  a0:	sw	a4,4(a5)
+  a4:	sw	zero,12(a5)
+  a8:	sw	zero,16(a5)
+  ac:	sw	zero,8(a5)
+  b0:	lui	a1,0x0
+  b4:	lui	a6,0x0
+  b8:	lui	a3,0x2
+  bc:	lw	a5,964(a1) # 3c4 <fk_seed>
+  c0:	flw	fa4,960(a6) # 3c0 <w.0+0x14>
+  c4:	addi	s1,a3,968 # 23c8 <a>
+  c8:	lui	s0,0x1
+  cc:	lui	a2,0x10
+  d0:	add	s0,s1,s0
+  d4:	addi	a3,a3,968
+  d8:	addi	a2,a2,-1 # ffff <__bss_end+0xcc33>
+  dc:	lui	a0,0xffff8
+  e0:	slli	a4,a5,0xd
+  e4:	xor	a5,a4,a5
+  e8:	srli	a4,a5,0x11
+  ec:	xor	a4,a4,a5
+  f0:	slli	a5,a4,0x5
+  f4:	xor	a5,a5,a4
+  f8:	srli	a4,a5,0x8
+  fc:	and	a4,a4,a2
+ 100:	add	a4,a4,a0
+ 104:	fcvt.s.w	fa5,a4
+ 108:	addi	a3,a3,4
+ 10c:	fmul.s	fa5,fa5,fa4
+ 110:	fsw	fa5,-4(a3)
+ 114:	bne	a3,s0,e0 <main+0x74>
+ 118:	lui	a3,0x1
+ 11c:	addi	a7,a3,968 # 13c8 <b>
+ 120:	lui	a0,0x1
+ 124:	lui	a2,0x10
+ 128:	flw	fa4,960(a6)
+ 12c:	add	a0,a7,a0
+ 130:	addi	a3,a3,968
+ 134:	addi	a2,a2,-1 # ffff <__bss_end+0xcc33>
+ 138:	lui	a6,0xffff8
+ 13c:	slli	a4,a5,0xd
+ 140:	xor	a5,a4,a5
+ 144:	srli	a4,a5,0x11
+ 148:	xor	a4,a4,a5
+ 14c:	slli	a5,a4,0x5
+ 150:	xor	a5,a5,a4
+ 154:	srli	a4,a5,0x8
+ 158:	and	a4,a4,a2
+ 15c:	add	a4,a4,a6
+ 160:	fcvt.s.w	fa5,a4
+ 164:	addi	a3,a3,4
+ 168:	fmul.s	fa5,fa5,fa4
+ 16c:	fsw	fa5,-4(a3)
+ 170:	bne	a3,a0,13c <main+0xd0>
+ 174:	sw	a5,964(a1)
+ 178:	lui	a5,0x10001
+ 17c:	lw	a5,0(a5) # 10001000 <__bss_end+0xfffdc34>
+ 180:	lui	a4,0x0
+ 184:	lui	s3,0x3
+ 188:	sw	a5,968(s3) # 33c8 <section_start>
+ 18c:	addi	s2,a4,968 # 3c8 <c>
+ 190:	mv	a5,s1
+ 194:	addi	a4,a4,968
+ 198:	flw	fa5,0(a5)
+ 19c:	flw	fa4,0(a7)
+ 1a0:	addi	a4,a4,4
+ 1a4:	addi	a5,a5,4
+ 1a8:	fadd.s	fa5,fa5,fa4
+ 1ac:	addi	a7,a7,4
+ 1b0:	fsw	fa5,-4(a4)
+ 1b4:	bne	a5,s0,198 <main+0x12c>
+ 1b8:	auipc	ra,0x0
+ 1bc:	jalr	-388(ra) # 34 <end>
+ 1c0:	lui	s4,0x1
+ 1c4:	lui	a5,0x811ca
+ 1c8:	lui	a2,0x1000
+ 1cc:	add	s4,s2,s4
+ 1d0:	mv	a4,s2
+ 1d4:	addi	a5,a5,-571 # 811c9dc5 <__bss_end+0x811c69f9>
+ 1d8:	addi	a2,a2,403 # 1000193 <__bss_end+0xffcdc7>
+ 1dc:	lw	a3,0(a4)
+ 1e0:	addi	a4,a4,4
+ 1e4:	xor	a5,a5,a3
+ 1e8:	mul	a5,a5,a2
+ 1ec:	bne	s4,a4,1dc <main+0x170>
+ 1f0:	lui	a4,0x3f
+ 1f4:	sw	a5,256(a4) # 3f100 <__bss_end+0x3bd34>
+ 1f8:	lui	a5,0x10001
+ 1fc:	lw	a4,0(a5) # 10001000 <__bss_end+0xfffdc34>
+ 200:	li	s5,0
+ 204:	mv	a5,s1
+ 208:	sw	a4,968(s3)
+ 20c:	flw	fa5,0(a5)
+ 210:	fmv.w.x	fa4,s5
+ 214:	addi	a5,a5,4
+ 218:	fadd.s	fa5,fa4,fa5
+ 21c:	fmv.x.w	s5,fa5
+ 220:	bne	a5,s0,20c <main+0x1a0>
+ 224:	auipc	ra,0x0
+ 228:	jalr	-496(ra) # 34 <end>
+ 22c:	lui	a5,0x3f
+ 230:	sw	s5,260(a5) # 3f104 <__bss_end+0x3bd38>
+ 234:	lui	a5,0x10001
+ 238:	lw	a5,0(a5) # 10001000 <__bss_end+0xfffdc34>
+ 23c:	addi	a3,s1,128
+ 240:	mv	a1,s2
+ 244:	sw	a5,968(s3)
+ 248:	li	a2,0
+ 24c:	li	a0,32
+ 250:	addi	a5,a3,-128
+ 254:	mv	a4,a1
+ 258:	flw	fa5,0(a5)
+ 25c:	addi	a5,a5,4
+ 260:	addi	a4,a4,128
+ 264:	fsw	fa5,-128(a4)
+ 268:	bne	a3,a5,258 <main+0x1ec>
+ 26c:	addi	a2,a2,1
+ 270:	addi	a1,a1,4
+ 274:	addi	a3,a3,128
+ 278:	bne	a2,a0,250 <main+0x1e4>
+ 27c:	auipc	ra,0x0
+ 280:	jalr	-584(ra) # 34 <end>
+ 284:	lui	a5,0x811ca
+ 288:	lui	a2,0x1000
+ 28c:	mv	a4,s2
+ 290:	addi	a5,a5,-571 # 811c9dc5 <__bss_end+0x811c69f9>
+ 294:	addi	a2,a2,403 # 1000193 <__bss_end+0xffcdc7>
+ 298:	lw	a3,0(a4)
+ 29c:	addi	a4,a4,4
+ 2a0:	xor	a5,a5,a3
+ 2a4:	mul	a5,a5,a2
+ 2a8:	bne	s4,a4,298 <main+0x22c>
+ 2ac:	lui	a4,0x3f
+ 2b0:	sw	a5,264(a4) # 3f108 <__bss_end+0x3bd3c>
+ 2b4:	lui	a5,0x10001
+ 2b8:	lw	a5,0(a5) # 10001000 <__bss_end+0xfffdc34>
+ 2bc:	lui	a7,0x0
+ 2c0:	lui	a2,0x0
+ 2c4:	sw	a5,968(s3)
+ 2c8:	mv	a6,s2
+ 2cc:	li	a0,0
+ 2d0:	addi	a7,a7,940 # 3ac <w.0>
+ 2d4:	addi	a2,a2,960 # 3c0 <w.0+0x14>
+ 2d8:	li	a1,1023
+ 2dc:	li	t1,1024
+ 2e0:	fmv.w.x	fa4,zero
+ 2e4:	addi	a4,a0,-2 # ffe <c+0xc36>
+ 2e8:	mv	a5,a7
+ 2ec:	mv	a3,s1
+ 2f0:	bltu	a1,a4,304 <main+0x298>
+ 2f4:	flw	fa5,0(a5)
+ 2f8:	flw	fa3,-8(a3)
+ 2fc:	fmul.s	fa5,fa5,fa3
+ 300:	fadd.s	fa4,fa4,fa5
+ 304:	addi	a5,a5,4
+ 308:	addi	a4,a4,1
+ 30c:	addi	a3,a3,4
+ 310:	bne	a2,a5,2f0 <main+0x284>
+ 314:	fsw	fa4,0(a6) # ffff8000 <__bss_end+0xffff4c34>
+ 318:	addi	a0,a0,1
+ 31c:	addi	a6,a6,4
+ 320:	addi	s1,s1,4
+ 324:	bne	a0,t1,2e0 <main+0x274>
+ 328:	auipc	ra,0x0
+ 32c:	jalr	-756(ra) # 34 <end>
+ 330:	lui	a5,0x811ca
+ 334:	lui	a3,0x1000
+ 338:	addi	a5,a5,-571 # 811c9dc5 <__bss_end+0x811c69f9>
+ 33c:	addi	a3,a3,403 # 1000193 <__bss_end+0xffcdc7>
+ 340:	lw	a4,0(s2)
+ 344:	addi	s2,s2,4
+ 348:	xor	a5,a5,a4
+ 34c:	mul	a5,a5,a3
+ 350:	bne	s4,s2,340 <main+0x2d4>
+ 354:	lui	a4,0x3f
+ 358:	sw	a5,268(a4) # 3f10c <__bss_end+0x3bd40>
+ 35c:	lui	a5,0x0
+ 360:	li	a4,100
+ 364:	addi	a5,a5,932 # 3a4 <main+0x338>
+ 368:	lui	a3,0x10000
+ 36c:	addi	a5,a5,1
+ 370:	sw	a4,0(a3) # 10000000 <__bss_end+0xfffcc34>
+ 374:	lbu	a4,0(a5)
+ 378:	bnez	a4,36c <main+0x300>
+ 37c:	lw	ra,28(sp)
+ 380:	lw	s0,24(sp)
+ 384:	lw	s1,20(sp)
+ 388:	lw	s2,16(sp)
+ 38c:	lw	s3,12(sp)
+ 390:	lw	s4,8(sp)
+ 394:	lw	s5,4(sp)
+ 398:	li	a0,0
+ 39c:	addi	sp,sp,32
+ 3a0:	ret

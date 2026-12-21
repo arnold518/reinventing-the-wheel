@@ -12,6 +12,8 @@
 //    and adds into FMA on the GPU side; the host build does not).
 // wmma_gemm (stage 11) has no interpreter or host form: both binaries run it
 // on the reference simulator against a host model of the tensor core's sums.
+// chase and chase_shared (campaign 3) have no host form: their loaded words
+// are 32-bit GPU addresses.
 #define CIRCUITSIM_HOST_BUILD
 #include "vector_add.cu"
 #include "divergent.cu"
@@ -22,6 +24,9 @@
 #include "stencil.cu"
 #include "matmul_tiled.cu"
 #include "mlp_cnn.cu"
+#include "matmul.cu"
+#include "transpose.cu"
+#include "pointer_chase.cu"
 #undef threadIdx
 #undef blockIdx
 #undef blockDim
@@ -157,6 +162,7 @@ void runCase(const Case &c) {
         }
     }
     std::cout << "\n";
+    if (!c.host) return;
     // The host build.
     std::vector<std::vector<uint8_t>> hb;
     for (const auto &b : c.buffers) hb.push_back(b.bytes);
@@ -269,6 +275,33 @@ int main() {
                      {buf(0), i32(12), i32(10), buf(1), i32(3)},
                      [](auto &b) { cuda_host::launch({1}, {128}, [&] { maxpool2(P<float>(b, 0), 12, 10, P<float>(b, 1), 3); }); }});
 
+    // Campaign 3: plain and FP32-lane matrix multiply, transpose, pointer chases.
+    cases.push_back({"matmul", "matmul", {2, 5, 1}, {16, 1, 1},
+                     {buffer(floats(5 * 7, 30), 'f', false), buffer(floats(7 * 20, 31), 'f', false), buffer(std::vector<float>(100), 'f', true)},
+                     {buf(0), buf(1), buf(2), i32(5), i32(7), i32(20)},
+                     [](auto &b) { cuda_host::launch({2, 5}, {16}, [&] { matmul(P<float>(b, 0), P<float>(b, 1), P<float>(b, 2), 5, 7, 20); }); }});
+    cases.push_back({"matmul", "gemm_lanes", {4, 1, 1}, {64, 1, 1},
+                     {buffer(floats(256, 32), 'f', false), buffer(floats(256, 33), 'f', false), buffer(floats(256, 34), 'f', false),
+                      buffer(std::vector<float>(256), 'f', true)},
+                     {buf(0), buf(1), buf(2), buf(3), i32(16), i32(4)},
+                     [](auto &b) {
+                         cuda_host::launch({4}, {64}, [&] { gemm_lanes(P<float>(b, 0), P<float>(b, 1), P<float>(b, 2), P<float>(b, 3), 16, 4); });
+                     }});
+    cases.push_back({"transpose", "transpose", {3, 13, 1}, {16, 1, 1},
+                     {buffer(floats(13 * 40, 35), 'f', false), buffer(std::vector<float>(13 * 40), 'f', true)},
+                     {buf(0), buf(1), i32(13), i32(40)},
+                     [](auto &b) { cuda_host::launch({3, 13}, {16}, [&] { transpose(P<float>(b, 0), P<float>(b, 1), 13, 40); }); }});
+    {
+        // The first buffer sits at 0x1000 (the allocator's start): a ring of 61 words, 7 apart.
+        std::vector<uint32_t> next(61);
+        for (uint32_t i = 0; i < 61; ++i) next[i] = 0x1000 + 4 * ((i + 7) % 61);
+        cases.push_back({"pointer_chase", "chase", {1, 1, 1}, {1, 1, 1}, {buffer(next, 'i', false), buffer(std::vector<uint32_t>(1), 'i', true)},
+                         {u32(0x1000), buf(1), i32(12)}, nullptr});
+        std::vector<uint32_t> ring(97);
+        for (uint32_t i = 0; i < 97; ++i) ring[i] = (i + 11) % 97;
+        cases.push_back({"pointer_chase", "chase_shared", {1, 1, 1}, {1, 1, 1},
+                         {buffer(ring, 'i', false), buffer(std::vector<uint32_t>(1), 'i', true)}, {buf(0), buf(1), i32(97), i32(9)}, nullptr});
+    }
     for (const auto &c : cases) runCase(c);
 
     // Integer division and remainder: the translator's sequence against the rule, many pairs.

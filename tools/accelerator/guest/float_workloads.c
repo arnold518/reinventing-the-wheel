@@ -4,6 +4,8 @@
  *   -DWORKLOAD=5  float matrix multiply at campaign 1's three sizes
  *   -DWORKLOAD=6  the float MNIST MLP on one image
  *   -DWORKLOAD=7  vector normalize (256 vectors) and pairwise distances
+ *   -DWORKLOAD=8  campaign 3's kernels: vector add and sum (1,024), transpose
+ *                 (32 x 32), 5-point stencil (1,024)
  *                 (48 points): divides and square roots
  * Results go to the report page as checksums of the FP32 bit patterns (and,
  * for the MLP, the ten logits); the host computes the same kernels
@@ -73,6 +75,29 @@ static void run(void) {
     end();
     fk_bits b; b.f = total;
     RESULTS[1] = b.u;
+}
+#elif WORKLOAD == 8
+static float a[1024], b[1024], c[1024];
+static void run(void) {
+    for (uint32_t i = 0; i < 1024; ++i) a[i] = fk_random();
+    for (uint32_t i = 0; i < 1024; ++i) b[i] = fk_random();
+    begin();
+    fk_vector_add(a, b, c, 1024);
+    end();
+    RESULTS[0] = fk_checksum(c, 1024);
+    begin();
+    const float total = fk_sum(a, 1024);
+    end();
+    fk_bits t; t.f = total;
+    RESULTS[1] = t.u;
+    begin();
+    fk_transpose(a, c, 32, 32);
+    end();
+    RESULTS[2] = fk_checksum(c, 1024);
+    begin();
+    fk_stencil5(a, c, 1024);
+    end();
+    RESULTS[3] = fk_checksum(c, 1024);
 }
 #endif
 

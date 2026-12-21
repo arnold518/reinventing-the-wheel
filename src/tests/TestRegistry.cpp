@@ -236,6 +236,9 @@ void markVisualizable(
         "RV32IMFGateLevelTest",
         // Part III: the GPU hardware.
         "GpuIntegerLaneTest", "GpuFloatLaneTest", "GpuSlowUnitTest", "GpuSimtCoreTest", "GpuSimtCoreGateLevelTest", "GpuSimtCoreW32Test",
+        // Stages 9-12 and campaign 3: checks that register their parts; their scenarios are the *ScenarioTest entries.
+        "GpuSubPartitionTest", "GpuLatencyHidingTest", "GpuSharedMemoryTest", "GpuL1Test", "GpuSmTest", "GpuSfuTest", "GpuFullSmTest",
+        "GpuTensorTest", "GpuDeviceTest", "GpuDeviceSizesTest",
     };
     for (auto& entry : entries) {
         if (headless.count(entry.name) != 0) {

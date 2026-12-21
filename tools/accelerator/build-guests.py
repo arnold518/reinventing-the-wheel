@@ -32,7 +32,7 @@ FLAGS = ["-march=rv32im", "-mabi=ilp32", "-msmall-data-limit=0", "-mno-relax", "
 WORKLOADS = {"matmul": 1, "mlp": 2, "cnn": 3, "demo": 4}
 # The demo (the machine scenario) is built for MatrixUnit<4> and the CPU only.
 MACHINES = {"demo": ("cpu", "n4")}
-FLOAT_WORKLOADS = {"fmatmul": 5, "fmlp": 6, "fdivsqrt": 7}
+FLOAT_WORKLOADS = {"fmatmul": 5, "fmlp": 6, "fdivsqrt": 7, "fkernels": 8}
 FLOAT_FLAGS = ["-ffp-contract=off", "-fno-strict-aliasing"]
 FLOAT_TARGETS = {"soft": ["-march=rv32im", "-mabi=ilp32"],
                  "hard": ["-march=rv32imf_zicsr", "-mabi=ilp32f", "-fno-math-errno", "-DFK_HARDWARE_SQRT"]}

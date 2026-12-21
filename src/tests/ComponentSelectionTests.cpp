@@ -513,6 +513,13 @@ void BuiltinComponentCatalogInventoryTest::verifyResults() {
     expected_types.insert("GpuSimtCore<4,2,16>");
     expected_types.insert("GpuSimtCore<8,4,32>");
     expected_types.insert("GpuSimtCore<32,16,32>");
+    // Part III stages 9-12 and campaign 3: sub-partitions, SMs, memory path and the GPU.
+    for(const auto* type:{"GpuSubPartition<2,32,16,32,4>","GpuSubPartition<4,4,2,16,4>","GpuSubPartition<8,8,4,32,1>",
+            "GpuSubPartition<8,8,4,32,4>","GpuSubPartition<8,8,4,32,16>","GpuSm<1,2,32,16,32,4,1>","GpuSm<1,4,4,2,16,4,1>",
+            "GpuSm<1,8,8,4,32,16,1>","GpuSm<4,8,8,4,32,16,2>","GpuSharedMemory<4,1>","GpuSharedMemory<8,1>","GpuSharedMemory<8,2>",
+            "GpuSharedMemory<32,1>","GpuL1<4>","GpuL1<6>","GpuL2<5>","GpuL2<6>","GpuPortMux<4,4>","GpuSharedMux<4,8>","GpuSfu",
+            "GpuTensorUnit","GpuMemoryController","GpuCrossbar<2,2>","GpuCrossbar<4,2>","GpuCommandProcessor<1>",
+            "GpuCommandProcessor<2>","GpuCommandProcessor<4>","GpuDevice","GpuDevice<1>","GpuDevice<4>"})expected_types.insert(type);
     expected_types.insert("DotProductUnit<2>");expected_types.insert("DotProductUnit<4>");
     expected_types.insert("DotProductUnitPipelined<2>");expected_types.insert("DotProductUnitPipelined<4>");
     expected_types.insert("TensorCore<2,2,2>");expected_types.insert("TensorCore<4,4,4>");

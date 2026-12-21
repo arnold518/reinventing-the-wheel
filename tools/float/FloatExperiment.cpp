@@ -378,6 +378,17 @@ std::vector<uint32_t> hostResults(const std::string& name) {
         fk_normalize(vectors, 256);
         r.push_back(fk_checksum(vectors, 256 * 3));
         r.push_back(bitsOf(fk_distances(points, 48)));
+    } else if (name == "fkernels") {
+        static float a[1024], b[1024], c[1024];
+        for (auto& v : a) v = fk_random();
+        for (auto& v : b) v = fk_random();
+        fk_vector_add(a, b, c, 1024);
+        r.push_back(fk_checksum(c, 1024));
+        r.push_back(bitsOf(fk_sum(a, 1024)));
+        fk_transpose(a, c, 32, 32);
+        r.push_back(fk_checksum(c, 1024));
+        fk_stencil5(a, c, 1024);
+        r.push_back(fk_checksum(c, 1024));
     } else throw std::invalid_argument("unknown float program " + name);
     return r;
 }

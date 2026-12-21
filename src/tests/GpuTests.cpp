@@ -1634,6 +1634,18 @@ void smMemoryTable() {
     }
 }
 
+UnitRun runSubPartitionLaunch(Rig& rig, size_t N, size_t W, const Program& program, const KernelLaunch& launch, GlobalMemory& memory, int latency) {
+    std::map<WarpKey, std::vector<Retired>> trace;
+    const auto run = runOnSubPartition(rig, N, W, program, launch, memory, trace, latency, nullptr);
+    return {run.cycles, run.dispatches, run.requests, 0, 0, 0};
+}
+
+UnitRun runSmLaunch(Rig& rig, size_t SP, size_t N, size_t W, const Program& program, const KernelLaunch& launch, GlobalMemory& memory, int latency) {
+    std::map<WarpKey, std::vector<Retired>> trace;
+    const auto run = runOnSm(rig, SP, N, W, program, launch, memory, trace, latency, nullptr);
+    return {run.cycles, run.dispatches, run.requests, run.fills, run.hits, run.misses};
+}
+
 void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
     entries.push_back({"GpuIntegerLaneTest", "GpuIntegerLaneTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
         [] { return std::make_unique<CheckCase>("GpuIntegerLaneTest", [] { integerLaneSweep(60); }); }, false});

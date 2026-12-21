@@ -1,7 +1,9 @@
 // The GPU (Part III stage 12; the stage 12 record): the command processor,
-// two SMs, the crossbar, two L2 slices and their memory controllers.
+// S = 1, 2 or 4 SMs, the crossbar, two L2 slices and their memory
+// controllers. With one SM the crossbar is the two-SM one, its second port
+// tied off (the campaign 3 record).
 //
-// Pins (SMs s = 0, 1; memory partitions k = 0, 1):
+// Pins (SMs s < S; memory partitions k = 0, 1):
 //   in:  CLK, RST, REG_WE, REG_ADDR[5], REG_DATA[32] (the host's registers,
 //        GpuCommandProcessor.cpp), INST_LO_s[64], INST_HI_s[64],
 //        DRAM_DATA_IN_k[32], HMEM_DATA_IN[32], GMEM_DATA_IN[32]
@@ -30,10 +32,10 @@ using namespace circuit::floating::detail;
 using namespace circuit::gpu_hw::core_parts;
 
 namespace {
-constexpr size_t SMS = 2, SLICES = 2, WARPS = 4, THREADS = 4;
+constexpr size_t SLICES = 2, WARPS = 4, THREADS = 4;
 }
 
-void devicePins(IOComponent* p) {
+void devicePins(IOComponent* p, size_t sms) {
     for (auto n : {"CLK", "RST", "REG_WE"}) p->addPin(n, PinType::INPUT);
     wordPins(p, "REG_ADDR", PinType::INPUT, 5);
     wordPins(p, "REG_DATA", PinType::INPUT, 32);
@@ -41,7 +43,7 @@ void devicePins(IOComponent* p) {
     for (auto n : {"BUSY", "ERROR", "HMEM_EN", "HMEM_WRITE", "GMEM_EN", "GMEM_WRITE"}) p->addPin(n, PinType::OUTPUT);
     wordPins(p, "COMMANDS_DONE", PinType::OUTPUT, 16);
     for (auto n : {"HMEM_ADDR", "HMEM_DATA", "GMEM_ADDR", "GMEM_DATA"}) wordPins(p, n, PinType::OUTPUT, 32);
-    for (size_t s = 0; s < SMS; ++s) {
+    for (size_t s = 0; s < sms; ++s) {
         const std::string n = "_" + std::to_string(s);
         wordPins(p, "INST_LO" + n, PinType::INPUT, 64);
         wordPins(p, "INST_HI" + n, PinType::INPUT, 64);
@@ -64,7 +66,11 @@ void devicePins(IOComponent* p) {
     }
 }
 
-GpuDevice::GpuDevice(std::string name) : IOComponent(std::move(name), devicePins) {}
+GpuDevice::GpuDevice(std::string name, size_t sms)
+    : IOComponent(std::move(name), [sms](IOComponent* p) { devicePins(p, sms); }), sms_(sms),
+      type_(sms == 2 ? std::string("GpuDevice") : "GpuDevice<" + std::to_string(sms) + ">") {
+    if (sms != 1 && sms != 2 && sms != 4) throw std::invalid_argument("GpuDevice: 1, 2 or 4 SMs");
+}
 
 void GpuDevice::buildInternals(ComponentBuilder& b) {
     Logic l(b);
@@ -76,12 +82,15 @@ void GpuDevice::buildInternals(ComponentBuilder& b) {
         l.wire(from->getOutputPinDynamic(a), to->getInputPinDynamic(c));
     };
     const P rst = readWord(l, *this, "RST", 1)[0];
+    // The crossbar has a port per SM, two at least; a request's tag gains the
+    // port's number on the way to the L2.
+    const size_t SMS = sms_, PORTS = std::max<size_t>(2, sms_);
     auto cp = part(b, families::gpuCommandProcessor(SMS), "COMMAND_PROCESSOR");
     std::vector<std::shared_ptr<IOComponent>> sm, l2, mc;
     for (size_t s = 0; s < SMS; ++s) sm.push_back(part(b, families::gpuSm(1, WARPS, THREADS, 2, 16, 4, 1), "SM_" + num(s)));
-    auto xbar = part(b, families::gpuCrossbar(SMS, SLICES), "CROSSBAR");
+    auto xbar = part(b, families::gpuCrossbar(PORTS, SLICES), "CROSSBAR");
     for (size_t k = 0; k < SLICES; ++k) {
-        l2.push_back(part(b, families::gpuL2(5), "L2_" + num(k)));
+        l2.push_back(part(b, families::gpuL2(4 + log2Exact(PORTS)), "L2_" + num(k)));
         mc.push_back(part(b, families::gpuMemoryController(), "MEMORY_CONTROLLER_" + num(k)));
     }
     // Clock everywhere; reset everywhere, and an SM's or the L2's own reset from the command processor.
@@ -129,6 +138,17 @@ void GpuDevice::buildInternals(ComponentBuilder& b) {
         for (const char* f : {"VALID", "TAG", "DATA", "BEAT", "LAST"}) link(xbar, std::string("RSP_") + f + n, sm[s], std::string("MRSP_") + f);
     }
 
+    // A port with no SM: no requests, answers taken (none comes).
+    for (size_t s = SMS; s < PORTS; ++s) {
+        const std::string n = "_" + num(s);
+        const P zero = l.bit(false);
+        wireWord(l, {zero}, xbar, "REQ_VALID" + n);
+        wireWord(l, V{l.bit(true)}, xbar, "RSP_READY" + n);
+        for (const auto& [f, w] : std::initializer_list<std::pair<const char*, size_t>>{
+                 {"TAG", 4}, {"WRITE", 1}, {"LINE", 1}, {"ADDR", 32}, {"DATA", 32}, {"SIZE", 3}, {"SPACE", 2}, {"THREAD", 10}, {"ATOM", 6}})
+            wireWord(l, V(w, zero), xbar, std::string("REQ_") + f + n);
+    }
+
     // ---- the memory partitions: an L2 slice and its controller ----
     for (size_t k = 0; k < SLICES; ++k) {
         const std::string n = "_" + num(k);
@@ -156,10 +176,20 @@ void GpuDevice::buildInternals(ComponentBuilder& b) {
 } // namespace circuit::gpu_hw
 
 namespace circuit::families {
-const ComponentFamily& gpuDevice() {
-    static const ComponentFamily family{"gpu.device.s2", "GpuDevice", circuit::gpu_hw::devicePins,
-        [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return Component::createWithContext<circuit::gpu_hw::GpuDevice>(c, n); },
+namespace {
+template <size_t S> const ComponentFamily& deviceFamily() {
+    static const std::string id = "gpu.device.s" + std::to_string(S);
+    static const std::string type = S == 2 ? std::string("GpuDevice") : "GpuDevice<" + std::to_string(S) + ">";
+    static const ComponentFamily family{id, type, [](IOComponent* p) { circuit::gpu_hw::devicePins(p, S); },
+        [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return Component::createWithContext<circuit::gpu_hw::GpuDevice>(c, n, S); },
         nullptr};
     return family;
+}
+} // namespace
+const ComponentFamily& gpuDevice(size_t sms) {
+    if (sms == 1) return deviceFamily<1>();
+    if (sms == 2) return deviceFamily<2>();
+    if (sms == 4) return deviceFamily<4>();
+    throw std::invalid_argument("GpuDevice: 1, 2 or 4 SMs");
 }
 } // namespace circuit::families

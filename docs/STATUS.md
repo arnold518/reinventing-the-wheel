@@ -9,6 +9,19 @@ work state changes. Keep dated decisions and validation results in
 
 ## What exists
 
+- [Campaign 3](records/2026-11-30-campaign-3.md) (closed 2026-12-03, site
+  § 8.8): the CPU, the accelerator and the GPU on the same work, with the GPU
+  at 1, 2 and 4 SMs, latency hiding, tensor unit against FP32 lanes and load
+  latency against Volta; 81 checked runs. Certified clocks (`embedded`): CPU
+  and accelerator 4,254 ps, GPU 10,062 ps (unit by unit); the RV32IMF CPU has
+  none. A [review](records/2026-12-03-campaign-3-review.md) corrected three
+  points on § 8.8, among them the shared-memory latency (re-measured: 11.9
+  cycles, not 22.1). Full native suite on 2026-12-02/03: 708 of 715 passed; failing:
+  `VisualizerColorPaletteTest` (no colours for GPU stage 8 and Part II types);
+  stopped at this host's memory: `DelayRuleTest`,
+  `DelayRuleStrictSettlingTest` (now over 2 GB), two
+  `PartDelayTablesComplete` profiles; skipped `RecordedTraceAssetsTest` (no
+  MkDocs in CTest's Python). Browser and WebAssembly checks not run.
 - The normal visualizer offers named `gate`, `logic`, `visual` and `compact`
   fidelity presets beside timing, preserving scenario defaults and isolated
   custom overrides. Native and WASM use the same policy. Full device views
@@ -343,6 +356,17 @@ work state changes. Keep dated decisions and validation results in
 
 ## In progress
 
+- [Remeasurement after the changes since the experiments](records/2026-11-30-remeasurement-plan.md)
+  (open, 2026-11-30): next, now that campaign 3 is done. Campaign 3 already
+  reran § 6.6's four int8 CPU/16 × 16 runs and § 7.9's RV32IMF `fmatmul`
+  and `fmlp` (identical cycles) and ran the full native suite. Left: the
+  browser checks, cheap comparisons, then reruns of § 3.8, 4.8 and 5.7; full
+  Embench depends on those checks. Part III stage 13 follows.
+- [Future plan: storage, traps, virtual memory and data movement](records/2026-11-30-storage-and-virtual-memory-plan.md)
+  (open, 2026-11-30): proposed, not scheduled, nothing built. A block device
+  with DMA; CPU traps, interrupts, a small kernel, MMU/TLB and paging; a GPU
+  host link, command queue, attachment to the computer system and address
+  translation. The owner's open questions are in the record.
 - [Owner's reading review](records/2026-11-28-owner-reading-review.md)
   (open, 2026-11-28): the owner reads the site from § 2 on; page problems
   found by their questions are proposed there and changed only on approval.

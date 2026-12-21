@@ -25,12 +25,15 @@ int main(int argc, char** argv) {
         // unit machines on the pipelined bus are certified; FF memory still
         // meets a pipelined arbiter with a zero-wait endpoint (as the games
         // machine on FF does).
-        struct Case { std::string label; size_t matrix; std::string memory; bool fast; bool certifiable = true; };
+        struct Case { std::string label; size_t matrix; std::string memory; bool fast; bool certifiable = true; bool float_core = false; };
         std::vector<Case> cases{
             {"cpu:sram:chapter5", 0, "sram", false}, {"cpu:sram:fast", 0, "sram", true},
             {"n4:sram:chapter5", 4, "sram", false}, {"n16:sram:chapter5", 16, "sram", false},
             {"n4:sram:fast", 4, "sram", true}, {"n16:sram:fast", 16, "sram", true},
-            {"n16:ff:fast", 16, "ff", true, false}, {"n16:dram:fast", 16, "dram", true}};
+            {"n16:ff:fast", 16, "ff", true, false}, {"n16:dram:fast", 16, "dram", true},
+            // Campaign 3: the CPU with the F extension (chapter 7). Not certified:
+            // its compact pipeline parts have no timing contract.
+            {"fpu:sram:fast", 0, "sram", true, false, true}};
         if (argc > 1) {  // one machine only
             std::vector<Case> chosen;
             for (const auto& c : cases) if (c.label == argv[1]) chosen.push_back(c);
@@ -44,6 +47,7 @@ int main(int argc, char** argv) {
             options.period = run_period;   // SRAM and DRAM set up for the campaign's clock
             options.array_multiplier = c.fast;
             options.pipelined_bus = c.fast;
+            options.float_core = c.float_core;
             auto root = circuit::runtime::buildAcceleratorMachine(options, "DUT");
             root->setMemoryHistoryRecordingEnabled(false);
             root->loadElf(rv32i::RV32IElfImage::fromBytes(
@@ -75,7 +79,7 @@ int main(int argc, char** argv) {
                                    report.checked_hold_relationships;
             if (!c.certifiable) {
                 if (certified) throw std::runtime_error(c.label + " is certified now; mark it certifiable");
-                std::cout << "not certified (expected): a state-dependent combinational cycle\n";
+                std::cout << "not certified (expected)\n";
                 continue;
             }
             if (!certified)

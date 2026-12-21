@@ -232,6 +232,7 @@ set(CORE_LOGIC_SOURCES
     src/components/selection/FidelityPresets.cpp
     src/runtime/RecordedGuestFixtures.cpp
     src/runtime/AcceleratorGuest.cpp
+    src/runtime/GpuHost.cpp
     src/rv32i/RV32IDecoder.cpp
     src/rv32i/RV32IControl.cpp
     src/rv32i/RV32IElfImage.cpp
@@ -595,6 +596,13 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(gpu_lanes_probe PRIVATE SimulatorLib)
     add_executable(gpu_translate tools/gpu/GpuTranslate.cpp)
     target_link_libraries(gpu_translate PRIVATE SimulatorLib)
+    # Campaign 3: the GPU's measurements, on the CPU programs' own data
+    # (float_kernels.h computes them as the guests do, without fusing).
+    add_executable(gpu_experiment tools/gpu/GpuExperiment.cpp)
+    target_link_libraries(gpu_experiment PRIVATE SimulatorLib)
+    target_include_directories(gpu_experiment PRIVATE ${PROJECT_SOURCE_DIR}/tools/accelerator/guest)
+    target_compile_definitions(gpu_experiment PRIVATE GPU_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/gpu")
+    target_compile_options(gpu_experiment PRIVATE -ffp-contract=off)
     add_executable(documentation_timing_data tools/timing/DocumentationTimingData.cpp)
     target_link_libraries(documentation_timing_data PRIVATE SimulatorLib)
     add_executable(documentation_part_facts tools/timing/DocumentationPartFacts.cpp)

@@ -22,6 +22,6 @@ void crossbarPins(IOComponent* p, size_t sms, size_t slices);
 } // namespace circuit::gpu_hw
 
 namespace circuit::families {
-// Instance: 2 SMs, 2 slices.
+// Instances: 2 or 4 SMs, 2 slices.
 const ComponentFamily& gpuCrossbar(size_t sms, size_t slices);
 }

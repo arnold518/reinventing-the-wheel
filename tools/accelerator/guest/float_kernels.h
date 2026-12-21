@@ -7,6 +7,8 @@
  *   fk_mlp         the MNIST MLP 784 → 64 (ReLU) → 10 on one image
  *   fk_normalize   n 3-vectors divided by their length
  *   fk_distances   the distance of every pair of n points in the plane
+ *   fk_vector_add, fk_sum, fk_transpose, fk_stencil5   campaign 3's kernels,
+ *                  the CPU side of tools/gpu/kernels
  * fk_sqrt is the hardware square root where there is one (FK_HARDWARE_SQRT)
  * and otherwise a correctly rounded integer square root: both give IEEE's
  * result.
@@ -102,4 +104,29 @@ static float fk_distances(const float* points, uint32_t n) {
         }
     return total;
 }
+static __attribute__((unused)) void fk_vector_add(const float* a, const float* b, float* c, uint32_t n) {
+    for (uint32_t i = 0; i < n; ++i) c[i] = a[i] + b[i];
+}
+static __attribute__((unused)) float fk_sum(const float* x, uint32_t n) {
+    float s = 0.0f;
+    for (uint32_t i = 0; i < n; ++i) s = s + x[i];
+    return s;
+}
+static __attribute__((unused)) void fk_transpose(const float* in, float* out, uint32_t rows, uint32_t cols) {
+    for (uint32_t i = 0; i < rows; ++i)
+        for (uint32_t j = 0; j < cols; ++j) out[j * rows + i] = in[i * cols + j];
+}
+/* The GPU kernel stencil5 at mode 2 (weights 0.1 0.2 0.4 0.2 0.1), radius 2. */
+static __attribute__((unused)) void fk_stencil5(const float* in, float* out, uint32_t n) {
+    static const float w[5] = {0.1f, 0.2f, 0.4f, 0.2f, 0.1f};
+    for (uint32_t i = 0; i < n; ++i) {
+        float acc = 0.0f;
+        for (int k = -2; k <= 2; ++k) {
+            const int j = (int)i + k;
+            if (j >= 0 && j < (int)n) acc = acc + w[k + 2] * in[j];
+        }
+        out[i] = acc;
+    }
+}
+
 #endif

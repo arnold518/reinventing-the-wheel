@@ -27,8 +27,8 @@
   "tools/rv32im/guest/start.S": "f9de5b7c5574b5e9528d4aefbbebddc33bb38225512c35342b49788dab0e7ea3",
   "tools/accelerator/guest/workloads.c": "8cd0f88e63e73c667e85cfbe961809e10c854691bc721e262ae30f6a717199bd",
   "tools/accelerator/guest/matrix.c": "6a3203fe9e8101bf7caf58712091fdc9acc578b12d6a29b73a113bd3c2464484",
-  "tools/accelerator/guest/float_workloads.c": "174fc7c4fbdcf3061ef69cd6e943bec0a50bff685c7bea21bbfc3af96d5260cc",
-  "tools/accelerator/guest/float_kernels.h": "d790bb7c4f9df4607b2546ed041407a00cfb6b83a2171e22c8870b393888c816",
+  "tools/accelerator/guest/float_workloads.c": "05d9ed42e5bdd000c2513c5ec9207f67acbe2bae8981d39eb74a287613dc0538",
+  "tools/accelerator/guest/float_kernels.h": "281ec1adeca83cca972a2bb285681383292892cc9d414415373d6c2562986d32",
   "tools/accelerator/guest/images.h": "9415022d09b29a30fe46173fdfafdda494d8c413153b0738cd3c88ad2160873e",
   "tools/accelerator/guest/matrix.h": "563f785ab33fee903b0dcd305142717cbb761e9cbf8e7ded4c5ac7305ca256d8",
   "tools/accelerator/guest/model_cpu.h": "76258850fdbf23c63134224dc0cfead6529d9a4137cd6d9dcf6ced32ec8e96c0",
@@ -219,6 +219,32 @@
     "-fno-strict-aliasing"
    ],
    "sha256": "2529d576660d1581df8839bf4c44dd8abc58cacf624d806aad6024416e4be017"
+  },
+  "fkernels-soft.elf": {
+   "defines": [
+    "-DWORKLOAD=8"
+   ],
+   "target": [
+    "-march=rv32im",
+    "-mabi=ilp32",
+    "-ffp-contract=off",
+    "-fno-strict-aliasing"
+   ],
+   "sha256": "66c17cf83fe03dd172358b25ee599199ba19f4169dd44319ca4fc6e7fc986216"
+  },
+  "fkernels-hard.elf": {
+   "defines": [
+    "-DWORKLOAD=8"
+   ],
+   "target": [
+    "-march=rv32imf_zicsr",
+    "-mabi=ilp32f",
+    "-fno-math-errno",
+    "-DFK_HARDWARE_SQRT",
+    "-ffp-contract=off",
+    "-fno-strict-aliasing"
+   ],
+   "sha256": "a91409470a7fbf29c0eb9d844659131812a852b3fb74b42691849e4e23f9a3c8"
   }
  }
 }

@@ -33,6 +33,7 @@ Three ideas carry the chapter.
 | [8.5. The Memory Path](8.5.md) | The GPU's memory protocol: numbered requests, several in flight, answers in any order; the register rule that lets pipelined units meet |
 | [8.6. The Full SM](8.6.md) | Four sub-partitions on one SM, the block barrier across them, atomics, the special-function unit, the tensor unit (`wmma`) |
 | [8.7. The GPU](8.7.md) | The command processor, the crossbar, L2 slices, memory controllers and the copy engine; whole CUDA programs from the host's first copy to its last |
+| [8.8. Experiments](8.8.md) | Campaign 3: the CPU, the accelerator and the GPU on the same work; warps against memory delay, SMs, tensor cores, latencies against Volta |
 
 ## Reading this chapter
 
@@ -49,6 +50,7 @@ a scoreboard (8.4); the memory path with numbered requests, shared memory
 and an L1 (8.5); the full SM of four sub-partitions with atomics and a
 special-function unit (8.6), and the tensor unit for `wmma` in a
 32-thread sub-partition (8.6); and the GPU that runs whole programs from
-the host's commands (8.7). Not built: tensor cores in the full SM or the
-GPU (their SMs have 8-thread warps), per-thread program counters and
-graphics.
+the host's commands, with 1, 2 or 4 SMs (8.7). Campaign 3 (8.8) compares
+the CPU, the accelerator and the GPU on the same work. Not built: tensor
+cores in the full SM or the GPU (their SMs have 8- and 4-thread warps),
+per-thread program counters and graphics.

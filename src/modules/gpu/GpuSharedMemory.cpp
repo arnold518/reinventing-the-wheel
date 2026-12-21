@@ -314,6 +314,13 @@ void registerGpuMemoryParts(ComponentCatalog& c) {
     registerStructural(c, circuit::families::gpuMemoryController(), "GpuDeviceTest", "clock-boundary");
     registerStructural(c, circuit::families::gpuCommandProcessor(2), "GpuDeviceTest", "clock-boundary");
     registerStructural(c, circuit::families::gpuDevice(), "GpuDeviceTest", "clock-boundary");
+    // Campaign 3: the GPU with 1 and 4 SMs.
+    registerStructural(c, circuit::families::gpuCrossbar(4, 2), "GpuDeviceSizesTest", "clock-boundary");
+    registerStructural(c, circuit::families::gpuL2(6), "GpuDeviceSizesTest", "clock-boundary");
+    for (size_t sms : {1, 4}) {
+        registerStructural(c, circuit::families::gpuCommandProcessor(sms), "GpuDeviceSizesTest", "clock-boundary");
+        registerStructural(c, circuit::families::gpuDevice(sms), "GpuDeviceSizesTest", "clock-boundary");
+    }
     registerStructural(c, circuit::families::gpuSharedMux(4, 8), "GpuFullSmTest", "clock-boundary");
 }
 

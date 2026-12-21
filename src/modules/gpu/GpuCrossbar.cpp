@@ -321,11 +321,19 @@ void GpuCrossbar::buildInternals(ComponentBuilder& b) {
 } // namespace circuit::gpu_hw
 
 namespace circuit::families {
-const ComponentFamily& gpuCrossbar(size_t sms, size_t slices) {
-    if (sms != 2 || slices != 2) throw std::invalid_argument("GpuCrossbar: the instance is 2 SMs and 2 slices");
-    static const ComponentFamily family{"gpu.crossbar.s2.k2", "GpuCrossbar<2,2>", [](IOComponent* p) { circuit::gpu_hw::crossbarPins(p, 2, 2); },
-        [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return Component::createWithContext<circuit::gpu_hw::GpuCrossbar>(c, n, 2, 2); },
+namespace {
+template <size_t S> const ComponentFamily& crossbarFamily() {
+    static const std::string id = "gpu.crossbar.s" + std::to_string(S) + ".k2";
+    static const std::string type = "GpuCrossbar<" + std::to_string(S) + ",2>";
+    static const ComponentFamily family{id, type, [](IOComponent* p) { circuit::gpu_hw::crossbarPins(p, S, 2); },
+        [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return Component::createWithContext<circuit::gpu_hw::GpuCrossbar>(c, n, S, 2); },
         nullptr};
     return family;
+}
+} // namespace
+const ComponentFamily& gpuCrossbar(size_t sms, size_t slices) {
+    if (slices == 2 && sms == 2) return crossbarFamily<2>();
+    if (slices == 2 && sms == 4) return crossbarFamily<4>();
+    throw std::invalid_argument("GpuCrossbar: the instances are 2 or 4 SMs and 2 slices");
 }
 } // namespace circuit::families

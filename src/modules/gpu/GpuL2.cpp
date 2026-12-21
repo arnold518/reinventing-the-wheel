@@ -760,11 +760,19 @@ void GpuL2::buildInternals(ComponentBuilder& b) {
 } // namespace circuit::gpu_hw
 
 namespace circuit::families {
-const ComponentFamily& gpuL2(size_t upstreamTagBits) {
-    if (upstreamTagBits != 5) throw std::invalid_argument("GpuL2: the instance takes 5 upstream tag bits (4 and an SM's number)");
-    static const ComponentFamily family{"gpu.l2.u5", "GpuL2<5>", [](IOComponent* p) { circuit::gpu_hw::l2Pins(p, 5); },
-        [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return Component::createWithContext<circuit::gpu_hw::GpuL2>(c, n, 5); },
+namespace {
+template <size_t U> const ComponentFamily& l2Family() {
+    static const std::string id = "gpu.l2.u" + std::to_string(U);
+    static const std::string type = "GpuL2<" + std::to_string(U) + ">";
+    static const ComponentFamily family{id, type, [](IOComponent* p) { circuit::gpu_hw::l2Pins(p, U); },
+        [](const std::string& n, const std::shared_ptr<BuildContext>& c) { return Component::createWithContext<circuit::gpu_hw::GpuL2>(c, n, U); },
         nullptr};
     return family;
+}
+} // namespace
+const ComponentFamily& gpuL2(size_t upstreamTagBits) {
+    if (upstreamTagBits == 5) return l2Family<5>();
+    if (upstreamTagBits == 6) return l2Family<6>();
+    throw std::invalid_argument("GpuL2: the instances take 5 or 6 upstream tag bits (4 and an SM's number)");
 }
 } // namespace circuit::families

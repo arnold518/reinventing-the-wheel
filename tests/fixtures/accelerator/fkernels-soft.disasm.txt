@@ -1,0 +1,943 @@
+
+/home/arnold/arnold/github/reinventing-the-wheel/tests/fixtures/accelerator/fkernels-soft.elf:     file format elf32-littleriscv
+
+
+Disassembly of section .text:
+
+00000000 <_start>:
+   0:	lui	sp,0x3e
+   4:	auipc	t0,0x1
+   8:	addi	t0,t0,-112 # f94 <c>
+   c:	auipc	t1,0x4
+  10:	addi	t1,t1,-116 # 3f98 <__bss_end>
+  14:	bgeu	t0,t1,24 <_start+0x24>
+  18:	sw	zero,0(t0)
+  1c:	addi	t0,t0,4
+  20:	j	14 <_start+0x14>
+  24:	auipc	ra,0x0
+  28:	jalr	72(ra) # 6c <main>
+  2c:	ebreak
+  30:	j	30 <_start+0x30>
+
+00000034 <end>:
+  34:	lui	a3,0x3f
+  38:	lw	a4,16(a3) # 3f010 <__bss_end+0x3b078>
+  3c:	lui	a5,0x10001
+  40:	lw	a2,0(a5) # 10001000 <__bss_end+0xfffd068>
+  44:	lui	a5,0x4
+  48:	lw	a1,-108(a5) # 3f94 <section_start>
+  4c:	addi	a5,a4,4
+  50:	slli	a5,a5,0x2
+  54:	sub	a2,a2,a1
+  58:	add	a5,a3,a5
+  5c:	sw	a2,8(a5)
+  60:	addi	a4,a4,1
+  64:	sw	a4,16(a3)
+  68:	ret
+
+0000006c <main>:
+  6c:	addi	sp,sp,-80 # 3dfb0 <__bss_end+0x3a018>
+  70:	lui	a4,0x32434
+  74:	sw	s0,72(sp)
+  78:	sw	s1,68(sp)
+  7c:	sw	s2,64(sp)
+  80:	sw	s3,60(sp)
+  84:	sw	s4,56(sp)
+  88:	sw	s5,52(sp)
+  8c:	sw	s6,48(sp)
+  90:	sw	s7,44(sp)
+  94:	sw	s8,40(sp)
+  98:	sw	ra,76(sp)
+  9c:	sw	s9,36(sp)
+  a0:	sw	s10,32(sp)
+  a4:	sw	s11,28(sp)
+  a8:	lui	a5,0x3f
+  ac:	addi	a4,a4,833 # 32434341 <__bss_end+0x324303a9>
+  b0:	sw	a4,0(a5) # 3f000 <__bss_end+0x3b068>
+  b4:	li	a4,8
+  b8:	sw	a4,4(a5)
+  bc:	sw	zero,12(a5)
+  c0:	sw	zero,16(a5)
+  c4:	sw	zero,8(a5)
+  c8:	lui	s8,0x1
+  cc:	lui	s5,0x1
+  d0:	lui	s7,0x3
+  d4:	lw	s0,-112(s8) # f90 <fk_seed>
+  d8:	lw	s4,-372(s5) # e8c <w.0+0x14>
+  dc:	addi	s6,s7,-108 # 2f94 <a>
+  e0:	lui	s1,0x1
+  e4:	lui	s2,0x10
+  e8:	add	s1,s6,s1
+  ec:	addi	s7,s7,-108
+  f0:	addi	s2,s2,-1 # ffff <__bss_end+0xc067>
+  f4:	lui	s3,0xffff8
+  f8:	slli	a4,s0,0xd
+  fc:	xor	a4,a4,s0
+ 100:	srli	a5,a4,0x11
+ 104:	xor	a5,a5,a4
+ 108:	slli	s0,a5,0x5
+ 10c:	xor	s0,s0,a5
+ 110:	srli	a0,s0,0x8
+ 114:	and	a0,a0,s2
+ 118:	add	a0,a0,s3
+ 11c:	auipc	ra,0x1
+ 120:	jalr	-1116(ra) # cc0 <__floatsisf>
+ 124:	mv	a1,s4
+ 128:	auipc	ra,0x0
+ 12c:	jalr	1936(ra) # 8b8 <__mulsf3>
+ 130:	sw	a0,0(s7)
+ 134:	addi	s7,s7,4
+ 138:	bne	s7,s1,f8 <main+0x8c>
+ 13c:	lui	s9,0x2
+ 140:	lw	s5,-372(s5)
+ 144:	addi	s7,s9,-108 # 1f94 <b>
+ 148:	lui	s3,0x1
+ 14c:	lui	s2,0x10
+ 150:	add	s3,s7,s3
+ 154:	addi	s9,s9,-108
+ 158:	addi	s2,s2,-1 # ffff <__bss_end+0xc067>
+ 15c:	lui	s4,0xffff8
+ 160:	slli	a4,s0,0xd
+ 164:	xor	a4,a4,s0
+ 168:	srli	a5,a4,0x11
+ 16c:	xor	a5,a5,a4
+ 170:	slli	s0,a5,0x5
+ 174:	xor	s0,s0,a5
+ 178:	srli	a0,s0,0x8
+ 17c:	and	a0,a0,s2
+ 180:	add	a0,a0,s4
+ 184:	auipc	ra,0x1
+ 188:	jalr	-1220(ra) # cc0 <__floatsisf>
+ 18c:	mv	a1,s5
+ 190:	auipc	ra,0x0
+ 194:	jalr	1832(ra) # 8b8 <__mulsf3>
+ 198:	sw	a0,0(s9)
+ 19c:	addi	s9,s9,4
+ 1a0:	bne	s9,s3,160 <main+0xf4>
+ 1a4:	sw	s0,-112(s8)
+ 1a8:	lui	a5,0x10001
+ 1ac:	lw	a5,0(a5) # 10001000 <__bss_end+0xfffd068>
+ 1b0:	lui	s3,0x1
+ 1b4:	lui	s0,0x4
+ 1b8:	addi	s4,s3,-108 # f94 <c>
+ 1bc:	sw	a5,-108(s0) # 3f94 <section_start>
+ 1c0:	addi	s3,s3,-108
+ 1c4:	mv	s2,s6
+ 1c8:	lw	a1,0(s7)
+ 1cc:	lw	a0,0(s2)
+ 1d0:	addi	s2,s2,4
+ 1d4:	addi	s7,s7,4
+ 1d8:	auipc	ra,0x0
+ 1dc:	jalr	560(ra) # 408 <__addsf3>
+ 1e0:	sw	a0,0(s3)
+ 1e4:	addi	s3,s3,4
+ 1e8:	bne	s2,s1,1c8 <main+0x15c>
+ 1ec:	auipc	ra,0x0
+ 1f0:	jalr	-440(ra) # 34 <end>
+ 1f4:	lui	s5,0x1
+ 1f8:	lui	a5,0x811ca
+ 1fc:	lui	a2,0x1000
+ 200:	add	s5,s4,s5
+ 204:	mv	a4,s4
+ 208:	addi	a5,a5,-571 # 811c9dc5 <__bss_end+0x811c5e2d>
+ 20c:	addi	a2,a2,403 # 1000193 <__bss_end+0xffc1fb>
+ 210:	lw	a3,0(a4)
+ 214:	addi	a4,a4,4
+ 218:	xor	a5,a5,a3
+ 21c:	mul	a5,a5,a2
+ 220:	bne	s5,a4,210 <main+0x1a4>
+ 224:	lui	a4,0x3f
+ 228:	sw	a5,256(a4) # 3f100 <__bss_end+0x3b168>
+ 22c:	lui	a5,0x10001
+ 230:	lw	a5,0(a5) # 10001000 <__bss_end+0xfffd068>
+ 234:	mv	s2,s6
+ 238:	li	a0,0
+ 23c:	sw	a5,-108(s0)
+ 240:	lw	a1,0(s2)
+ 244:	addi	s2,s2,4
+ 248:	auipc	ra,0x0
+ 24c:	jalr	448(ra) # 408 <__addsf3>
+ 250:	bne	s2,s1,240 <main+0x1d4>
+ 254:	sw	a0,12(sp)
+ 258:	auipc	ra,0x0
+ 25c:	jalr	-548(ra) # 34 <end>
+ 260:	lw	a0,12(sp)
+ 264:	lui	a5,0x3f
+ 268:	addi	a2,s6,128
+ 26c:	sw	a0,260(a5) # 3f104 <__bss_end+0x3b16c>
+ 270:	lui	a5,0x10001
+ 274:	lw	a5,0(a5) # 10001000 <__bss_end+0xfffd068>
+ 278:	mv	a0,s4
+ 27c:	li	a1,0
+ 280:	sw	a5,-108(s0)
+ 284:	li	a6,32
+ 288:	addi	a5,a2,-128
+ 28c:	mv	a4,a0
+ 290:	lw	a3,0(a5)
+ 294:	addi	a5,a5,4
+ 298:	addi	a4,a4,128
+ 29c:	sw	a3,-128(a4)
+ 2a0:	bne	a2,a5,290 <main+0x224>
+ 2a4:	addi	a1,a1,1
+ 2a8:	addi	a0,a0,4
+ 2ac:	addi	a2,a2,128
+ 2b0:	bne	a1,a6,288 <main+0x21c>
+ 2b4:	auipc	ra,0x0
+ 2b8:	jalr	-640(ra) # 34 <end>
+ 2bc:	lui	a5,0x811ca
+ 2c0:	lui	a2,0x1000
+ 2c4:	mv	a4,s4
+ 2c8:	addi	a5,a5,-571 # 811c9dc5 <__bss_end+0x811c5e2d>
+ 2cc:	addi	a2,a2,403 # 1000193 <__bss_end+0xffc1fb>
+ 2d0:	lw	a3,0(a4)
+ 2d4:	addi	a4,a4,4
+ 2d8:	xor	a5,a5,a3
+ 2dc:	mul	a5,a5,a2
+ 2e0:	bne	s5,a4,2d0 <main+0x264>
+ 2e4:	lui	a4,0x3f
+ 2e8:	sw	a5,264(a4) # 3f108 <__bss_end+0x3b170>
+ 2ec:	lui	a5,0x10001
+ 2f0:	lw	a5,0(a5) # 10001000 <__bss_end+0xfffd068>
+ 2f4:	lui	s9,0x1
+ 2f8:	lui	s7,0x1
+ 2fc:	sw	a5,-108(s0)
+ 300:	mv	s10,s4
+ 304:	li	s11,0
+ 308:	addi	s9,s9,-392 # e78 <w.0>
+ 30c:	addi	s7,s7,-372 # e8c <w.0+0x14>
+ 310:	li	s8,1023
+ 314:	addi	s1,s11,-2
+ 318:	mv	s0,s9
+ 31c:	mv	s2,s6
+ 320:	li	s3,0
+ 324:	bltu	s8,s1,34c <main+0x2e0>
+ 328:	lw	a1,-8(s2)
+ 32c:	lw	a0,0(s0)
+ 330:	auipc	ra,0x0
+ 334:	jalr	1416(ra) # 8b8 <__mulsf3>
+ 338:	mv	a1,a0
+ 33c:	mv	a0,s3
+ 340:	auipc	ra,0x0
+ 344:	jalr	200(ra) # 408 <__addsf3>
+ 348:	mv	s3,a0
+ 34c:	addi	s0,s0,4
+ 350:	addi	s1,s1,1 # 1001 <c+0x6d>
+ 354:	addi	s2,s2,4
+ 358:	bne	s7,s0,324 <main+0x2b8>
+ 35c:	sw	s3,0(s10)
+ 360:	addi	s11,s11,1
+ 364:	li	a5,1024
+ 368:	addi	s10,s10,4
+ 36c:	addi	s6,s6,4
+ 370:	bne	s11,a5,314 <main+0x2a8>
+ 374:	auipc	ra,0x0
+ 378:	jalr	-832(ra) # 34 <end>
+ 37c:	lui	a5,0x811ca
+ 380:	lui	a3,0x1000
+ 384:	addi	a5,a5,-571 # 811c9dc5 <__bss_end+0x811c5e2d>
+ 388:	addi	a3,a3,403 # 1000193 <__bss_end+0xffc1fb>
+ 38c:	lw	a4,0(s4) # ffff8000 <__bss_end+0xffff4068>
+ 390:	addi	s4,s4,4
+ 394:	xor	a5,a5,a4
+ 398:	mul	a5,a5,a3
+ 39c:	bne	s5,s4,38c <main+0x320>
+ 3a0:	lui	a4,0x3f
+ 3a4:	sw	a5,268(a4) # 3f10c <__bss_end+0x3b174>
+ 3a8:	lui	a5,0x1
+ 3ac:	li	a4,100
+ 3b0:	addi	a5,a5,-400 # e70 <__clzsi2+0x88>
+ 3b4:	lui	a3,0x10000
+ 3b8:	addi	a5,a5,1
+ 3bc:	sw	a4,0(a3) # 10000000 <__bss_end+0xfffc068>
+ 3c0:	lbu	a4,0(a5)
+ 3c4:	bnez	a4,3b8 <main+0x34c>
+ 3c8:	lw	ra,76(sp)
+ 3cc:	lw	s0,72(sp)
+ 3d0:	lw	s1,68(sp)
+ 3d4:	lw	s2,64(sp)
+ 3d8:	lw	s3,60(sp)
+ 3dc:	lw	s4,56(sp)
+ 3e0:	lw	s5,52(sp)
+ 3e4:	lw	s6,48(sp)
+ 3e8:	lw	s7,44(sp)
+ 3ec:	lw	s8,40(sp)
+ 3f0:	lw	s9,36(sp)
+ 3f4:	lw	s10,32(sp)
+ 3f8:	lw	s11,28(sp)
+ 3fc:	li	a0,0
+ 400:	addi	sp,sp,80
+ 404:	ret
+
+00000408 <__addsf3>:
+ 408:	lui	a4,0x800
+ 40c:	addi	sp,sp,-16
+ 410:	addi	a4,a4,-1 # 7fffff <__bss_end+0x7fc067>
+ 414:	srli	a3,a0,0x17
+ 418:	srli	a2,a1,0x17
+ 41c:	and	a5,a4,a0
+ 420:	sw	s1,4(sp)
+ 424:	and	a4,a4,a1
+ 428:	sw	s2,0(sp)
+ 42c:	zext.b	a2,a2
+ 430:	zext.b	s2,a3
+ 434:	sw	ra,12(sp)
+ 438:	sw	s0,8(sp)
+ 43c:	srli	s1,a0,0x1f
+ 440:	srli	a1,a1,0x1f
+ 444:	slli	a5,a5,0x3
+ 448:	slli	a4,a4,0x3
+ 44c:	sub	a3,s2,a2
+ 450:	beq	s1,a1,4a0 <__addsf3+0x98>
+ 454:	blez	a3,478 <__addsf3+0x70>
+ 458:	bnez	a2,4d0 <__addsf3+0xc8>
+ 45c:	beqz	a4,5d8 <__addsf3+0x1d0>
+ 460:	addi	a2,a3,-1
+ 464:	beqz	a2,814 <__addsf3+0x40c>
+ 468:	li	a1,255
+ 46c:	beq	a3,a1,664 <__addsf3+0x25c>
+ 470:	mv	a3,a2
+ 474:	j	4e0 <__addsf3+0xd8>
+ 478:	beqz	a3,580 <__addsf3+0x178>
+ 47c:	sub	a3,a2,s2
+ 480:	bnez	s2,6fc <__addsf3+0x2f4>
+ 484:	beqz	a5,5d0 <__addsf3+0x1c8>
+ 488:	addi	a0,a3,-1
+ 48c:	beqz	a0,864 <__addsf3+0x45c>
+ 490:	li	a6,255
+ 494:	beq	a3,a6,65c <__addsf3+0x254>
+ 498:	mv	a3,a0
+ 49c:	j	70c <__addsf3+0x304>
+ 4a0:	mv	a6,s1
+ 4a4:	blez	a3,66c <__addsf3+0x264>
+ 4a8:	beqz	a2,5b4 <__addsf3+0x1ac>
+ 4ac:	li	a2,255
+ 4b0:	beq	s2,a2,664 <__addsf3+0x25c>
+ 4b4:	lui	a2,0x4000
+ 4b8:	or	a4,a4,a2
+ 4bc:	li	a2,27
+ 4c0:	bge	a2,a3,764 <__addsf3+0x35c>
+ 4c4:	addi	a5,a5,1
+ 4c8:	mv	a3,s2
+ 4cc:	j	520 <__addsf3+0x118>
+ 4d0:	li	a2,255
+ 4d4:	beq	s2,a2,664 <__addsf3+0x25c>
+ 4d8:	lui	a2,0x4000
+ 4dc:	or	a4,a4,a2
+ 4e0:	li	a1,27
+ 4e4:	li	a2,1
+ 4e8:	blt	a1,a3,504 <__addsf3+0xfc>
+ 4ec:	li	a2,32
+ 4f0:	sub	a2,a2,a3
+ 4f4:	sll	a2,a4,a2
+ 4f8:	srl	a3,a4,a3
+ 4fc:	snez	a4,a2
+ 500:	or	a2,a3,a4
+ 504:	sub	a5,a5,a2
+ 508:	lui	a4,0x4000
+ 50c:	and	a3,a5,a4
+ 510:	bnez	a3,604 <__addsf3+0x1fc>
+ 514:	andi	a4,a5,7
+ 518:	mv	a3,s2
+ 51c:	beqz	a4,5d8 <__addsf3+0x1d0>
+ 520:	andi	a4,a5,15
+ 524:	li	a2,4
+ 528:	beq	a4,a2,530 <__addsf3+0x128>
+ 52c:	addi	a5,a5,4
+ 530:	lui	a4,0x4000
+ 534:	and	a4,a5,a4
+ 538:	beqz	a4,5d8 <__addsf3+0x1d0>
+ 53c:	addi	a0,a3,1
+ 540:	li	a4,255
+ 544:	mv	a6,s1
+ 548:	beq	a0,a4,5f8 <__addsf3+0x1f0>
+ 54c:	slli	a4,a5,0x6
+ 550:	zext.b	a0,a0
+ 554:	srli	a4,a4,0x9
+ 558:	lw	ra,12(sp)
+ 55c:	lw	s0,8(sp)
+ 560:	slli	a0,a0,0x17
+ 564:	or	a0,a0,a4
+ 568:	slli	a5,a6,0x1f
+ 56c:	lw	s1,4(sp)
+ 570:	lw	s2,0(sp)
+ 574:	or	a0,a0,a5
+ 578:	addi	sp,sp,16
+ 57c:	ret
+ 580:	addi	a2,s2,1
+ 584:	andi	a2,a2,254
+ 588:	bnez	a2,740 <__addsf3+0x338>
+ 58c:	bnez	s2,654 <__addsf3+0x24c>
+ 590:	beqz	a5,854 <__addsf3+0x44c>
+ 594:	beqz	a4,6e0 <__addsf3+0x2d8>
+ 598:	sub	a0,a5,a4
+ 59c:	lui	a2,0x4000
+ 5a0:	and	a2,a0,a2
+ 5a4:	beqz	a2,8a8 <__addsf3+0x4a0>
+ 5a8:	sub	a5,a4,a5
+ 5ac:	mv	s1,a1
+ 5b0:	j	648 <__addsf3+0x240>
+ 5b4:	beqz	a4,5d8 <__addsf3+0x1d0>
+ 5b8:	addi	a2,a3,-1
+ 5bc:	beqz	a2,7f8 <__addsf3+0x3f0>
+ 5c0:	li	a1,255
+ 5c4:	beq	a3,a1,664 <__addsf3+0x25c>
+ 5c8:	mv	a3,a2
+ 5cc:	j	4bc <__addsf3+0xb4>
+ 5d0:	mv	s1,a1
+ 5d4:	mv	a5,a4
+ 5d8:	li	a4,255
+ 5dc:	srli	a5,a5,0x3
+ 5e0:	bne	a3,a4,6e8 <__addsf3+0x2e0>
+ 5e4:	beqz	a5,6b8 <__addsf3+0x2b0>
+ 5e8:	li	a6,0
+ 5ec:	li	a0,255
+ 5f0:	lui	a4,0x400
+ 5f4:	j	558 <__addsf3+0x150>
+ 5f8:	li	a0,255
+ 5fc:	li	a4,0
+ 600:	j	558 <__addsf3+0x150>
+ 604:	addi	a4,a4,-1 # 3fffff <__bss_end+0x3fc067>
+ 608:	and	s0,a5,a4
+ 60c:	mv	a0,s0
+ 610:	auipc	ra,0x0
+ 614:	jalr	2008(ra) # de8 <__clzsi2>
+ 618:	addi	a0,a0,-5
+ 61c:	sll	s0,s0,a0
+ 620:	blt	a0,s2,6a4 <__addsf3+0x29c>
+ 624:	sub	a3,a0,s2
+ 628:	addi	a3,a3,1
+ 62c:	li	a5,32
+ 630:	sub	a5,a5,a3
+ 634:	sll	a5,s0,a5
+ 638:	snez	a5,a5
+ 63c:	srl	s0,s0,a3
+ 640:	or	a5,s0,a5
+ 644:	li	a3,0
+ 648:	andi	a4,a5,7
+ 64c:	bnez	a4,520 <__addsf3+0x118>
+ 650:	j	530 <__addsf3+0x128>
+ 654:	bnez	a5,824 <__addsf3+0x41c>
+ 658:	beqz	a4,5e8 <__addsf3+0x1e0>
+ 65c:	mv	s1,a1
+ 660:	mv	a5,a4
+ 664:	srli	a5,a5,0x3
+ 668:	j	5e4 <__addsf3+0x1dc>
+ 66c:	beqz	a3,6c8 <__addsf3+0x2c0>
+ 670:	sub	a3,a2,s2
+ 674:	bnez	s2,7b8 <__addsf3+0x3b0>
+ 678:	beqz	a5,5d4 <__addsf3+0x1cc>
+ 67c:	addi	a1,a3,-1
+ 680:	beqz	a1,7f8 <__addsf3+0x3f0>
+ 684:	li	a0,255
+ 688:	beq	a3,a0,660 <__addsf3+0x258>
+ 68c:	mv	a3,a1
+ 690:	li	a1,27
+ 694:	bge	a1,a3,830 <__addsf3+0x428>
+ 698:	addi	a5,a4,1
+ 69c:	mv	a3,a2
+ 6a0:	j	520 <__addsf3+0x118>
+ 6a4:	lui	a5,0xfc000
+ 6a8:	addi	a5,a5,-1 # fbffffff <__bss_end+0xfbffc067>
+ 6ac:	sub	a3,s2,a0
+ 6b0:	and	a5,s0,a5
+ 6b4:	j	648 <__addsf3+0x240>
+ 6b8:	mv	a6,s1
+ 6bc:	li	a0,255
+ 6c0:	li	a4,0
+ 6c4:	j	558 <__addsf3+0x150>
+ 6c8:	addi	a3,s2,1
+ 6cc:	andi	a2,a3,254
+ 6d0:	bnez	a2,7cc <__addsf3+0x3c4>
+ 6d4:	bnez	s2,820 <__addsf3+0x418>
+ 6d8:	beqz	a5,874 <__addsf3+0x46c>
+ 6dc:	bnez	a4,87c <__addsf3+0x474>
+ 6e0:	srli	a5,a5,0x3
+ 6e4:	li	a3,0
+ 6e8:	slli	a5,a5,0x9
+ 6ec:	srli	a4,a5,0x9
+ 6f0:	zext.b	a0,a3
+ 6f4:	mv	a6,s1
+ 6f8:	j	558 <__addsf3+0x150>
+ 6fc:	li	a0,255
+ 700:	beq	a2,a0,65c <__addsf3+0x254>
+ 704:	lui	a0,0x4000
+ 708:	or	a5,a5,a0
+ 70c:	li	a6,27
+ 710:	li	a0,1
+ 714:	blt	a6,a3,730 <__addsf3+0x328>
+ 718:	li	a0,32
+ 71c:	sub	a0,a0,a3
+ 720:	sll	a0,a5,a0
+ 724:	srl	a3,a5,a3
+ 728:	snez	a5,a0
+ 72c:	or	a0,a3,a5
+ 730:	sub	a5,a4,a0
+ 734:	mv	s2,a2
+ 738:	mv	s1,a1
+ 73c:	j	508 <__addsf3+0x100>
+ 740:	sub	s0,a5,a4
+ 744:	lui	a3,0x4000
+ 748:	and	a3,s0,a3
+ 74c:	bnez	a3,7ec <__addsf3+0x3e4>
+ 750:	bnez	s0,60c <__addsf3+0x204>
+ 754:	li	a6,0
+ 758:	li	a0,0
+ 75c:	li	a4,0
+ 760:	j	558 <__addsf3+0x150>
+ 764:	li	a2,32
+ 768:	sub	a2,a2,a3
+ 76c:	sll	a2,a4,a2
+ 770:	srl	a4,a4,a3
+ 774:	snez	a3,a2
+ 778:	or	a4,a4,a3
+ 77c:	add	a5,a5,a4
+ 780:	lui	a4,0x4000
+ 784:	and	a4,a5,a4
+ 788:	beqz	a4,514 <__addsf3+0x10c>
+ 78c:	addi	a3,s2,1
+ 790:	li	a0,255
+ 794:	li	a4,0
+ 798:	beq	a3,a0,558 <__addsf3+0x150>
+ 79c:	lui	a2,0x7e000
+ 7a0:	srli	a4,a5,0x1
+ 7a4:	addi	a2,a2,-1 # 7dffffff <__bss_end+0x7dffc067>
+ 7a8:	andi	a5,a5,1
+ 7ac:	and	a4,a4,a2
+ 7b0:	or	a5,a4,a5
+ 7b4:	j	648 <__addsf3+0x240>
+ 7b8:	li	a1,255
+ 7bc:	beq	a2,a1,660 <__addsf3+0x258>
+ 7c0:	lui	a1,0x4000
+ 7c4:	or	a5,a5,a1
+ 7c8:	j	690 <__addsf3+0x288>
+ 7cc:	li	a2,255
+ 7d0:	beq	a3,a2,5f8 <__addsf3+0x1f0>
+ 7d4:	add	a4,a5,a4
+ 7d8:	srli	a5,a4,0x1
+ 7dc:	andi	a2,a5,7
+ 7e0:	bnez	a2,520 <__addsf3+0x118>
+ 7e4:	srli	a5,a5,0x3
+ 7e8:	j	6e8 <__addsf3+0x2e0>
+ 7ec:	sub	s0,a4,a5
+ 7f0:	mv	s1,a1
+ 7f4:	j	60c <__addsf3+0x204>
+ 7f8:	add	a5,a5,a4
+ 7fc:	lui	a4,0x4000
+ 800:	and	a4,a5,a4
+ 804:	li	a3,2
+ 808:	li	s2,1
+ 80c:	bnez	a4,79c <__addsf3+0x394>
+ 810:	j	514 <__addsf3+0x10c>
+ 814:	sub	a5,a5,a4
+ 818:	li	s2,1
+ 81c:	j	508 <__addsf3+0x100>
+ 820:	beqz	a5,660 <__addsf3+0x258>
+ 824:	bnez	a4,5e8 <__addsf3+0x1e0>
+ 828:	srli	a5,a5,0x3
+ 82c:	j	5e4 <__addsf3+0x1dc>
+ 830:	li	a1,32
+ 834:	sub	a1,a1,a3
+ 838:	sll	a1,a5,a1
+ 83c:	srl	a3,a5,a3
+ 840:	snez	a5,a1
+ 844:	or	a3,a3,a5
+ 848:	add	a5,a3,a4
+ 84c:	mv	s2,a2
+ 850:	j	780 <__addsf3+0x378>
+ 854:	beqz	a4,754 <__addsf3+0x34c>
+ 858:	mv	s1,a1
+ 85c:	mv	a5,a4
+ 860:	j	6e0 <__addsf3+0x2d8>
+ 864:	sub	a5,a4,a5
+ 868:	mv	s1,a1
+ 86c:	li	s2,1
+ 870:	j	508 <__addsf3+0x100>
+ 874:	mv	a5,a4
+ 878:	j	6e0 <__addsf3+0x2d8>
+ 87c:	add	a5,a5,a4
+ 880:	lui	a2,0x4000
+ 884:	and	a2,a5,a2
+ 888:	li	a3,0
+ 88c:	beqz	a2,7e4 <__addsf3+0x3dc>
+ 890:	lui	a4,0xfc000
+ 894:	addi	a4,a4,-1 # fbffffff <__bss_end+0xfbffc067>
+ 898:	and	a5,a5,a4
+ 89c:	li	a3,1
+ 8a0:	srli	a5,a5,0x3
+ 8a4:	j	6e8 <__addsf3+0x2e0>
+ 8a8:	mv	a5,a0
+ 8ac:	beqz	a0,754 <__addsf3+0x34c>
+ 8b0:	srli	a5,a5,0x3
+ 8b4:	j	6e8 <__addsf3+0x2e0>
+
+000008b8 <__mulsf3>:
+ 8b8:	addi	sp,sp,-48
+ 8bc:	srli	a5,a0,0x17
+ 8c0:	sw	s4,24(sp)
+ 8c4:	sw	s5,20(sp)
+ 8c8:	slli	a4,a0,0x9
+ 8cc:	sw	ra,44(sp)
+ 8d0:	sw	s0,40(sp)
+ 8d4:	sw	s1,36(sp)
+ 8d8:	sw	s2,32(sp)
+ 8dc:	sw	s3,28(sp)
+ 8e0:	sw	s6,16(sp)
+ 8e4:	zext.b	a5,a5
+ 8e8:	srli	s5,a4,0x9
+ 8ec:	srli	s4,a0,0x1f
+ 8f0:	beqz	a5,a74 <__mulsf3+0x1bc>
+ 8f4:	li	a4,255
+ 8f8:	beq	a5,a4,a88 <__mulsf3+0x1d0>
+ 8fc:	slli	a4,s5,0x3
+ 900:	lui	a3,0x4000
+ 904:	or	s5,a4,a3
+ 908:	addi	s1,a5,-127
+ 90c:	li	s2,0
+ 910:	li	s6,0
+ 914:	srli	a5,a1,0x17
+ 918:	slli	s0,a1,0x9
+ 91c:	zext.b	a5,a5
+ 920:	srli	s0,s0,0x9
+ 924:	srli	s3,a1,0x1f
+ 928:	beqz	a5,a54 <__mulsf3+0x19c>
+ 92c:	li	a4,255
+ 930:	beq	a5,a4,9c4 <__mulsf3+0x10c>
+ 934:	addi	a5,a5,-127
+ 938:	add	a0,a5,s1
+ 93c:	slli	s0,s0,0x3
+ 940:	lui	a4,0x4000
+ 944:	li	a5,10
+ 948:	or	s0,s0,a4
+ 94c:	li	a3,0
+ 950:	addi	s1,a0,1 # 4000001 <__bss_end+0x3ffc069>
+ 954:	blt	a5,s2,acc <__mulsf3+0x214>
+ 958:	xor	a1,s4,s3
+ 95c:	li	a4,2
+ 960:	mv	a6,a1
+ 964:	blt	a4,s2,9e8 <__mulsf3+0x130>
+ 968:	addi	s2,s2,-1
+ 96c:	li	a2,1
+ 970:	bltu	a2,s2,b44 <__mulsf3+0x28c>
+ 974:	beq	a3,a4,a9c <__mulsf3+0x1e4>
+ 978:	li	a5,1
+ 97c:	mv	a1,a6
+ 980:	bne	a3,a5,a1c <__mulsf3+0x164>
+ 984:	li	a5,0
+ 988:	li	a4,0
+ 98c:	lw	ra,44(sp)
+ 990:	lw	s0,40(sp)
+ 994:	slli	a0,a5,0x17
+ 998:	or	a0,a0,a4
+ 99c:	slli	a5,a1,0x1f
+ 9a0:	lw	s1,36(sp)
+ 9a4:	lw	s2,32(sp)
+ 9a8:	lw	s3,28(sp)
+ 9ac:	lw	s4,24(sp)
+ 9b0:	lw	s5,20(sp)
+ 9b4:	lw	s6,16(sp)
+ 9b8:	or	a0,a0,a5
+ 9bc:	addi	sp,sp,48
+ 9c0:	ret
+ 9c4:	addi	a0,s1,255
+ 9c8:	beqz	s0,aac <__mulsf3+0x1f4>
+ 9cc:	xor	a1,s4,s3
+ 9d0:	ori	s2,s2,3
+ 9d4:	li	a4,10
+ 9d8:	mv	a6,a1
+ 9dc:	addi	s1,s1,256
+ 9e0:	blt	a4,s2,ca4 <__mulsf3+0x3ec>
+ 9e4:	li	a3,3
+ 9e8:	li	a4,1
+ 9ec:	sll	a4,a4,s2
+ 9f0:	andi	a2,a4,1328
+ 9f4:	beqz	a2,a24 <__mulsf3+0x16c>
+ 9f8:	li	a5,2
+ 9fc:	beq	s6,a5,a9c <__mulsf3+0x1e4>
+ a00:	li	a5,3
+ a04:	beq	s6,a5,a44 <__mulsf3+0x18c>
+ a08:	mv	a3,s6
+ a0c:	li	a5,1
+ a10:	mv	s0,s5
+ a14:	mv	a1,a6
+ a18:	beq	a3,a5,984 <__mulsf3+0xcc>
+ a1c:	mv	a0,s1
+ a20:	j	bd4 <__mulsf3+0x31c>
+ a24:	andi	a5,a4,576
+ a28:	bnez	a5,a44 <__mulsf3+0x18c>
+ a2c:	andi	a4,a4,136
+ a30:	beqz	a4,b44 <__mulsf3+0x28c>
+ a34:	mv	a6,s3
+ a38:	mv	s5,s0
+ a3c:	mv	s6,a3
+ a40:	j	9f8 <__mulsf3+0x140>
+ a44:	li	a1,0
+ a48:	li	a5,255
+ a4c:	lui	a4,0x400
+ a50:	j	98c <__mulsf3+0xd4>
+ a54:	bnez	s0,b14 <__mulsf3+0x25c>
+ a58:	mv	a0,s1
+ a5c:	ori	s2,s2,1
+ a60:	li	a5,10
+ a64:	li	a3,1
+ a68:	addi	s1,a0,1
+ a6c:	bge	a5,s2,958 <__mulsf3+0xa0>
+ a70:	j	acc <__mulsf3+0x214>
+ a74:	bnez	s5,ae4 <__mulsf3+0x22c>
+ a78:	li	s2,4
+ a7c:	li	s1,0
+ a80:	li	s6,1
+ a84:	j	914 <__mulsf3+0x5c>
+ a88:	bnez	s5,ad4 <__mulsf3+0x21c>
+ a8c:	li	s2,8
+ a90:	li	s1,255
+ a94:	li	s6,2
+ a98:	j	914 <__mulsf3+0x5c>
+ a9c:	mv	a1,a6
+ aa0:	li	a5,255
+ aa4:	li	a4,0
+ aa8:	j	98c <__mulsf3+0xd4>
+ aac:	ori	s2,s2,2
+ ab0:	li	a5,10
+ ab4:	addi	s1,s1,256
+ ab8:	li	a4,14
+ abc:	li	a3,2
+ ac0:	bge	a5,s2,958 <__mulsf3+0xa0>
+ ac4:	li	a5,11
+ ac8:	beq	a4,a5,a34 <__mulsf3+0x17c>
+ acc:	mv	a6,s4
+ ad0:	j	9f8 <__mulsf3+0x140>
+ ad4:	li	s2,12
+ ad8:	li	s1,255
+ adc:	li	s6,3
+ ae0:	j	914 <__mulsf3+0x5c>
+ ae4:	mv	a0,s5
+ ae8:	sw	a1,12(sp)
+ aec:	auipc	ra,0x0
+ af0:	jalr	764(ra) # de8 <__clzsi2>
+ af4:	addi	a5,a0,-5
+ af8:	sll	s5,s5,a5
+ afc:	li	a5,-118
+ b00:	lw	a1,12(sp)
+ b04:	sub	s1,a5,a0
+ b08:	li	s2,0
+ b0c:	li	s6,0
+ b10:	j	914 <__mulsf3+0x5c>
+ b14:	mv	a0,s0
+ b18:	auipc	ra,0x0
+ b1c:	jalr	720(ra) # de8 <__clzsi2>
+ b20:	sub	a5,s1,a0
+ b24:	addi	a4,a0,-5
+ b28:	addi	a0,a5,-118
+ b2c:	li	a5,10
+ b30:	sll	s0,s0,a4
+ b34:	li	a3,0
+ b38:	addi	s1,a0,1
+ b3c:	bge	a5,s2,958 <__mulsf3+0xa0>
+ b40:	j	acc <__mulsf3+0x214>
+ b44:	lui	a7,0x10
+ b48:	addi	a5,a7,-1 # ffff <__bss_end+0xc067>
+ b4c:	srli	a2,s5,0x10
+ b50:	srli	a6,s0,0x10
+ b54:	and	s5,s5,a5
+ b58:	and	a5,s0,a5
+ b5c:	mul	a3,a5,s5
+ b60:	mul	a5,a2,a5
+ b64:	srli	a4,a3,0x10
+ b68:	mul	s5,a6,s5
+ b6c:	add	s5,s5,a5
+ b70:	add	a4,a4,s5
+ b74:	mul	a2,a2,a6
+ b78:	bgeu	a4,a5,b80 <__mulsf3+0x2c8>
+ b7c:	add	a2,a2,a7
+ b80:	lui	a6,0x10
+ b84:	addi	a6,a6,-1 # ffff <__bss_end+0xc067>
+ b88:	and	a5,a4,a6
+ b8c:	and	a3,a3,a6
+ b90:	slli	a5,a5,0x10
+ b94:	add	a5,a5,a3
+ b98:	slli	a3,a5,0x6
+ b9c:	srli	s0,a4,0x10
+ ba0:	srli	a5,a5,0x1a
+ ba4:	snez	a4,a3
+ ba8:	add	s0,s0,a2
+ bac:	or	a5,a4,a5
+ bb0:	slli	s0,s0,0x6
+ bb4:	or	s0,s0,a5
+ bb8:	lui	a5,0x8000
+ bbc:	and	a5,s0,a5
+ bc0:	beqz	a5,bd4 <__mulsf3+0x31c>
+ bc4:	srli	a5,s0,0x1
+ bc8:	andi	s0,s0,1
+ bcc:	or	s0,a5,s0
+ bd0:	mv	a0,s1
+ bd4:	addi	a5,a0,127
+ bd8:	blez	a5,c28 <__mulsf3+0x370>
+ bdc:	andi	a4,s0,7
+ be0:	beqz	a4,bf4 <__mulsf3+0x33c>
+ be4:	andi	a4,s0,15
+ be8:	li	a3,4
+ bec:	beq	a4,a3,bf4 <__mulsf3+0x33c>
+ bf0:	addi	s0,s0,4
+ bf4:	lui	a4,0x8000
+ bf8:	and	a4,s0,a4
+ bfc:	beqz	a4,c10 <__mulsf3+0x358>
+ c00:	lui	a5,0xf8000
+ c04:	addi	a5,a5,-1 # f7ffffff <__bss_end+0xf7ffc067>
+ c08:	and	s0,s0,a5
+ c0c:	addi	a5,a0,128
+ c10:	li	a4,254
+ c14:	blt	a4,a5,c88 <__mulsf3+0x3d0>
+ c18:	slli	a4,s0,0x6
+ c1c:	srli	a4,a4,0x9
+ c20:	zext.b	a5,a5
+ c24:	j	98c <__mulsf3+0xd4>
+ c28:	li	a3,1
+ c2c:	beqz	a5,c44 <__mulsf3+0x38c>
+ c30:	sub	a3,a3,a5
+ c34:	li	a2,27
+ c38:	li	a5,0
+ c3c:	li	a4,0
+ c40:	blt	a2,a3,98c <__mulsf3+0xd4>
+ c44:	addi	a4,a0,158
+ c48:	sll	a4,s0,a4
+ c4c:	snez	a4,a4
+ c50:	srl	a5,s0,a3
+ c54:	or	a5,a5,a4
+ c58:	andi	a4,a5,7
+ c5c:	beqz	a4,c70 <__mulsf3+0x3b8>
+ c60:	andi	a4,a5,15
+ c64:	li	a3,4
+ c68:	beq	a4,a3,c70 <__mulsf3+0x3b8>
+ c6c:	addi	a5,a5,4
+ c70:	lui	a4,0x4000
+ c74:	and	a4,a5,a4
+ c78:	beqz	a4,c94 <__mulsf3+0x3dc>
+ c7c:	li	a5,1
+ c80:	li	a4,0
+ c84:	j	98c <__mulsf3+0xd4>
+ c88:	li	a5,255
+ c8c:	li	a4,0
+ c90:	j	98c <__mulsf3+0xd4>
+ c94:	slli	a5,a5,0x6
+ c98:	srli	a4,a5,0x9
+ c9c:	li	a5,0
+ ca0:	j	98c <__mulsf3+0xd4>
+ ca4:	li	a3,15
+ ca8:	li	a1,0
+ cac:	lui	a4,0x400
+ cb0:	beq	s2,a3,98c <__mulsf3+0xd4>
+ cb4:	li	a4,11
+ cb8:	li	a3,3
+ cbc:	j	ac4 <__mulsf3+0x20c>
+
+00000cc0 <__floatsisf>:
+ cc0:	addi	sp,sp,-16
+ cc4:	sw	ra,12(sp)
+ cc8:	sw	s0,8(sp)
+ ccc:	sw	s1,4(sp)
+ cd0:	beqz	a0,d24 <__floatsisf+0x64>
+ cd4:	srai	a4,a0,0x1f
+ cd8:	xor	s0,a4,a0
+ cdc:	sub	s0,s0,a4
+ ce0:	mv	a5,a0
+ ce4:	mv	a0,s0
+ ce8:	srli	s1,a5,0x1f
+ cec:	auipc	ra,0x0
+ cf0:	jalr	252(ra) # de8 <__clzsi2>
+ cf4:	li	a4,158
+ cf8:	sub	a5,a4,a0
+ cfc:	li	a4,150
+ d00:	blt	a4,a5,d54 <__floatsisf+0x94>
+ d04:	li	a4,8
+ d08:	beq	a0,a4,dd8 <__floatsisf+0x118>
+ d0c:	addi	a0,a0,-8
+ d10:	sll	a4,s0,a0
+ d14:	slli	a4,a4,0x9
+ d18:	srli	a4,a4,0x9
+ d1c:	zext.b	a0,a5
+ d20:	j	d30 <__floatsisf+0x70>
+ d24:	li	s1,0
+ d28:	li	a0,0
+ d2c:	li	a4,0
+ d30:	lw	ra,12(sp)
+ d34:	lw	s0,8(sp)
+ d38:	slli	a0,a0,0x17
+ d3c:	slli	a5,s1,0x1f
+ d40:	or	a0,a0,a4
+ d44:	lw	s1,4(sp)
+ d48:	or	a0,a0,a5
+ d4c:	addi	sp,sp,16
+ d50:	ret
+ d54:	li	a4,153
+ d58:	blt	a4,a5,db8 <__floatsisf+0xf8>
+ d5c:	li	a4,5
+ d60:	addi	a3,a0,-5
+ d64:	beq	a0,a4,d6c <__floatsisf+0xac>
+ d68:	sll	s0,s0,a3
+ d6c:	lui	a3,0xfc000
+ d70:	addi	a3,a3,-1 # fbffffff <__bss_end+0xfbffc067>
+ d74:	andi	a2,s0,7
+ d78:	and	a4,s0,a3
+ d7c:	beqz	a2,da8 <__floatsisf+0xe8>
+ d80:	andi	s0,s0,15
+ d84:	li	a2,4
+ d88:	beq	s0,a2,da8 <__floatsisf+0xe8>
+ d8c:	addi	a4,a4,4 # 400004 <__bss_end+0x3fc06c>
+ d90:	lui	a2,0x4000
+ d94:	and	a2,a4,a2
+ d98:	beqz	a2,da8 <__floatsisf+0xe8>
+ d9c:	li	a5,159
+ da0:	and	a4,a4,a3
+ da4:	sub	a5,a5,a0
+ da8:	slli	a4,a4,0x6
+ dac:	srli	a4,a4,0x9
+ db0:	zext.b	a0,a5
+ db4:	j	d30 <__floatsisf+0x70>
+ db8:	addi	a4,a0,27
+ dbc:	li	a3,5
+ dc0:	sll	a4,s0,a4
+ dc4:	sub	a3,a3,a0
+ dc8:	srl	s0,s0,a3
+ dcc:	snez	a4,a4
+ dd0:	or	s0,s0,a4
+ dd4:	j	d6c <__floatsisf+0xac>
+ dd8:	slli	s0,s0,0x9
+ ddc:	srli	a4,s0,0x9
+ de0:	li	a0,150
+ de4:	j	d30 <__floatsisf+0x70>
+
+00000de8 <__clzsi2>:
+ de8:	lui	a5,0x10
+ dec:	bgeu	a0,a5,e20 <__clzsi2+0x38>
+ df0:	sltiu	a5,a0,256
+ df4:	xori	a5,a5,1
+ df8:	slli	a5,a5,0x3
+ dfc:	li	a4,32
+ e00:	sub	a4,a4,a5
+ e04:	srl	a0,a0,a5
+ e08:	auipc	a5,0x0
+ e0c:	addi	a5,a5,136 # e90 <__clz_tab>
+ e10:	add	a5,a5,a0
+ e14:	lbu	a0,0(a5)
+ e18:	sub	a0,a4,a0
+ e1c:	ret
+ e20:	lui	a5,0x1000
+ e24:	bgeu	a0,a5,e4c <__clzsi2+0x64>
+ e28:	li	a5,16
+ e2c:	srl	a0,a0,a5
+ e30:	auipc	a5,0x0
+ e34:	addi	a5,a5,96 # e90 <__clz_tab>
+ e38:	add	a5,a5,a0
+ e3c:	lbu	a0,0(a5)
+ e40:	li	a4,16
+ e44:	sub	a0,a4,a0
+ e48:	ret
+ e4c:	li	a5,24
+ e50:	srl	a0,a0,a5
+ e54:	auipc	a5,0x0
+ e58:	addi	a5,a5,60 # e90 <__clz_tab>
+ e5c:	add	a5,a5,a0
+ e60:	lbu	a0,0(a5)
+ e64:	li	a4,8
+ e68:	sub	a0,a4,a0
+ e6c:	ret
