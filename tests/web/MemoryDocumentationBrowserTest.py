@@ -53,11 +53,12 @@ def main():
         assert headings == ["IO pins", "Behavior", "Implementation", "Examples", "Source and tests"] * 7
         subsections = page.locator("article h4").evaluate_all(
             "nodes => nodes.map(n => n.firstChild.textContent.trim())")
-        assert subsections == [heading for _, behavioral in components for heading in
-                               (["C++ example", "Unknown inputs", "Structural implementation"]
-                                + (["Behavioral implementation"] if behavioral else []) + ["Embedded simulation"])]
+        # Every component has a "Behavioral implementation" subsection; the three
+        # without a compact form (overview "Behavioral: No") say so there.
+        assert subsections == ["C++ example", "Unknown inputs", "Structural implementation",
+                               "Behavioral implementation", "Embedded simulation"] * len(components)
         behavioral = page.locator("article h4").filter(has_text="Behavioral implementation")
-        assert behavioral.count() == 4
+        assert behavioral.count() == len(components)
         assert behavioral.evaluate_all("""nodes => nodes.map(h => {
           let section = h.previousElementSibling;
           while (section && section.tagName !== 'H3') section = section.previousElementSibling;
@@ -65,7 +66,7 @@ def main():
           while (component && component.tagName !== 'H2') component = component.previousElementSibling;
           return section?.firstChild.textContent.trim() === 'Implementation'
             ? component?.querySelector('code')?.textContent : null;
-        })""") == [component for component, exists in components if exists]
+        })""") == [component for component, _ in components]
         examples = page.locator("article h4").filter(has_text="C++ example")
         assert examples.count() == 7
         for heading in examples.all():
