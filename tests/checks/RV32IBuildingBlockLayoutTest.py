@@ -1,18 +1,32 @@
 """4.3 grouping, hierarchy-local wiring and generated layout regression checks."""
 import gc
 from pathlib import Path
-import runpy
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "visualizer-v2"))
+import recalculate_layouts
 import server
 import rv32i_layout
 
-generators = runpy.run_path(str(ROOT / "tools/generate-rv32i-building-block-layouts.py"))
-SCENARIOS, ALU_SCENARIOS = generators["SCENARIOS"], generators["ALU_SCENARIOS"]
-default_placements = generators["placements"]
+ALU_SCENARIOS = {
+    "rv32i-alu-add-sub": "RV32IALUAddSubTest",
+    "rv32i-alu-logic": "RV32IALULogicTest", "rv32i-alu-shifter": "RV32IALUShifterTest",
+    "rv32i-alu-control": "RV32IALUControlTest", "rv32i-alu-compare": "RV32IALUCompareTest",
+    "rv32i-alu-result-select": "RV32IALUResultSelectTest",
+    "rv32i-alu": "RV32IALUTest",
+}
+SCENARIOS = {
+    "register32": "RegisterTest",
+    "rv32i-register-file": "RegisterFileWidth32Count32Test", **ALU_SCENARIOS,
+    "rv32i-decode-control": "RV32IDecodeControlUnitTest",
+    "rv32i-pattern-matcher": "RV32IBitPatternMatcherTest",
+    "rv32i-memory-lanes": "RV32IMemoryLanesTest",
+    "rv32i-memory-alignment": "RV32IMemoryAlignmentUnitTest",
+    "rv32i-memory-request": "RV32IMemoryRequestTest",
+    "rv32i-execution-status": "RV32IExecutionControlStatusUnitTest",
+}
 COUNTS = {"RV32IDecodeControlUnit": 5, "RV32IMemoryLanes": 9,
           "RV32IMemoryRequest": 45, "RV32IExecutionControlStatusUnit": 68}
 
@@ -26,6 +40,7 @@ def walk(component):
 def check_stub_regressions():
     """Exercise mixed child styles through both automatic placement paths."""
     class Parent:
+        def get_id(self): return "UNWIRED"
         def get_type_name(self): return "UnwiredTestParent"
         def get_wires(self): return []
 
@@ -115,7 +130,8 @@ def main():
                 if rv32i_layout.layout_kind(kind) in rv32i_layout.ALU_AUTOMATIC_TYPES:
                     assert rv32i_layout.placements(kind, {c.get_name(): manager.aspect_for_component(c)
                         for c in children}, manager.aspect_for_component(component)) is None, (kind,"custom layout override")
-                expected = default_placements(manager, component, layout_key if is_root else None)
+                expected = server._layered_graph_layout(*recalculate_layouts.layout_arguments(
+                    manager, component, children, layout_key if is_root else None))
                 for child in children:
                     actual = manager.get_child_layout_for_component(component, child.get_name(), scenario_key=layout_key, is_root=is_root)
                     wanted = expected[child.get_name()]

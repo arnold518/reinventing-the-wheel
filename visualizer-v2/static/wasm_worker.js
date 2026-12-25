@@ -1,6 +1,6 @@
 import createCircuitSimModule from "./circuitsim_wasm.js?v=18";
 import {completeProfileLayouts} from "./profile_layouts.mjs?v=1";
-import { LAYOUT_CHANGES_FORMAT, layoutChanges, mergeLayout, mergeLayoutStores } from "./layout_changes.mjs?v=3";
+import { LAYOUT_CHANGES_FORMAT, layoutChanges, mergeLayout, mergeLayoutStores } from "./layout_changes.mjs?v=5";
 import { defaultAlias, aliasesFor as catalogAliasesFor, scenarioOptions as makeScenarioOptions } from './scenario_catalog.mjs?v=2';
 import {normalizeFidelityPreset,profileStorageKey} from './fidelity_profiles.mjs';
 

@@ -849,8 +849,9 @@ def main():
     joiner_width = register_file_mux_placements[
         "OUT_JOIN"
     ]["rel_width"]
-    assert mux_cell_width > splitter_width * 2
-    assert joiner_width > mux_cell_width
+    # The bit cells have the room; a splitter and a joiner are narrow bars.
+    assert mux_cell_width > splitter_width
+    assert mux_cell_width > joiner_width
     assert_default_children_do_not_overlap(register_file_mux)
 
 

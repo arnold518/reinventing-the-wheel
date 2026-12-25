@@ -813,7 +813,7 @@ Stated plainly, because the delays are used as experiment values.
 ```bash
 # Regenerate and check the tables
 build-cleanup/part_delay_tables --write src/components/selection/ProvenPartDelays.generated.inc --clocked
-prlimit --as=4294967296 cmake --build build-cleanup -j1   # compile the new tables
+cmake --build build-cleanup -j"$(nproc)"   # compile the new tables
 build-cleanup/part_delay_tables --verify src/components/selection/ProvenPartDelays.generated.inc
 build-cleanup/part_delay_tables --check        # shorter check of compiled default tables
 build-cleanup/part_delay_tables --coverage     # which compact parts have no table, and why

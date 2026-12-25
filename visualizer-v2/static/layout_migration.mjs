@@ -8,7 +8,9 @@ function upgradeLegacyDefaultLayout(base, saved) {
   for (const key of ["aspect_ratio", "min_aspect_ratio", "aspect_ratio_floor",
                      "title_bar_ratio", "pin_size_ratio", "boundary_area_ratio"]) {
     if (saved[key] === undefined || saved[key] === previous[key]) {
+      // Without a value of its own, a new default takes its type's.
       if (base[key] !== undefined) result[key] = base[key];
+      else delete result[key];
     }
   }
   for (const [name, oldPlacement] of Object.entries(previous.children || {})) {
@@ -43,6 +45,14 @@ export function upgradeDefaultLayout(base, saved) {
         && current.rel_width === old.rel_width;
     });
     if (unchanged) upgraded.children[name] = {...current, rel_pos: next.rel_pos, rel_width: next.rel_width};
+  }
+  // The proportions those placements were drawn in: a value still equal to a
+  // shipped one follows the new default (mergeLayout supplies it).
+  for (const key of ["aspect_ratio", "min_aspect_ratio", "aspect_ratio_floor",
+                     "title_bar_ratio", "pin_size_ratio", "boundary_area_ratio", "color"]) {
+    if (upgraded[key] !== undefined && history.some(snapshot =>
+      JSON.stringify(snapshot.style?.[key]) === JSON.stringify(upgraded[key])))
+      delete upgraded[key];
   }
   upgraded.automatic_layout_revision = base.automatic_layout_revision;
   upgraded.automatic_layout_history = history;

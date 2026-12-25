@@ -86,6 +86,8 @@ with sync_playwright() as p:
             for child, geometry in entry["children"].items():
                 if section == "type_layouts" and name == "ALU<8>" and child == "CONTROL":
                     assert actual["children"][child]["rel_pos"] == [.123456, .234567]
+                elif section == "type_layouts" and name == "SRAMRow<16>" and child == "CELL_0":
+                    assert actual["children"][child]["rel_pos"] == [.0314159, .271828]
                 elif child in saved[section].get(name, {}).get("children", {}):
                     assert actual["children"][child]["rel_pos"] == geometry["rel_pos"], (section,name,child)
                     assert actual["children"][child]["rel_width"] == geometry["rel_width"]
@@ -94,7 +96,6 @@ with sync_playwright() as p:
     assert migrated["type_layouts"]["Register<32>"]["children"] == shipped["type_layouts"]["Register<32>"]["children"]
     assert migrated["root_layouts"]["rv32i-memory-lanes"]["children"] == shipped["root_layouts"]["rv32i-memory-lanes"]["children"]
     assert migrated["type_layouts"]["ALU<8>"]["color"] == [17,34,51,190]
-    assert migrated["type_layouts"]["SRAMRow<16>"] == saved["type_layouts"]["SRAMRow<16>"]
 
     def check_routing_migration():
         current = page.evaluate("app.layout")

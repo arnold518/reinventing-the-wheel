@@ -38,6 +38,14 @@ const latest={automatic_layout_revision:'v3',children:{A:{rel_pos:[.4,.4],rel_wi
   automatic_layout_history:[{revision:'v1',children:{A:{rel_pos:[.1,.1],rel_width:.2}}},
     {revision:'v2',children:{A:{rel_pos:[.2,.2],rel_width:.2}}}]};
 assert.deepEqual(upgradeDefaultLayout(latest,{automatic_layout_revision:'v1',children:latest.automatic_layout_history[0].children}).children,latest.children);
+// Shipped proportions follow the new default with the placements; chosen ones stay.
+const restyled={automatic_layout_revision:'v2',aspect_ratio:1.2,children:{A:{rel_pos:[.4,.4],rel_width:.2}},
+  automatic_layout_history:[{revision:'v1',children:{A:{rel_pos:[.1,.1],rel_width:.2}},style:{aspect_ratio:4.06,pin_size_ratio:.1}}]};
+const unedited={automatic_layout_revision:'v1',aspect_ratio:4.06,pin_size_ratio:.1,children:{A:{rel_pos:[.1,.1],rel_width:.2}}};
+const followed=upgradeDefaultLayout(restyled,unedited);
+assert(!('aspect_ratio' in followed) && !('pin_size_ratio' in followed));
+assert.deepEqual(followed.children,restyled.children);
+assert.equal(upgradeDefaultLayout(restyled,{...unedited,aspect_ratio:3}).aspect_ratio,3);
 // Pipeline bank proportions migrate together with their regenerated geometry.
 for (const kind of ['RV32IIFIDPipelineRegister','RV32IIDEXPipelineRegister','RV32IEXMEMPipelineRegister','RV32IMEMWBPipelineRegister','RV32IFiveStageCore']) {
   const base=layout.type_layouts[kind], previous=base.previous_default;

@@ -32,10 +32,10 @@ from profile_store import ProfileStore, validate_overrides, normalize_fidelity, 
 import sram_layout
 import memory_device_layout
 import cache_layout
-import arbiter_layout
 import rv32i_layout
 import device_layout
 import register_file_layout
+import graph_layout
 from scenario_catalog import CATALOG as SCENARIO_CATALOG, aliases_for, default_alias, scenario_options
 
 
@@ -77,12 +77,6 @@ MIN_VISIBLE_ASPECT_RATIO = 0.35
 PIN_SPACING_CLEARANCE_RATIO = 1.15
 GRID_LAYOUT_PADDING = 0.07
 GRID_CHILD_FILL_RATIO = 0.95
-LAYERED_MAX_ROWS_PER_COLUMN = 8
-LAYERED_PADDING_X = 0.05
-LAYERED_PADDING_Y = 0.055
-LAYERED_HORIZONTAL_FILL_RATIO = 0.88
-LAYERED_VERTICAL_FILL_RATIO = 0.9
-LAYERED_DENSE_ROW_WIDTH_CAP = 0.1
 MIN_RELATIVE_CHILD_WIDTH = 1e-6
 COMPONENT_LAYOUT_DEFAULTS = {
     # Dense recognition-bus extraction needs room for source-bit labels.
@@ -121,6 +115,7 @@ COMPONENT_LAYOUT_DEFAULTS = {
     },
 }
 COMPONENT_LAYOUT_DEFAULTS["RV32IMFiveStageCore"] = dict(COMPONENT_LAYOUT_DEFAULTS["RV32IFiveStageCore"])
+COMPONENT_LAYOUT_DEFAULTS["RV32IMFFiveStageCore"] = dict(COMPONENT_LAYOUT_DEFAULTS["RV32IFiveStageCore"])
 COMPONENT_LAYOUT_DEFAULTS["RV32IMPipelineCoordinator"] = dict(COMPONENT_LAYOUT_DEFAULTS["RV32IPipelineCoordinator"])
 COMPONENT_LAYOUT_DEFAULTS["RV32IMProgramRoot"] = dict(COMPONENT_LAYOUT_DEFAULTS["RV32IProgramRoot"])
 COMPONENT_LAYOUT_DEFAULTS["RV32IMExecutionControl"] = {
@@ -161,9 +156,7 @@ COMPONENT_LAYOUT_DEFAULTS["MulDivUnit<32>"] = {
     "aspect_ratio": 1.15, "min_aspect_ratio": .8,
     "title_bar_ratio": .045, "pin_size_ratio": .025, "boundary_area_ratio": .03,
 }
-SEQUENTIAL_TYPES = {"DFlipFlop"}
 CLOCK_PIN_NAMES = {"CLK", "CLOCK"}
-SEQUENTIAL_INPUT_PIN_NAMES = {"D", "RST", "RESET", "SET", "CLR", "CLEAR", "EN", "ENABLE", "LOAD"}
 NON_VISUALIZABLE_TESTS = {
     "WireTemplateTest",
     "RewireValidationTest",
@@ -315,6 +308,8 @@ def _structure_keyed(component_type: str, layout_type: str) -> bool:
 
 
 def _component_layout_type(component: Any) -> str:
+    if saved := getattr(component, "saved_layout_type", None):  # layout_views.FrozenPart
+        return saved
     component_type = _component_type(component)
     variant = ""
     if observer := getattr(circuit_backend, "component_layout_variant", None):
@@ -442,50 +437,6 @@ def _minimum_aspect_ratio_for_pins(
             title_ratio + pin_size_ratio * PIN_SPACING_CLEARANCE_RATIO * (pin_count + 1),
         )
     return round(minimum, 3)
-
-
-def _tarjan_scc(nodes: list[str], edges: list[tuple[str, str, str]]) -> list[list[str]]:
-    adjacency: dict[str, list[str]] = {node: [] for node in nodes}
-    for src, dst, _sink_pin in edges:
-        if src in adjacency and dst in adjacency:
-            adjacency[src].append(dst)
-
-    index = 0
-    stack: list[str] = []
-    on_stack: set[str] = set()
-    indices: dict[str, int] = {}
-    lowlinks: dict[str, int] = {}
-    result: list[list[str]] = []
-
-    def strongconnect(node: str) -> None:
-        nonlocal index
-        indices[node] = index
-        lowlinks[node] = index
-        index += 1
-        stack.append(node)
-        on_stack.add(node)
-
-        for neighbor in adjacency[node]:
-            if neighbor not in indices:
-                strongconnect(neighbor)
-                lowlinks[node] = min(lowlinks[node], lowlinks[neighbor])
-            elif neighbor in on_stack:
-                lowlinks[node] = min(lowlinks[node], indices[neighbor])
-
-        if lowlinks[node] == indices[node]:
-            component: list[str] = []
-            while True:
-                member = stack.pop()
-                on_stack.remove(member)
-                component.append(member)
-                if member == node:
-                    break
-            result.append(component)
-
-    for node in nodes:
-        if node not in indices:
-            strongconnect(node)
-    return result
 
 
 def _stub_margin_ratio(boundary_fraction: float, pin_size_fraction: float) -> float:
@@ -630,6 +581,7 @@ def _single_cycle_core_layout(
     return result
 
 
+FIVE_STAGE_CORES = ("RV32IFiveStageCore", "RV32IMFiveStageCore", "RV32IMFFiveStageCore")
 FIVE_STAGE_PIPELINE_CHILD_ORDER = (
     "FETCH",
     "IF_ID",
@@ -991,6 +943,26 @@ def _mul_div_layout(parent, children, parent_aspect, title_fraction,
     return result
 
 
+def _rounded(placements):
+    """To a millionth of the box, so a generated layout equals its saved copy."""
+    return {name: {**place, "rel_pos": [round(value, 6) for value in place["rel_pos"]],
+                   "rel_width": round(place["rel_width"], 6)} for name, place in placements.items()}
+
+
+def _settle_floorplan(placements, aspects, parent_aspect, title_fraction):
+    """Stand a floorplan in the middle of its box, shrunk if it reaches the
+    title or the bottom edge. Rows, columns and distances stay as designed."""
+    clear = min(.03, .04 / max(parent_aspect, .01))
+    first = min(place["rel_pos"][1] for place in placements.values())
+    last = max(place["rel_pos"][1] + place["rel_width"] * aspects[name] / parent_aspect
+               for name, place in placements.items())
+    scale = min(1.0, (1 - title_fraction - 2 * clear) / max(last - first, 1e-9))
+    top = title_fraction + (1 - title_fraction - (last - first) * scale) / 2
+    return {name: {**place, "rel_pos": [.5 + (place["rel_pos"][0] - .5) * scale,
+                                        top + (place["rel_pos"][1] - first) * scale],
+                   "rel_width": place["rel_width"] * scale} for name, place in placements.items()}
+
+
 def _custom_child_layout(
     parent: Any,
     children: list[Any],
@@ -1000,6 +972,28 @@ def _custom_child_layout(
     boundary_fraction: float,
     pin_size_fraction: float,
     child_stub_ratios: dict[str, float] | None = None,
+    child_titles: dict[str, float] | None = None,
+) -> dict[str, dict[str, Any]] | None:
+    """The intentional floorplan of a part, or None for automatic placement."""
+    placements = _floorplan(parent, children, parent_aspect, title_fraction, child_aspects,
+                            boundary_fraction, pin_size_fraction, child_stub_ratios, child_titles)
+    if not placements:
+        return placements
+    return _rounded(_settle_floorplan(
+        placements, {child.get_name(): child_aspects[child.get_id()] for child in children},
+        parent_aspect, title_fraction))
+
+
+def _floorplan(
+    parent: Any,
+    children: list[Any],
+    parent_aspect: float,
+    title_fraction: float,
+    child_aspects: dict[str, float],
+    boundary_fraction: float,
+    pin_size_fraction: float,
+    child_stub_ratios: dict[str, float] | None = None,
+    child_titles: dict[str, float] | None = None,
 ) -> dict[str, dict[str, Any]] | None:
     """Return an intentional floorplan, or None for generic automatic layout.
 
@@ -1008,6 +1002,13 @@ def _custom_child_layout(
     """
     if not children:
         return {}
+
+    aspects = {child.get_name(): child_aspects[child.get_id()] for child in children}
+    named = (register_file_layout.word_mux(aspects, parent_aspect, title_fraction)
+             or memory_device_layout.row_decoder(_component_type(parent), aspects, parent_aspect,
+                                                 title_fraction * parent_aspect))
+    if named:
+        return named
 
     device = device_layout.placements(_component_type(parent),
         {child.get_name(): child_aspects[child.get_id()] for child in children},
@@ -1080,20 +1081,6 @@ def _custom_child_layout(
     )
     if memory_layout is not None:
         return memory_layout
-    arbiter_floorplan = arbiter_layout.placements(
-        _component_type(parent),
-        {child.get_name(): child_aspects[child.get_id()] for child in children},
-        parent_aspect,
-    )
-    if arbiter_floorplan is not None:
-        return arbiter_floorplan
-    cache_floorplan = cache_layout.placements(
-        _component_type(parent),
-        {child.get_name(): child_aspects[child.get_id()] for child in children},
-        parent_aspect,
-    )
-    if cache_floorplan is not None:
-        return cache_floorplan
 
     if _component_type(parent) in {"RV32IProgramRoot", "RV32IMProgramRoot"}:
         program_layout = _rv32i_program_root_layout(
@@ -1111,7 +1098,7 @@ def _custom_child_layout(
         return _baseline_pipeline_layout(children, parent_aspect, title_fraction, child_aspects,
                                          boundary_fraction, pin_size_fraction, child_stub_ratios)
 
-    if _component_type(parent) in ("RV32IFiveStageCore", "RV32IMFiveStageCore"):
+    if _component_type(parent) in FIVE_STAGE_CORES:
         pipeline_layout = _five_stage_pipeline_layout(
             children,
             parent_aspect,
@@ -1141,372 +1128,83 @@ def _layered_graph_layout(
     boundary_fraction: float,
     pin_size_fraction: float,
     child_stub_ratios: dict[str, float] | None = None,
+    child_titles: dict[str, float] | None = None,
 ) -> dict[str, dict[str, Any]]:
     custom = _custom_child_layout(parent, children, parent_aspect, title_fraction,
                                  child_aspects, boundary_fraction, pin_size_fraction,
-                                 child_stub_ratios)
+                                 child_stub_ratios, child_titles)
     if custom is not None:
         return custom
-    child_by_id = {child.get_id(): child for child in children}
-    child_ids = list(child_by_id)
-    input_driven: set[str] = set()
-    output_drivers: set[str] = set()
-    edges: list[tuple[str, str, str]] = []
-    signal_edges_seen = False
+    return _automatic_child_layout(parent, children, parent_aspect, title_fraction, child_aspects,
+                                   boundary_fraction, pin_size_fraction, child_stub_ratios, child_titles)
 
+
+def _automatic_child_layout(
+    parent: Any,
+    children: list[Any],
+    parent_aspect: float,
+    title_fraction: float,
+    child_aspects: dict[str, float],
+    boundary_fraction: float,
+    pin_size_fraction: float,
+    child_stub_ratios: dict[str, float] | None = None,
+    child_titles: dict[str, float] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Placement from the wiring alone (graph_layout.py)."""
+    nodes, nets = _layout_graph(parent, children, child_aspects, child_stub_ratios or {}, child_titles or {},
+                                _stub_margin_ratio(boundary_fraction, pin_size_fraction))
+    if not nets:
+        return _rounded(_balanced_grid_layout(children, parent_aspect, title_fraction, child_aspects,
+                                              boundary_fraction, pin_size_fraction, child_stub_ratios))
+    title = title_fraction * parent_aspect
+    return _rounded(graph_layout.place(
+        nodes, nets, parent_aspect, title, _stub_margin_ratio(boundary_fraction, pin_size_fraction),
+        graph_layout.pin_heights(_pin_names(parent, "get_input_pins"), parent_aspect, title),
+        graph_layout.pin_heights(_pin_names(parent, "get_output_pins"), parent_aspect, title)))
+
+
+def _pin_names(component: Any, getter_name: str) -> list[str]:
+    """Pin names in the order they are drawn, top to bottom."""
+    try:
+        return sorted(getattr(component, getter_name)(), key=_natural_key)
+    except (AttributeError, RuntimeError):
+        return []
+
+
+def _layout_graph(parent, children, child_aspects, child_stub_ratios, child_titles, default_stub):
+    """The children and the signals between them, for graph_layout. Clock
+    wiring is left out: it reaches every state element."""
+    nodes = []
+    for child in children:
+        child_id = child.get_id()
+        aspect = child_aspects[child_id]
+        title = child_titles.get(child_id, DEFAULT_SETTINGS["title_bar_ratio"])
+        nodes.append(graph_layout.Node(
+            child_id, child.get_name(), _component_type(child), aspect,
+            child_stub_ratios.get(child_id, default_stub),
+            graph_layout.pin_heights(_pin_names(child, "get_input_pins"), aspect, title),
+            graph_layout.pin_heights(_pin_names(child, "get_output_pins"), aspect, title),
+            bool(child.get_children())))
+    known = {node.key for node in nodes}
+    parent_id = parent.get_id()
+
+    def end(pin):
+        owner = _component_owner_id(pin)
+        if owner in known:
+            return owner, _pin_name(pin)
+        return (None, _pin_name(pin)) if owner == parent_id else None
+
+    nets = []
     for wire in parent.get_wires():
-        source_pin = wire.get_source_pin()
-        source_owner_id = _component_owner_id(source_pin) if source_pin else None
-        source_child_id = source_owner_id if source_owner_id in child_by_id else None
-
-        for sink_pin in wire.get_sink_pins():
-            sink_owner_id = _component_owner_id(sink_pin)
-            sink_child_id = sink_owner_id if sink_owner_id in child_by_id else None
-            sink_name = _pin_name(sink_pin).upper()
-            if sink_name in CLOCK_PIN_NAMES:
-                continue
-
-            if sink_child_id:
-                signal_edges_seen = True
-                if source_child_id and source_child_id != sink_child_id:
-                    edges.append((source_child_id, sink_child_id, sink_name))
-                elif not source_child_id:
-                    input_driven.add(sink_child_id)
-            elif source_child_id:
-                signal_edges_seen = True
-                output_drivers.add(source_child_id)
-
-    if not signal_edges_seen:
-        return _balanced_grid_layout(
-            children,
-            parent_aspect,
-            title_fraction,
-            child_aspects,
-            boundary_fraction,
-            pin_size_fraction,
-            child_stub_ratios,
-        )
-
-    full_sccs = _tarjan_scc(child_ids, edges)
-    cyclic_group_by_node: dict[str, int] = {}
-    for index, group in enumerate(full_sccs):
-        if len(group) > 1:
-            for node in group:
-                cyclic_group_by_node[node] = index
-
-    # Some test-fixture roots do not expose output pins, so output_drivers
-    # cannot identify the natural right-facing end of a feedback group. For a
-    # group of at least three children, a unique node connected to more peers
-    # is a conservative fallback hub (for example, one CPU core connected to
-    # separate instruction and data memories). Treat hub-to-peer edges as
-    # return paths so the peers and hub occupy separate columns. Two-node
-    # latches and rings are intentionally left unchanged.
-    cyclic_neighbors: dict[int, dict[str, set[str]]] = defaultdict(
-        lambda: defaultdict(set)
-    )
-    for src, dst, _sink_name in edges:
-        group = cyclic_group_by_node.get(src)
-        if group is None or group != cyclic_group_by_node.get(dst):
+        source = wire.get_source_pin()
+        source_end = end(source) if source else None
+        if source_end is None:
             continue
-        cyclic_neighbors[group][src].add(dst)
-        cyclic_neighbors[group][dst].add(src)
-
-    fallback_hub_by_group: dict[int, str] = {}
-    for group_index, group in enumerate(full_sccs):
-        if len(group) < 3 or any(node in output_drivers for node in group):
-            continue
-        degrees = {
-            node: len(cyclic_neighbors[group_index].get(node, set()))
-            for node in group
-        }
-        maximum_degree = max(degrees.values(), default=0)
-        candidates = [
-            node for node, degree in degrees.items()
-            if degree == maximum_degree
-        ]
-        if maximum_degree >= 2 and len(candidates) == 1:
-            fallback_hub_by_group[group_index] = candidates[0]
-
-    active_edges: list[tuple[str, str, str]] = []
-    for edge in edges:
-        src, dst, sink_name = edge
-        cycle_group = cyclic_group_by_node.get(src)
-        same_cycle = (
-            cycle_group is not None
-            and cycle_group == cyclic_group_by_node.get(dst)
-        )
-        src_type = _component_type(child_by_id[src])
-        dst_type = _component_type(child_by_id[dst])
-        if same_cycle and dst_type in SEQUENTIAL_TYPES and sink_name in SEQUENTIAL_INPUT_PIN_NAMES:
-            continue
-        # A child that drives a parent output is the output-facing end of this
-        # hierarchy.  When it also participates in a feedback cycle, orient
-        # the diagram toward that child by treating its edges back into the
-        # cycle as return paths.  Without this rule, a CPU core and its
-        # bidirectional memories collapse into one narrow vertical column even
-        # though memory responses naturally flow toward the output-facing
-        # core.  This affects placement only; every circuit wire is still
-        # rendered and simulated.
-        if (
-            same_cycle
-            and src_type not in SEQUENTIAL_TYPES
-            and dst_type not in SEQUENTIAL_TYPES
-            and src in output_drivers
-            and dst not in output_drivers
-        ):
-            continue
-        if (
-            same_cycle
-            and src_type not in SEQUENTIAL_TYPES
-            and dst_type not in SEQUENTIAL_TYPES
-            and fallback_hub_by_group.get(cycle_group) == src
-            and fallback_hub_by_group.get(cycle_group) != dst
-        ):
-            continue
-        active_edges.append(edge)
-
-    sccs = _tarjan_scc(child_ids, active_edges)
-    scc_index_by_node: dict[str, int] = {}
-    for index, group in enumerate(sccs):
-        for node in group:
-            scc_index_by_node[node] = index
-
-    scc_edges: set[tuple[int, int]] = set()
-    incoming_count: dict[int, int] = {index: 0 for index in range(len(sccs))}
-    for src, dst, _sink_name in active_edges:
-        src_scc = scc_index_by_node[src]
-        dst_scc = scc_index_by_node[dst]
-        if src_scc == dst_scc:
-            continue
-        if (src_scc, dst_scc) not in scc_edges:
-            scc_edges.add((src_scc, dst_scc))
-            incoming_count[dst_scc] += 1
-
-    adjacency: dict[int, list[int]] = defaultdict(list)
-    for src_scc, dst_scc in sorted(scc_edges):
-        adjacency[src_scc].append(dst_scc)
-
-    levels: dict[int, int] = {index: 0 for index in range(len(sccs))}
-    for node in input_driven:
-        levels[scc_index_by_node[node]] = max(levels[scc_index_by_node[node]], 1)
-
-    queue: deque[int] = deque(sorted([index for index, count in incoming_count.items() if count == 0]))
-    processed: list[int] = []
-    while queue:
-        current = queue.popleft()
-        processed.append(current)
-        for neighbor in adjacency[current]:
-            levels[neighbor] = max(levels[neighbor], levels[current] + 1)
-            incoming_count[neighbor] -= 1
-            if incoming_count[neighbor] == 0:
-                queue.append(neighbor)
-
-    if len(processed) != len(sccs):
-        return _balanced_grid_layout(
-            children,
-            parent_aspect,
-            title_fraction,
-            child_aspects,
-            boundary_fraction,
-            pin_size_fraction,
-            child_stub_ratios,
-        )
-
-    node_levels = {node: levels[scc_index_by_node[node]] for node in child_ids}
-    levels_to_nodes: dict[int, list[str]] = defaultdict(list)
-    for node in child_ids:
-        levels_to_nodes[node_levels[node]].append(node)
-
-    def sorted_naturally(nodes: list[str]) -> list[str]:
-        return sorted(nodes, key=lambda node: _natural_key(child_by_id[node].get_name()))
-
-    for level in list(levels_to_nodes):
-        levels_to_nodes[level] = sorted_naturally(levels_to_nodes[level])
-
-    predecessors: dict[str, list[str]] = defaultdict(list)
-    successors: dict[str, list[str]] = defaultdict(list)
-    for src, dst, _sink_name in active_edges:
-        if node_levels.get(src) == node_levels.get(dst):
-            continue
-        successors[src].append(dst)
-        predecessors[dst].append(src)
-
-    level_values = sorted(levels_to_nodes)
-    for _pass in range(4):
-        order_index = {
-            node: index
-            for level in level_values
-            for index, node in enumerate(levels_to_nodes[level])
-        }
-        for level in level_values[1:]:
-            levels_to_nodes[level].sort(
-                key=lambda node: (
-                    sum(order_index[pred] for pred in predecessors[node]) / len(predecessors[node])
-                    if predecessors[node]
-                    else len(order_index),
-                    _natural_key(child_by_id[node].get_name()),
-                )
-            )
-
-        order_index = {
-            node: index
-            for level in level_values
-            for index, node in enumerate(levels_to_nodes[level])
-        }
-        for level in reversed(level_values[:-1]):
-            levels_to_nodes[level].sort(
-                key=lambda node: (
-                    sum(order_index[succ] for succ in successors[node]) / len(successors[node])
-                    if successors[node]
-                    else len(order_index),
-                    _natural_key(child_by_id[node].get_name()),
-                )
-            )
-
-    visual_columns: list[list[str]] = []
-    max_rows_per_column = LAYERED_MAX_ROWS_PER_COLUMN
-    for level in level_values:
-        nodes = levels_to_nodes[level]
-        chunk_count = max(1, (len(nodes) + max_rows_per_column - 1) // max_rows_per_column)
-        chunk_size = max(1, (len(nodes) + chunk_count - 1) // chunk_count)
-        for start in range(0, len(nodes), chunk_size):
-            visual_columns.append(nodes[start : start + chunk_size])
-
-    content_top = title_fraction
-    content_height = max(0.1, 1.0 - title_fraction)
-    padding_x = LAYERED_PADDING_X
-    padding_y = LAYERED_PADDING_Y
-    inner_top = content_top + content_height * padding_y
-    inner_height = content_height * (1 - 2 * padding_y)
-    visual_column_count = len(visual_columns)
-    horizontal_cell = (
-        (1 - 2 * padding_x) / max(1, visual_column_count)
-    )
-    nominal_width = (
-        0.8
-        if len(children) == 1
-        else horizontal_cell * LAYERED_HORIZONTAL_FILL_RATIO
-    )
-    column_widths: list[float] = []
-    for nodes in visual_columns:
-        maximum_height_per_width = max(
-            (child_aspects[node] + 2 * (child_stub_ratios or {}).get(node, pin_size_fraction / 2))
-            / max(parent_aspect, 0.01)
-            for node in nodes
-        )
-        rel_width = min(
-            nominal_width,
-            (inner_height / max(1, len(nodes)))
-            * LAYERED_VERTICAL_FILL_RATIO
-            / max(maximum_height_per_width, 0.01),
-        )
-        # Preserve the vertical and horizontal fit calculated above. A
-        # visible-size floor can make tall children overlap in dense columns;
-        # the client already handles sub-pixel components conservatively and
-        # reveals them on zoom.
-        rel_width = max(
-            MIN_RELATIVE_CHILD_WIDTH,
-            min(0.8, rel_width),
-        )
-        if len(nodes) >= 10:
-            rel_width = min(
-                rel_width,
-                LAYERED_DENSE_ROW_WIDTH_CAP,
-            )
-        column_widths.append(rel_width)
-
-    # Parent inner stubs and child outer stubs have independent styles. Using
-    # the parent's compact pin ratios for a normal-sized child underestimates
-    # its footprint and makes an ordinary forward wire double back.
-    parent_margin = _stub_margin_ratio(boundary_fraction, pin_size_fraction)
-    child_stub_ratios = child_stub_ratios or {}
-    column_stub_ratios = [
-        max(child_stub_ratios.get(node, parent_margin) for node in nodes)
-        for nodes in visual_columns
-    ]
-    outer_width_factors = [1 + 2 * ratio for ratio in column_stub_ratios]
-    column_widths = [
-        min(width, _max_width_with_stubs(parent_margin, ratio))
-        for width, ratio in zip(column_widths, column_stub_ratios)
-    ]
-
-    available_width = max(0.0, 1 - 2 * parent_margin)
-    if visual_column_count > 1:
-        # Keep a predictable portion of the parent available as wire gutters.
-        # If the preferred heterogeneous column widths do not fit, scale them
-        # together while retaining their useful relative sizes.
-        minimum_total_gutter = (
-            available_width
-            * max(0.0, 1 - LAYERED_HORIZONTAL_FILL_RATIO)
-        )
-        outer_budget = max(
-            0.0,
-            available_width - minimum_total_gutter,
-        )
-        preferred_outer_width = sum(
-            w * factor for w, factor in zip(column_widths, outer_width_factors)
-        )
-        if preferred_outer_width > outer_budget:
-            scale = outer_budget / max(
-                preferred_outer_width,
-                MIN_RELATIVE_CHILD_WIDTH,
-            )
-            column_widths = [
-                max(MIN_RELATIVE_CHILD_WIDTH, width * scale)
-                for width in column_widths
-            ]
-
-    total_outer_width = sum(
-        width * factor
-        for width, factor in zip(column_widths, outer_width_factors)
-    )
-    inter_column_gap = (
-        max(0.0, available_width - total_outer_width)
-        / max(1, visual_column_count - 1)
-        if visual_column_count > 1
-        else 0.0
-    )
-
-    column_centers: list[float] = []
-    if visual_column_count == 1:
-        column_centers.append(0.5)
-    else:
-        outer_cursor = parent_margin
-        for rel_width, stub_ratio, outer_width_factor in zip(
-            column_widths, column_stub_ratios, outer_width_factors
-        ):
-            column_centers.append(
-                outer_cursor
-                + stub_ratio * rel_width
-                + rel_width / 2
-            )
-            outer_cursor += (
-                rel_width * outer_width_factor
-                + inter_column_gap
-            )
-
-    result: dict[str, dict[str, Any]] = {}
-    for column_index, nodes in enumerate(visual_columns):
-        rel_width = column_widths[column_index]
-        x_center = column_centers[column_index]
-        for row, node in enumerate(nodes):
-            child_aspect = child_aspects[node]
-            child_height_fraction = rel_width * child_aspect / max(parent_aspect, 0.01)
-            y_center = inner_top + inner_height * ((row + 0.5) / max(1, len(nodes)))
-            rel_x, fitted_width = _constrain_child_horizontal(
-                x_center - rel_width / 2,
-                rel_width,
-                parent_margin,
-                pin_size_fraction,
-                child_stub_ratios.get(node, parent_margin),
-            )
-            rel_pos = [
-                rel_x,
-                max(content_top, min(0.98 - child_height_fraction, y_center - child_height_fraction / 2)),
-            ]
-            result[child_by_id[node].get_name()] = {"rel_pos": rel_pos, "rel_width": fitted_width}
-
-    return result
+        sinks = [found for pin in wire.get_sink_pins() if (found := end(pin)) is not None
+                 and not (found[0] is not None and found[1].upper() in CLOCK_PIN_NAMES)]
+        if sinks:
+            nets.append(graph_layout.Net(source_end, sinks))
+    return nodes, nets
 
 
 class LayoutManager:
@@ -1634,6 +1332,10 @@ class LayoutManager:
             for child in children
         }
 
+    def child_title_ratios(self, children: list[Any]) -> dict[str, float]:
+        """Title bar heights: a child's pins are spread below its title."""
+        return {child.get_id(): self.visual_ratio_for_component(child, "title_bar_ratio") for child in children}
+
     @staticmethod
     def _coerced_aspect(layout: dict[str, Any], fallback: float, minimum: float) -> float:
         if "aspect_ratio" not in layout:
@@ -1643,8 +1345,9 @@ class LayoutManager:
     def effective_minimum_aspect_for_component(
         self, component: Any, *, scenario_key: str | None = None, is_root: bool = False
     ) -> float:
-        instance_minimum = self.minimum_aspect_for_component(component)
         layout = self.get_root_layout_for_component(scenario_key, component) if is_root and scenario_key else self.get_layout_for_component(component)
+        # As `enrichPayload` in wasm_worker.js: a root's own pin size counts.
+        instance_minimum = _minimum_aspect_ratio_for_pins(component, self.settings, layout)
         return round(max(instance_minimum, _float_value(layout.get("min_aspect_ratio"), instance_minimum)), 3)
 
     def aspect_for_component(self, component: Any, *, scenario_key: str | None = None, is_root: bool = False) -> float:
@@ -1670,8 +1373,11 @@ class LayoutManager:
                              **memory_device_layout.defaults(kind), **cache_layout.defaults(kind),
                              **rv32i_layout.defaults(kind), **device_layout.defaults(kind),
                              **register_file_layout.defaults(kind)})
+        # tools/refresh-all-layouts.py chose the look of an automatic entry; what
+        # it left out is meant to be the general default.
+        automatic = layout.get("style_mode") == "automatic"
         for key, value in defaults.items():
-            if key not in layout:
+            if key not in layout and not automatic:
                 layout[key] = value
                 self.is_dirty = True
         fallback = 1.0
@@ -2416,6 +2122,7 @@ class CircuitSession:
             boundary_fraction,
             pin_size_fraction,
             manager.child_stub_ratios(children),
+            manager.child_title_ratios(children),
         )
 
     def _ensure_child_defaults(self, component: Any, children: list[Any], depth: int) -> None:
@@ -2425,13 +2132,6 @@ class CircuitSession:
 
         parent_type = _component_layout_type(component)
         is_root = depth == 0
-        current_layout = (self.layout_manager.get_root_layout_for_component(self.layout_key, component)
-                          if is_root else self.layout_manager.get_layout_for_component(component))
-        if current_layout.get("layout_mode") != "manual" and cache_layout.defaults(_component_type(component)):
-            placements = self._default_child_layouts(component, children, depth)
-            self.layout_manager.set_child_layouts(
-                component, placements, scenario_key=self.layout_key, is_root=is_root,
-            )
         missing_children = [
             child
             for child in children

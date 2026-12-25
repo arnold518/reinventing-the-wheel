@@ -18,8 +18,11 @@ def verify_endpoint_layout(page):
     page.wait_for_function(settled)
     fields = page.evaluate("""id => Object.fromEntries(app.components.get(id).childIds
         .map(id=>app.components.get(id)).map(c=>[c.name,{id:c.id,rect:c.rect}]))""", port_id)
-    ordered = [fields[n]["rect"]["x"] for n in ("REQUEST_OP", "REQUEST_ADDR", "REQUEST_DATA", "REQUEST_MASK", "RESPONSE")]
-    assert ordered == sorted(ordered) and len(set(ordered)) == len(ordered)
+    # The four request registers and the response, clear of one another.
+    rects = [fields[n]["rect"] for n in ("REQUEST_OP", "REQUEST_ADDR", "REQUEST_DATA", "REQUEST_MASK", "RESPONSE")]
+    assert all(a["x"] + a["w"] <= b["x"] or b["x"] + b["w"] <= a["x"] or
+               a["y"] + a["h"] <= b["y"] or b["y"] + b["h"] <= a["y"]
+               for i, a in enumerate(rects) for b in rects[i + 1:])
     assert "PENDING" in fields and "PHASE_0" not in fields
     response = fields["RESPONSE"]["id"]
     page.evaluate("id=>smoothlyFocusComponent(id)", response)
@@ -60,12 +63,13 @@ def verify_cache_layout(page, width, ways):
     assert {"CONTROLLER"} | {f"{kind}_STORE_{way}" for kind in ("TAG", "DATA")
             for way in range(ways)} <= children.keys(), children
     assert all(rect and rect["w"] > 0 and rect["h"] > 0 for rect in children.values()), children
-    for way in range(ways):
-        tag, data = children[f"TAG_STORE_{way}"], children[f"DATA_STORE_{way}"]
-        assert tag["x"] + tag["w"] < data["x"], (way, tag, data)
-        assert abs((tag["y"] + tag["h"] / 2) - (data["y"] + data["h"] / 2)) < 0.5, (way, tag, data)
-    if ways == 2:
-        assert children["TAG_STORE_0"]["y"] + children["TAG_STORE_0"]["h"] < children["TAG_STORE_1"]["y"]
+    # The controller drives the stores to its right, one above the other.
+    controller = children["CONTROLLER"]
+    stores = sorted((children[f"{kind}_STORE_{way}"] for kind in ("TAG", "DATA") for way in range(ways)),
+                    key=lambda rect: rect["y"])
+    assert all(controller["x"] + controller["w"] < rect["x"] for rect in stores), children
+    assert all(a["y"] + a["h"] < b["y"] for a, b in zip(stores, stores[1:])), children
+
 
 root=Path(__file__).resolve().parents[2]
 base=sys.argv[1] if len(sys.argv)>1 else "http://127.0.0.1:8893/"

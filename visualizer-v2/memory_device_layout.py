@@ -8,11 +8,51 @@ import re
 FAMILY = r"(?:DRAM|ROM|NORFlash)"
 
 
-def peripheral_aspect(width, slots, mux):
-    # Slot rows, then one OR-reduction row per node for the read mux.
+def mux_aspect(width, slots):
+    # Slot rows, then one OR-reduction row per node.
     # Controls are in a separate left gutter, so numeric bit lanes remain clear.
-    lanes = 2 * slots - 1 if mux else slots
-    return max(0.30, 0.12 + lanes * (0.64 * 0.65 / width + 0.018))
+    return max(0.30, 0.12 + (2 * slots - 1) * (0.64 * 0.65 / width + 0.018))
+
+
+DISTRIBUTOR_TITLE, DATA_BAND = 0.025, 0.20
+
+
+def distributor_aspect(slots):
+    # The data wires on top, then a row of write gates per slot.
+    return min(1.3, DISTRIBUTOR_TITLE + DATA_BAND + 0.105 * slots)
+
+
+def distributor_placements(aspects, parent_aspect, lanes, slots):
+    """Data bits on top, level with the DATA pins, so their wires pass above the
+    write gates; select, mask and gates below, level with the DRIVE pins. One
+    row per slot and one column per byte."""
+    controls = [name for name in ("SELECT", "MASK_BITS") if name in aspects]
+    gates = {f"WRITE_SLOT_{slot}_BYTE_{byte}": (slot, byte) for slot in range(slots) for byte in range(lanes)}
+    if set(aspects) != {"DATA_BITS", *controls, *gates}:
+        return None
+    result = {}
+
+    def stand(name, centre_x, centre_y, width):
+        result[name] = {"rel_pos": [centre_x - width / 2, (centre_y - width * aspects[name] / 2) / parent_aspect],
+                        "rel_width": width}
+
+    top = DISTRIBUTOR_TITLE + DATA_BAND
+    zone = parent_aspect - top - 0.015
+    # One left edge, so the wires to the lower controls pass beside the upper.
+    left = 0.08
+    width = min(0.10, 0.75 * DATA_BAND / aspects["DATA_BITS"])
+    stand("DATA_BITS", left + width / 2, DISTRIBUTOR_TITLE + DATA_BAND / 2, width)
+    gap = 0.03
+    width = min(0.10, (zone - gap * len(controls)) / sum(aspects[name] for name in controls))
+    y = top + gap / 2
+    for name in controls:
+        stand(name, left + width / 2, y + width * aspects[name] / 2, width)
+        y += width * aspects[name] + gap
+    pitch_x, pitch_y = 0.62 / lanes, zone / slots
+    width = min(0.16, 0.65 * pitch_x, 0.75 * pitch_y / max(aspects[name] for name in gates))
+    for name, (slot, byte) in gates.items():
+        stand(name, 0.26 + (byte + 0.5) * pitch_x, top + (slot + 0.5) * pitch_y, width)
+    return result
 
 
 def row_aspect(columns):
@@ -66,7 +106,8 @@ def defaults(kind):
         aspect, pins, title = 1.1, 4, 0.10
     elif re.fullmatch(r"Matrix(ColumnMux|WriteDistributor)<\d+,\d+>", kind):
         width, k = map(int, re.findall(r"\d+", kind))
-        aspect, pins, title = peripheral_aspect(width, k, "ColumnMux" in kind), 2 * width * k + 4, 0.025
+        aspect = mux_aspect(width, k) if "ColumnMux" in kind else distributor_aspect(k)
+        pins, title = 2 * width * k + 4, DISTRIBUTOR_TITLE
     else:
         return {}
     return {"aspect_ratio": round(aspect, 6), "min_aspect_ratio": min(aspect, 0.1),
@@ -75,80 +116,94 @@ def defaults(kind):
             "boundary_area_ratio": 0.035}
 
 
+def device_aspect(kind, aspects, title):
+    """The height a whole DRAM, ROM or NOR-flash device needs for its parts,
+    which grow with its capacity; None for other parts."""
+    if not re.fullmatch(FAMILY + r"<(8|16|32)>", kind):
+        return None
+    placed = placements(kind, aspects, 100.0)   # So tall that nothing is shrunk.
+    if placed is None:
+        return None
+    first = min(p["rel_pos"][1] * 100 for p in placed.values())
+    last = max(p["rel_pos"][1] * 100 + p["rel_width"] * aspects[name] for name, p in placed.items())
+    return round(title + last - first + 0.14, 3)
+
+
+def row_decoder(kind, aspects, parent_aspect, title):
+    """The address, its bits and their inverses in one line before the tree that
+    checks the high address bits, then the gates of each row. The low address
+    bits run to those gates through the middle of the tree, between its halves.
+    None when the part is another one or has more rows than fit beside it."""
+    if not kind.startswith("MatrixRowDecoder<"):
+        return None
+    line = ("ADDRESS_BITS", "NOT_ADDRESS_IN", "NOT_ADDRESS", "NOT_ADDRESS_BITS")
+    leaves = sum(name.startswith("HIGH_ADDRESS_VALID_0_") for name in aspects)
+    rows = sorted((tuple(map(int, name.split("_")[1:])), name) for name in aspects if re.fullmatch(r"ROW_\d+_\d+_\d+", name))
+    if leaves < 8 or any(lane for (_, _, lane), _ in rows) or len({row for (row, _, _), _ in rows}) > 4:
+        return None
+    # The tree, in units of a leaf: each gate stands between the two it joins,
+    # and an odd one out passes to the next level. With an odd number of high
+    # bits the last one passes the leaves.
+    signals, columns = [index + .5 for index in range(leaves)], []
+    columns.append({f"HIGH_ADDRESS_VALID_0_{index}": y for index, y in enumerate(signals)})
+    if f"HIGH_ADDRESS_VALID_1_{leaves // 2}" in aspects:
+        signals.append(leaves + .5)
+    while len(signals) > 1:
+        joined = [(signals[index] + signals[index + 1]) / 2 for index in range(0, len(signals) - 1, 2)]
+        columns.append({f"HIGH_ADDRESS_VALID_{len(columns)}_{index}": y for index, y in enumerate(joined)})
+        signals = joined + signals[len(signals) - len(signals) % 2:]
+    # The low address bits pass between two groups of four leaves, where the
+    # next levels have no gate either.
+    half = max(1, round(leaves / 8)) * 4
+    columns[-1] = {name: half + 1.5 for name in columns[-1]}
+    columns.append({"VALID_AND_ENABLED": half + 1.5})
+    count = len({row for (row, _, _), _ in rows})
+    for stage in sorted({stage for (_, stage, _), _ in rows}):
+        columns.append({name: leaves / 2 + 2.2 * (row - (count - 1) / 2) for (row, at, _), name in rows if at == stage})
+    if set(aspects) != {*line, *(name for column in columns for name in column)}:
+        return None
+
+    body = parent_aspect - title
+    unit = .92 * body / leaves
+    top = title + .04 * body
+    result = {}
+
+    def stand(name, centre_x, centre_y, width):
+        result[name] = {"rel_pos": [centre_x - width / 2, (centre_y - width * aspects[name] / 2) / parent_aspect],
+                        "rel_width": width}
+
+    middle = top + half * unit
+    tall = max(aspects["ADDRESS_BITS"], aspects["NOT_ADDRESS_BITS"], aspects["NOT_ADDRESS_IN"])
+    width = min(.05, .3 * body / tall)
+    for name, x in zip(line, (.085, .16, .235, .31)):
+        # The address stands higher, so its low bits pass above the others.
+        drop = 0 if name == "ADDRESS_BITS" else .2 * width * aspects["ADDRESS_BITS"]
+        stand(name, x, middle + .4 * width * aspects["ADDRESS_BITS"] + drop, width)
+    pitch = .58 / len(columns)
+    width = min(.72 * pitch, .74 * unit / max(aspects[name] for column in columns for name in column))
+    for index, column in enumerate(columns):
+        for name, y in column.items():
+            stand(name, .375 + (index + .5) * pitch, top + y * unit, width)
+    return result
+
+
 def placements(kind, aspects, parent_aspect):
     row = re.fullmatch(FAMILY + r"Row<(\d+)>", kind)
     bank = re.fullmatch(FAMILY + r"StorageBank<(\d+),(\d+),(\d+)>", kind)
-    peripheral = re.fullmatch(r"Matrix(ColumnMux|WriteDistributor)<(\d+),(\d+)>", kind)
+    distributor = re.fullmatch(r"MatrixWriteDistributor<(\d+),(\d+)>", kind)
+    mux = re.fullmatch(r"MatrixColumnMux<(\d+),(\d+)>", kind)
     result = {}
 
     def place(name, x, y, width):
         result[name] = {"rel_pos": [x, y / parent_aspect], "rel_width": width}
 
-    if kind in {"RV32IMemoryRequest", "RV32IFetchRequest"}:
-        # The tag comparison is now one expandable child, not 32 exposed XORs.
-        # Fetch stores only the address; the generic requester retains its five
-        # payload fields. Keep both variants' state and handshake path below.
-        payloads = [n for n in ("REQUEST_TAG", "REQUEST_ADDR", "REQUEST_OP",
-                                "REQUEST_WRITE_DATA", "REQUEST_WRITE_MASK") if n in aspects]
-        if "REQUEST_ADDR" not in payloads or "TAG_MATCH" not in aspects:
-            return None
-        def box(name, x, y, width, height, fill=.75):
-            child_width = min(width * fill, height * .75 / max(aspects[name], .01))
-            place(name, x + (width - child_width) / 2,
-                  y + (height - child_width * aspects[name]) / 2, child_width)
-        for i, name in enumerate(payloads):
-            box(name, .05 + (i % 2) * .25, .19 + (i // 2) * .18, .22, .16)
-        box("TAG_MATCH", .57, .19, .30, .32)
-        for i, name in enumerate(("RESPONSE_DATA", "STATUS")):
-            if name in aspects:
-                box(name, .59 + i * .18, .53, .17, .16)
-        control_y = .77
-        controls = [n for n in ("BUSY", "SENT", "ABANDONED") if n in aspects]
-        controls += sorted((n for n in aspects if n not in result and n not in controls),
-                           key=lambda n: [int(s) if s.isdigit() else s for s in re.split(r"(\d+)", n)])
-        columns = 7
-        rows = (len(controls) + columns - 1) // columns
-        cell_height = (parent_aspect - control_y - .05) / max(rows, 1)
-        if cell_height <= 0:
-            return None
-        for i, name in enumerate(controls):
-            box(name, .045 + (i % columns) * .91 / columns,
-                control_y + (i // columns) * cell_height, .91 / columns, cell_height, .55)
-    elif kind.startswith("MemoryEndpoint<"):
+    if distributor:
+        return distributor_placements(aspects, parent_aspect, int(distributor[1]) // 8, int(distributor[2]))
+    if kind.startswith("MemoryEndpoint<"):
         if set(aspects) != {"CONTROLLER", "MEMORY"}: return None
         place("CONTROLLER", 0.05, 0.12, 0.40)
         # Leave room for the device's right pin stub as well as the box.
         place("MEMORY", 0.52, 0.12, 0.42)
-    elif kind.startswith(("MemoryController<ff,", "MemoryTransactionPort<", "MemoryResponseBuffer<")):
-        # A left-to-right data path above a separate handshake/control rail.
-        # Box fitting respects different payload widths and fidelity aspects.
-        if kind.startswith("MemoryController<ff,"):
-            major = ["REQUEST_CHECK", "READ_RESULT", "RESPONSE_STATUS"]
-            if "RESPONSE" in aspects:
-                major.append("RESPONSE")
-        elif kind.startswith("MemoryTransactionPort<"):
-            major = ["REQUEST_OP", "REQUEST_ADDR", "REQUEST_DATA", "REQUEST_MASK", "RESPONSE"]
-        else:
-            major = ["HELD_DATA", "SELECT_DATA", "HELD_STATUS", "SELECT_STATUS"]
-        if not set(major) <= set(aspects): return None
-        def box(name, x, y, width, height):
-            w = min(width*.82, height*.78 / max(aspects[name], .01))
-            place(name, x+(width-w)/2, y+(height-w*aspects[name])/2, w)
-        # Large response/validation groups stay readable; tiny rewires do not
-        # acquire the area of an address/payload register.
-        top = parent_aspect * .48
-        for i, name in enumerate(major):
-            box(name, .04+i*.92/len(major), .07, .92/len(major), top-.07)
-        preferred = ["PENDING", "OCCUPIED", "IDLE", "EMPTY", "SPACE", "RUNNING",
-                     "REQUEST_SLOT", "READY", "INPUT_READY", "ACCEPT", "COMPLETION",
-                     "RESPONSE_TAKEN", "FINISH", "CAPTURE", "HOLD", "NEXT_PENDING", "NEXT_FULL"]
-        rest = [n for n in preferred if n in aspects and n not in result]
-        rest += sorted(n for n in aspects if n not in result and n not in rest)
-        columns = 6
-        rows = (len(rest)+columns-1)//columns
-        height = (parent_aspect-top-.04)/max(rows,1)
-        for i, name in enumerate(rest):
-            box(name, .04+(i%columns)*.92/columns, top+(i//columns)*height, .92/columns, height)
     elif kind.startswith("MemoryController<"):
         if set(aspects) != {"TRANSACTION", "DEVICE_CONTROL"}: return None
         place("TRANSACTION", 0.05, 0.10, 0.57)
@@ -190,36 +245,32 @@ def placements(kind, aspects, parent_aspect):
         pitch, width = row_width * 0.84 / cols, row_width * 0.84 * 0.74 / cols
         for c in range(cols):
             place(f"COLUMN_{c}", 0.07 + row_width * 0.08 + (c + 0.5) * pitch - width / 2, y, width)
-    elif peripheral:
-        mux, width, slots = peripheral[1] == "ColumnMux", int(peripheral[2]), int(peripheral[3])
-        controls = ["SELECT", "ENABLED", "DATA_BITS"] if mux else ["SELECT", "DATA_BITS"]
-        if not mux and width > 8:
-            controls.append("MASK_BITS")
+    elif mux:
+        width, slots = int(mux[1]), int(mux[2])
+        controls = ["SELECT", "ENABLED", "DATA_BITS"]
         if not set(controls) <= set(aspects):
             return None
         y = 0.065
         for name in controls:
             place(name, 0.045, y, 0.10)
             y += 0.10 * aspects[name] + 0.025
-        lanes = width if mux else width // 8
-        pitch, gate_width = 0.64 / lanes, 0.64 * 0.65 / lanes
+        pitch, gate_width = 0.64 / width, 0.64 * 0.65 / width
         gates = set(aspects) - set(controls)
         if not gates:
             return None
         # Leave vertical clearance for child pin markers as well as boxes.
         lane_pitch = gate_width * max(aspects[name] for name in gates) + 0.06
-        for bit in range(lanes):
+        for bit in range(width):
             x = 0.25 + (bit + 0.5) * pitch - gate_width / 2
             for slot in range(slots):
-                name = f"SELECT_{slot}_{bit}" if mux else f"WRITE_SLOT_{slot}_BYTE_{bit}"
+                name = f"SELECT_{slot}_{bit}"
                 if name not in aspects:
                     return None
                 place(name, x, 0.065 + slot * lane_pitch, gate_width)
-            if mux:
-                reductions = sorted((name for name in gates if name.startswith(f"BIT_{bit}_")),
-                                    key=lambda name: tuple(map(int, name.split("_")[2:])))
-                for index, name in enumerate(reductions):
-                    place(name, x, 0.065 + (slots + index) * lane_pitch, gate_width)
+            reductions = sorted((name for name in gates if name.startswith(f"BIT_{bit}_")),
+                                key=lambda name: tuple(map(int, name.split("_")[2:])))
+            for index, name in enumerate(reductions):
+                place(name, x, 0.065 + (slots + index) * lane_pitch, gate_width)
         if set(result) != set(aspects):
             return None
     elif re.fullmatch(FAMILY + r"<(8|16|32)>", kind):

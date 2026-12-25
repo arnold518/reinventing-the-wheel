@@ -27,15 +27,15 @@ verification boundary; do not infer gate-level equivalence from it.
 
 ## Run the narrowest useful check
 
-Build serially to stay within this host's memory budget. Use the isolated
-build so the live Python extension is not overwritten.
+Build and test in parallel; no memory cap is needed (AGENTS.md has the measured
+figures). Use the isolated build so the live Python extension is not overwritten.
 
 ```sh
-cmake -S . -B build-cleanup -DCIRCUITSIM_DEPLOY_PYTHON=OFF
-prlimit --as=4294967296 cmake --build build-cleanup -j1
+cmake -S . -B build-cleanup -DCMAKE_BUILD_TYPE=Release -DCIRCUITSIM_DEPLOY_PYTHON=OFF
+cmake --build build-cleanup -j"$(nproc)"
 build-cleanup/tests/SimulationTestRunner MyTest
 ctest --test-dir build-cleanup -R '^MyTest$' --output-on-failure -j1
-ctest --test-dir build-cleanup -j1 --output-on-failure
+ctest --test-dir build-cleanup -j"$(nproc)" --output-on-failure
 ```
 
 The direct runner is useful while editing one scenario. CTest also runs
@@ -67,8 +67,8 @@ flag. `tools/build-pages.sh` enables partitioning for WebAssembly.
 input rejection. `DelayTableSnapshot` exports every compiled table field for
 native/WASM value comparison; it does not recompute timing from gates.
 Regenerating the canonical `.generated.inc` files triggers repartitioning at
-the next CMake build. Continue compiling serially and keep host headroom;
-smaller compiler units do not authorize parallel builds on this host.
+the next CMake build. The option is for hosts with little memory per compile
+job; the default path builds in parallel here without it.
 
 The Emscripten cache option `CIRCUITSIM_WASM_LINK_OPTIMIZATION` selects the
 main browser module's final optimization level (`0`, `1`, `2`, `3`, `s`, or
@@ -297,7 +297,8 @@ the two-stage form, one example per edge) and `systolic-array-2` (13,077 parts),
 passes 1.5 GB natively), Compact for the machine (a finer unit over its
 69,671 cycles passes 1.6 GB). `SystolicArray<N>` and `MatrixUnit<N>` have
 floorplans in `visualizer-v2/device_layout.py` (the cell grid; commands
-left, data path right). Refreshing `matrix-unit-4`'s layouts
+left, data path right). `tools/refresh-all-layouts.py` refreshes their saved
+layouts with all others. Refreshing `matrix-unit-4` alone
 (`recalculate_layouts.py --fill-missing matrix-unit-4 [--reflow-types …]`)
 takes about 3 minutes and 1.1 GB. Run it from the repository root with the
 build's backend first on `sys.path` (for example through `runpy`): a script

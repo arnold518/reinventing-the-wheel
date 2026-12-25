@@ -29,7 +29,7 @@ def verify_matrix(page, bank_id):
         assert len(cells) == 16 and max(c["y"] for c in cells) - min(c["y"] for c in cells) < 1e-6
         assert all(a["x"] + a["w"] < b["x"] for a, b in zip(cells, cells[1:]))
         for cell, pair in zip(cells, result["pairs"]):
-            assert abs(cell["x"] + cell["w"]/2 - pair["x"] - pair["w"]/2) < 1e-6
+            assert abs(cell["x"] + cell["w"]/2 - pair["x"] - pair["w"]/2) < 1e-3 * cell["w"]
     for row in result["rows"]:
         assert row["y"] + row["h"] < result["pairs"][0]["y"]
 

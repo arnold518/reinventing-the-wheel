@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-11-24.
+Updated: 2026-12-24.
 
 This is the living project-wide view. Rewrite it when the implementation or
 work state changes. Keep dated decisions and validation results in
@@ -9,6 +9,14 @@ work state changes. Keep dated decisions and validation results in
 
 ## What exists
 
+- Every saved visualizer layout was
+  [reviewed and refreshed](records/2026-12-24-layout-review.md) on 2026-12-24:
+  3,522 distinct drawings over all scenarios and fidelity presets, none with
+  overlapping, misplaced or missing children. Colours follow a part's role
+  (`tools/assign-palette.py`), and signals entering a column are drawn side by
+  side. `tools/refresh-all-layouts.py`
+  repeats it; see the [layout guide](guides/automatic-layout-refresh.md). The
+  published site has the old layouts until the next Pages build.
 - [Campaign 3](records/2026-11-30-campaign-3.md) (closed 2026-12-03, site
   § 8.8): the CPU, the accelerator and the GPU on the same work, with the GPU
   at 1, 2 and 4 SMs, latency hiding, tensor unit against FP32 lanes and load
@@ -17,7 +25,7 @@ work state changes. Keep dated decisions and validation results in
   none. A [review](records/2026-12-03-campaign-3-review.md) corrected three
   points on § 8.8, among them the shared-memory latency (re-measured: 11.9
   cycles, not 22.1). Full native suite on 2026-12-02/03: 708 of 715 passed; failing:
-  `VisualizerColorPaletteTest` (no colours for GPU stage 8 and Part II types);
+  `VisualizerColorPaletteTest` (no colours for GPU stage 8 and Part II types; fixed 2026-12-24);
   stopped at this host's memory: `DelayRuleTest`,
   `DelayRuleStrictSettlingTest` (now over 2 GB), two
   `PartDelayTablesComplete` profiles; skipped `RecordedTraceAssetsTest` (no

@@ -283,10 +283,10 @@ and NOR-flash command controls append a hash of their child names
 (`…[layout-<16 hex>]`). A device group compiled inside a compact device lays
 out as `…[config-compact]` (its child is the compiled model). Placements saved under the bare type do not
 apply to a structure key. `tools/check-static-layouts.py`
-(`VisualizerStaticLayoutTest`) fails when a child placement is missing, when
-a key is shared by parts with different children, when an SRAM floorplan is
-squeezed into a narrow strip, or when a child lies outside its parent's
-content area. The content area is what `contentRect` in `app.js` leaves: below
+(`VisualizerStaticLayoutTest`) looks at every scenario in its own profile and
+in each fidelity preset, and fails when a child placement is missing, when two
+children overlap, when an SRAM floorplan is squeezed into a narrow strip, or
+when a child lies outside its parent's content area. The content area is what `contentRect` in `app.js` leaves: below
 the title bar (`title_bar_ratio` of the parent's width) and inside the side
 margins (`boundary_area_ratio`) where pins are drawn. Floorplans written for
 a parent should place children inside it (`_content_placer` in
@@ -295,8 +295,10 @@ a parent should place children inside it (`_content_placer` in
 Regenerate layouts after topology, profile, or layout-algorithm changes:
 
 ```bash
-python3 -u visualizer-v2/recalculate_layouts.py
+PYTHONPATH=build-cleanup:visualizer-v2 python3 tools/refresh-all-layouts.py
 ```
+
+See the [layout guide](../guides/automatic-layout-refresh.md).
 
 ## Foundational classes
 

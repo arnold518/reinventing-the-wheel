@@ -4,7 +4,7 @@
 // placements that differ from the bundled layout.json. Every entry left
 // unedited therefore follows the shipped layout of each new release, and a
 // save stores kilobytes rather than the whole layout.
-import { upgradeDefaultLayout } from "./layout_migration.mjs?v=4";
+import { upgradeDefaultLayout } from "./layout_migration.mjs?v=6";
 
 export const LAYOUT_CHANGES_FORMAT = "layout-changes-v1";
 

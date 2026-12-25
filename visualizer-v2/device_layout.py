@@ -1,6 +1,5 @@
 """Readable device architecture and the computer-system floorplans: the
-machine (core, buses, memory, devices), a bus (routers over arbiters), the
-memory subsystem (caches over the arbiter over the memory) and the
+machine (core, buses, memory, devices), a bus (routers over arbiters) and the
 accelerator's systolic array (its cell grid) and matrix unit (commands left,
 data path right)."""
 
@@ -54,8 +53,6 @@ _PART_GRIDS = {
                          ("STORAGE", .50, 0, .43, 1)],
     "ClockedCounter<": [("TICK_CONTROL", .07, 0, .26, 1), ("COUNT_STATE", .37, 0, .26, 1),
                         ("INCREMENT", .67, 0, .26, 1)],
-    # Both parts are wide: the RV32I decoder above its M-extension override.
-    "RV32IMDecodeControlUnit": [("INTEGER", .07, 0, .86, .60), ("EXTENSION", .07, .64, .86, .36)],
 }
 
 
@@ -73,8 +70,6 @@ def placements(kind, aspects, parent_aspect, title_fraction=0):
         return _rest(result, put, aspects)
     if kind.startswith("Bus<"):
         return _bus(aspects, parent_aspect, title_fraction)
-    if kind.startswith("MemorySubsystem"):
-        return _memory(aspects, parent_aspect, title_fraction)
     if kind.startswith("SystolicArray<") and "CELL_0_0" in aspects:
         return _systolic_array(aspects, parent_aspect, title_fraction)
     if kind.startswith("MatrixUnit<") and {"SEQUENCER", "ARRAY"} <= set(aspects):
@@ -130,7 +125,7 @@ def _machine(aspects, parent_aspect, title_fraction):
     y = top
     for name in middle:
         height = bridge_height if name in bridges else bus_height
-        put(name, .37, y, .26, height)
+        put(name, .36, y, .28, height)
         y += height + .03
     if checkers:
         step = .59 / len(checkers)
@@ -176,36 +171,6 @@ def _device(aspects, parent_aspect, title_fraction):
     step = height / max(1, len(parts))
     for index, name in enumerate(parts):
         put(name, .68, top + index * step, .28, step - .03)
-    return _rest(result, put, aspects)
-
-
-def _memory(aspects, parent_aspect, title_fraction):
-    """Top to bottom: the port caches side by side, the arbiter, the shared
-    cache, the memory. Cache invalidation constants go in the leftover row."""
-    result, put = _placer(aspects, parent_aspect)
-    top = max(.11, title_fraction + .035)
-    rows = []
-    if "INSTRUCTION_CACHE" in aspects or "DATA_CACHE" in aspects:
-        rows.append((("INSTRUCTION_CACHE", "DATA_CACHE"), .18))
-    rows.append((("ARBITER",), .14))
-    if "SHARED_CACHE" in aspects:
-        rows.append((("SHARED_CACHE",), .14))
-    rows.append((("RAM",), 0))
-    fixed = sum(height for _, height in rows)
-    gap = .04
-    remaining = .90 - top - fixed - gap * (len(rows) - 1)
-    y = top
-    for names, height in rows:
-        height = height or remaining
-        present = [n for n in names if n in aspects]
-        width = .84 / max(1, len(names))
-        for index, name in enumerate(names):
-            if name in present:
-                put(name, .08 + index * width, y, width - .04 if len(names) > 1 else .60, height)
-        if len(names) == 1 and names[0] in result:
-            # Centre a single part.
-            result[names[0]]["rel_pos"][0] = (1 - result[names[0]]["rel_width"]) / 2
-        y += height + gap
     return _rest(result, put, aspects)
 
 

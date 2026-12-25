@@ -239,9 +239,12 @@ with sync_playwright() as playwright:
             assert a["w"] > .18 and b["w"] > .18, placements
             assert a["x"] + a["w"] < b["x"], placements
         else:
-            assert placements["REQUEST_ADDR"]["x"] < placements["SELECT_ADDR"]["x"] < placements["TAG_MATCH"]["x"]
-            assert placements["SELECT_ADDR"]["w"] > .15
-            assert placements["SELECT_ADDR"]["y"] < placements["START"]["y"]
+            # The held address is matched to its right, and nothing is buried.
+            assert placements["REQUEST_ADDR"]["x"] < placements["TAG_MATCH"]["x"]
+            assert page.evaluate("""id=>{
+                const r=app.componentOrder.filter(c=>c.parentId===id).map(c=>c.rect);
+                return r.every((a,i)=>r.slice(i+1).every(b=>a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y));
+            }""", target)
         if screenshots: page.screenshot(path=str(screenshots / f"rv32i-{label}.png"))
 
     target = "RV32I_PROGRAM_ROOT.CORE.DECODE.CONTROL.CONTROL_SIGNALS.MEM_WRITE.MATCH_BITS"
@@ -283,7 +286,7 @@ with sync_playwright() as playwright:
     assert drawing["labels"] == [t["label"] for s in result["model"]["sources"] for t in s["taps"]], drawing
     assert not any("…" in label for label in drawing["labels"]), "Focused mappings must be legible"
     if screenshots: page.screenshot(path=str(screenshots / "rv32i-match-bits.png"))
-    print(f'RV32I routing: MEM_WRITE/fetch floorplans, two independent buses, 40 labels and {result["rows"]} checkpoints passed', flush=True)
+    print(f'RV32I routing: MEM_WRITE/fetch placement, two independent buses, 40 labels and {result["rows"]} checkpoints passed', flush=True)
     assert not errors, errors
     assert not api_requests, api_requests
     browser.close()

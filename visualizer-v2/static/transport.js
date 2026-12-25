@@ -4,7 +4,7 @@
 
   async function wasmTransport() {
     if (!wasmTransportPromise) {
-      wasmTransportPromise = import("./wasm_transport.js?v=25")
+      wasmTransportPromise = import("./wasm_transport.js?v=27")
         .then((module) => module.createWasmTransport());
     }
     return wasmTransportPromise;

@@ -929,6 +929,11 @@ set_tests_properties(VisualizerPinIdentityTest PROPERTIES
 add_test(NAME VisualizerAutomaticLayoutTest
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/VisualizerAutomaticLayoutTest.py)
 set_tests_properties(VisualizerAutomaticLayoutTest PROPERTIES LABELS "visualizer;layout")
+add_test(NAME VisualizerLayoutEngineTest
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/VisualizerLayoutEngineTest.py)
+set_tests_properties(VisualizerLayoutEngineTest PROPERTIES
+    ENVIRONMENT "PYTHONPATH=${PROJECT_BINARY_DIR}:${PROJECT_SOURCE_DIR}/visualizer-v2"
+    LABELS "visualizer;layout;unit")
 add_test(
     NAME DocumentationExamplesTest
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/DocumentationExamplesTest.py
@@ -1033,8 +1038,8 @@ if(CIRCUITSIM_NODE_EXECUTABLE)
         PROPERTIES LABELS "visualizer;unit"
     )
 endif()
-# The static (WebAssembly) site cannot compute a missing child placement:
-# every child of every scenario must have one in layout.json.
+# Every drawing of every scenario, in its own profile and in each fidelity
+# preset: children placed, inside their parent and clear of one another.
 add_test(
     NAME VisualizerStaticLayoutTest
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check-static-layouts.py

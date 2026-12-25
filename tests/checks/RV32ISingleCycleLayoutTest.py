@@ -1,7 +1,6 @@
 """Stage-order floorplan, pin clearance, migration scope and repeatability."""
 from pathlib import Path
 import json
-import runpy
 import shutil
 import sys
 import tempfile
@@ -63,10 +62,6 @@ class SingleCycleLayoutTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "layout.json"
             shutil.copyfile(self.manager.filepath, path)
-            before = path.read_bytes()
-            namespace = runpy.run_path(str(ROOT / "tools/generate-single-cycle-core-layout.py"))
-            namespace["refresh_layout"](path)
-            self.assertEqual(path.read_bytes(), before)
             report = refresh.refresh_automatic(path, ["rv32i-core"])
             self.assertIn("type/RV32ISingleCycleCore", report["preserved_custom"])
             after = json.loads(path.read_text())

@@ -135,9 +135,7 @@ WASM and browser tests check the compiled registry and actual selection flow.
 The Pages packaging preflight also requires a complete root layout for every
 RV32I fixed-program configuration (176: three cores plus five
 prediction policies, each with 22 programs). After adding program scenarios,
-publish their reviewed layouts with
-`tools/generate-advanced-pipeline-layout.py --program-roots-only` when only
-policy root aliases are missing.
+publish their layouts with `tools/refresh-all-layouts.py`.
 The five dedicated IM fixtures have their own reviewed roots; static layout
 checks and `RV32IMInspectionBrowserTest` cover their shared hierarchy,
 recorded playback, pipeline alignment and instruction-memory text.

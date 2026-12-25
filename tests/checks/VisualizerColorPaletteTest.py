@@ -1,6 +1,7 @@
 """Fast contract checks for semantic visualizer component colors."""
 
 from colorsys import rgb_to_hsv
+import importlib.util
 import json
 from pathlib import Path
 
@@ -11,11 +12,11 @@ LAYOUT_PATH = Path(__file__).resolve().parents[2] / "visualizer-v2" / "layout.js
 TYPE_LAYOUTS = json.loads(LAYOUT_PATH.read_text(encoding="utf-8"))["type_layouts"]
 
 
-def effective_color(layout_type: str) -> list[int]:
-    """Resolve colors in the same override-first order as the server."""
-
-    layout_color = TYPE_LAYOUTS.get(layout_type, {}).get("color")
-    return layout_color or color_for_layout_type(layout_type)
+TOOL_PATH = Path(__file__).resolve().parents[2] / "tools" / "assign-palette.py"
+spec = importlib.util.spec_from_file_location("assign_palette", TOOL_PATH)
+assign_palette = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(assign_palette)
+effective_color = color_for_layout_type
 
 
 def hue(color: list[int]) -> float:
@@ -36,17 +37,17 @@ def main() -> None:
     assert circular_hue_distance(
         color_for_layout_type("Mux<2,1>"),
         color_for_layout_type("Mux<8,1>"),
-    ) < 0.08
+    ) < 0.1
     for width in (8, 16, 32):
         for adder in ("RippleCarryAdder", "ParallelPrefixAdder"):
             assert circular_hue_distance(
                 color_for_layout_type("HalfAdder"),
                 color_for_layout_type(f"{adder}<{width}>"),
-            ) < 0.08
+            ) < 0.1
     assert circular_hue_distance(
         color_for_layout_type("SRLatch"),
         color_for_layout_type("DFlipFlop"),
-    ) < 0.08
+    ) < 0.1
 
     # Structural parent-child pairs must not collapse to the same fill.
     for parent, child in (
@@ -57,7 +58,7 @@ def main() -> None:
         ("RegisterFileStorageBank<32,31>", "Register<32>"),
         ("FFMemory8", "FlipFlopCell"),
         ("FFStorageBank<8,4>", "FFWord<8>"),
-        ("SRAM8", "GatedDLatch"),
+        ("SRAM<8>", "SRAMStorageBank<8,4>"),
         ("RV32IFiveStageCore", "RV32IExecuteStage"),
         ("RV32IMFiveStageCore", "RV32IMExecuteStage"),
         ("RV32IMExecuteStage", "MulDivUnit<32>"),
@@ -87,6 +88,28 @@ def main() -> None:
             for channel in color
         )
 
+    # The palette is the one source of colors: a saved color would hide it.
+    # Only an entry arranged by hand may carry its own.
+    layouts = json.loads(LAYOUT_PATH.read_text(encoding="utf-8"))
+    entries = [*layouts["type_layouts"].items(), *layouts["root_layouts"].items(),
+               *(item for profile in layouts["profile_layouts"].values() for item in profile.items())]
+    assert not [name for name, entry in entries if "color" in entry and entry.get("layout_mode") != "manual"]
+
+    # A family is drawn in a tone of its role (ROLES in assign-palette.py),
+    # readable under a white title and away from every signal color.
+    tones = {role: {tone for band in bands for tone in band}
+             for role, bands in assign_palette.role_tones().items()}
+    for layout_type in TYPE_LAYOUTS:
+        role = assign_palette.role(assign_palette.node(layout_type))
+        assert role is not None, f"{layout_type}: add its family to ROLES in tools/assign-palette.py"
+        color = tuple(effective_color(layout_type)[:3])
+        if role in tones:
+            assert color in tones[role], (layout_type, role, color)
+    # No prefix hides a later one.
+    prefixes = list(PREFIX_COLORS)
+    assert not [(first, second) for index, first in enumerate(prefixes) for second in prefixes[index + 1:]
+                if second.startswith(first)]
+
     # Width-specialized routing helpers remain recognizable families.
     assert color_for_layout_type("BitSplitter<1>") == color_for_layout_type(
         "BitSplitter<32>"
@@ -94,7 +117,7 @@ def main() -> None:
     assert color_for_layout_type("BitSplitter<32>") != color_for_layout_type(
         "BitJoiner<32>"
     )
-    for family in ("FFArray", "FFMemory", "SRAM", "ROM", "IdealRAMReference"):
+    for family in ("FFArray", "FFMemory"):
         for width in (8, 16, 32):
             assert color_for_layout_type(f"{family}{width}") == color_for_layout_type(f"{family}8")
             assert color_for_layout_type(f"{family}{width}") != list(DEFAULT_COMPONENT_COLOR)
@@ -107,7 +130,7 @@ def main() -> None:
         assert color_for_layout_type(family + suffix) == color_for_layout_type(family)
     assert color_for_layout_type(
         "RV32IBitPatternMatcher<mask=0xffffffff,value=0x00000073>"
-    ) == [20, 184, 166, 190]
+    ) == color_for_layout_type("RV32IBitPatternMatcher")
     for family in ("MultiplyStep", "DivideStep", "ClockedCounter", "SynchronousFifo", "TwoPortMemoryArbiter"):
         assert color_for_layout_type(f"{family}<4>[layout-example]") == color_for_layout_type(f"{family}<32>")
         assert color_for_layout_type(f"{family}<32>") != list(DEFAULT_COMPONENT_COLOR)

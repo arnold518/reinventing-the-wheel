@@ -189,10 +189,10 @@ file with an incomplete one. Rebuild so the catalog compiles the new file,
 then verify it:
 
 ```sh
-cmake -S . -B build-cleanup -DCIRCUITSIM_DEPLOY_PYTHON=OFF
-prlimit --as=4294967296 cmake --build build-cleanup -j1
+cmake -S . -B build-cleanup -DCMAKE_BUILD_TYPE=Release -DCIRCUITSIM_DEPLOY_PYTHON=OFF
+cmake --build build-cleanup -j"$(nproc)"
 build-cleanup/part_delay_tables --write src/components/selection/ProvenPartDelays.generated.inc --clocked
-prlimit --as=4294967296 cmake --build build-cleanup -j1
+cmake --build build-cleanup -j"$(nproc)"
 build-cleanup/part_delay_tables --verify src/components/selection/ProvenPartDelays.generated.inc
 build-cleanup/part_delay_tables --coverage
 ```
@@ -249,9 +249,10 @@ are the point. Compare part counts of the candidates
 profile, so fill them after choosing it. Check
 `VisualizerScenarioCatalogTest` so the new registry entry is classified and
 resolves by alias. When the topology or profile changes, generate and review
-its saved layout using `visualizer-v2/recalculate_layouts.py`; preview with
-`--dry-run` first when existing manual layouts could be affected. Add palette
-styling only when the new type needs a distinct appearance. Browser or WASM
+its saved layout with `tools/refresh-all-layouts.py`
+([layout guide](automatic-layout-refresh.md)); preview with `--dry-run`. Give a new
+family its role in `tools/assign-palette.py` and run that tool: it picks a colour
+that stands out from the parts around it. Browser or WASM
 behavior outside the common scenario path gets a focused test under
 `tests/web/` and an entry in `tests/web-tests.json`.
 
@@ -392,7 +393,7 @@ pattern and run its relevant documentation test if the chapter has one.
 
 ## 8. Verify the complete path
 
-Build serially on this host. The default `build/` also holds experiment
+Build in parallel. The default `build/` also holds experiment
 evidence, so use the isolated directory above. First run the new scenario,
 catalog inventory and registry checks; then the relevant timing and system
 checks. For example:
@@ -400,7 +401,7 @@ checks. For example:
 ```sh
 build-cleanup/tests/SimulationTestRunner <RegisteredTestName>
 ctest --test-dir build-cleanup -R 'BuiltinComponentCatalogInventoryTest|TestRegistryCoverageTest|VisualizerScenarioCatalogTest' --output-on-failure -j1
-ctest --test-dir build-cleanup -j1 --output-on-failure
+ctest --test-dir build-cleanup -j"$(nproc)" --output-on-failure
 ```
 
 After a public page change, run a strict MkDocs build with current example
@@ -424,18 +425,16 @@ checks exercise this path in both viewer adapters.
 
 ### Intentional floorplans
 
-Automatic layout keeps every child placed, not readable: a one-bit constant
-can come out as large as a datapath. A part whose children have a natural
-flow gets an intentional floorplan. Computer-system parts use
+Automatic placement puts the children in columns in signal order. Look at its
+result first; write a floorplan only for a part with an arrangement of its own,
+such as a cell matrix, pipeline stages or a machine's blocks. Computer-system parts use
 `visualizer-v2/device_layout.py`: `placements()` returns child positions for
 the machine, a bus, the memory subsystem, the device roots, and small fixed
 grids (`_PART_GRIDS`) such as the register port, FIFO and clocked counter;
 each slot fits and centres its child. Keep the slots inside the parent's
-content area (the static check flags `OUTSIDE`), then refill with
-`recalculate_layouts.py --fill-missing <aliases> --reflow-types <types>`.
-Give a group of a new family its own palette prefix ahead of any broader
-prefix: the palette takes the first matching prefix, and a child drawn in its
-parent's colour cannot be told apart.
+content area (the static check flags `OUTSIDE`), then run
+`tools/refresh-all-layouts.py`.
+A group of a new family needs a role in `tools/assign-palette.py` as well.
 
 ### Optional register and device views
 

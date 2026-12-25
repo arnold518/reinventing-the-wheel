@@ -53,7 +53,8 @@ def layout_arguments(manager, component, children, root_key=None):
         return manager.visual_ratio_for_component(component, key, scenario_key=root_key, is_root=root_key is not None)
     return (component, children, aspect, min(.7, ratio("title_bar_ratio") / max(aspect, .01)),
             {child.get_id(): manager.aspect_for_component(child) for child in children},
-            ratio("boundary_area_ratio"), ratio("pin_size_ratio"), manager.child_stub_ratios(children))
+            ratio("boundary_area_ratio"), ratio("pin_size_ratio"), manager.child_stub_ratios(children),
+            manager.child_title_ratios(children))
 
 
 def refresh_entry(entry, placements):
@@ -182,7 +183,7 @@ def refresh_automatic(layout_path: Path, scenarios: list[str] | None = None, *, 
 
 
 def _assert_child_bounds(manager, component, children, placements, root_key=None):
-    _, _, aspect, title, _, boundary, pin_size, stubs = layout_arguments(manager, component, children, root_key)
+    _, _, aspect, title, _, boundary, pin_size, stubs, _ = layout_arguments(manager, component, children, root_key)
     margin = server._stub_margin_ratio(boundary, pin_size)
     for child in children:
         placement = placements[child.get_name()]
@@ -190,9 +191,9 @@ def _assert_child_bounds(manager, component, children, placements, root_key=None
         width = placement["rel_width"]
         height = width * manager.aspect_for_component(child) / max(aspect, .01)
         stub = width * stubs[child.get_id()]
-        pin_half_height = width * manager.visual_ratio_for_component(child, "pin_size_ratio") / (2 * max(aspect, .01))
+        # Pins stand inside the height of their part (`_minimum_aspect_ratio_for_pins`).
         if not (width > 0 and x-stub >= margin-1e-9 and x+width+stub <= 1-margin+1e-9
-                and y-pin_half_height >= title-1e-9 and y+height+pin_half_height <= 1+1e-9):
+                and y >= title-1e-6 and y+height <= 1+1e-6):
             raise RuntimeError(f"Child outside parent/stub bounds: {component.get_type_name()}.{child.get_name()}")
 
 
@@ -256,6 +257,7 @@ def _default_child_layouts(
         boundary_fraction,
         pin_size_fraction,
         manager.child_stub_ratios(children),
+        manager.child_title_ratios(children),
     )
 
 

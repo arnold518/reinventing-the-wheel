@@ -13,7 +13,7 @@ sys.path.append(str(ROOT / "visualizer-v2"))
 sys.path.insert(0, str(ROOT / "tools"))
 import circuit_backend as backend
 import server
-import memory_device_layout as geometry
+import recalculate_layouts
 from mkdocs_examples import render_table
 
 # Transaction protocol, controllers and endpoints, scalable native devices.
@@ -161,7 +161,8 @@ class MemoryEndpointIntegrationTest(unittest.TestCase):
                     if not kind.startswith(("MemoryEndpoint<", "MemoryController<", "MemoryTransactionPort<", "Register<")): continue
                     aspects = {ch.get_name(): manager.aspect_for_component(ch) for ch in c.get_children()}
                     aspect = manager.aspect_for_component(c)
-                    positions = geometry.placements(kind, aspects, aspect)
+                    # The kind's floorplan, or automatic placement from its wires.
+                    positions = server._layered_graph_layout(*recalculate_layouts.layout_arguments(manager, c, list(c.get_children())))
                     self.assertEqual(set(positions), set(aspects))
                     rectangles = []
                     for n, p in positions.items():
@@ -183,8 +184,6 @@ class MemoryEndpointIntegrationTest(unittest.TestCase):
                         self.assertIn("PENDING", positions)
                         self.assertIn("RESPONSE", positions)
                         self.assertNotIn("PHASE_0", positions)
-                        names=("REQUEST_OP", "REQUEST_ADDR", "REQUEST_DATA", "REQUEST_MASK", "RESPONSE")
-                        self.assertEqual(sorted(names, key=lambda n: positions[n]["rel_pos"][0]), list(names))
 
     def test_native_sram_inside_controller_inspector(self):
         # A native device can be compact while its controller stays expanded.

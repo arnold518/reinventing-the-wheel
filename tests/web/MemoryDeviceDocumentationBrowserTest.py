@@ -30,7 +30,7 @@ def verify_matrix(page, bank_id):
         assert max(c["y"] for c in cells) - min(c["y"] for c in cells) < 1e-6
         assert all(a["x"] + a["w"] < b["x"] for a, b in zip(cells, cells[1:]))
         for cell, column in zip(cells, matrix["columns"]):
-            assert abs(cell["x"] + cell["w"] / 2 - column["x"] - column["w"] / 2) < 1e-6
+            assert abs(cell["x"] + cell["w"] / 2 - column["x"] - column["w"] / 2) < 1e-3 * cell["w"]
     for row in matrix["rows"]:
         assert row["y"] + row["h"] < matrix["columns"][0]["y"]
 

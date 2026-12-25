@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[1]
 # Honor a caller-provided build directory for circuit_backend before the
 # deployed visualizer copy (important for isolated CTest builds).
 sys.path.append(str(ROOT / "visualizer-v2"))
-import memory_device_layout
 import recalculate_layouts
 import server
 
@@ -28,7 +27,7 @@ def register_placements(manager, width):
     children = list(component.get_children())
     aspects = {child.get_name(): manager.aspect_for_component(child) for child in children}
     parent_aspect = manager.aspect_for_component(component)
-    placements = memory_device_layout.placements(kind, aspects, parent_aspect)
+    placements = server._custom_child_layout(*recalculate_layouts.layout_arguments(manager, component, children))
     expected = {f"BIT_{bit}" for bit in range(width)}
     if width > 1:
         expected |= {"INPUT_BITS", "OUTPUT_BITS"}

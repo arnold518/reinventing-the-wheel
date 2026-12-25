@@ -87,9 +87,28 @@ compact cores use the same display decoding.
 The example tables on component pages are recorded in `unit`, so a scenario
 opened in another profile shows the same values at different times.
 
-RV32IM arithmetic/stages and device components have semantic family colors.
-Width variants and structure-specific predictor/arbiter layouts retain their
-family colors. Saved layout color overrides take priority.
+A part's color says what it does, in every circuit:
+
+| Hue | Role |
+| --- | --- |
+| Pink | State: registers, flip-flops, queues, counters |
+| Indigo | Memory devices, their arrays, caches |
+| Purple | Arithmetic: adders, multipliers, shifters, floating point |
+| Teal | Decode, compare, match, validate |
+| Copper | Select: multiplexers, crossbars, forwarding |
+| Olive | Control: sequencing, status, hazards, arbitration |
+| Sage | Transport: buses, bridges, ports, requests |
+| Cyan | Clocks, dividers, timers |
+| Grey blue | Whole cores and machines |
+
+Single gates have one color each (AND blue, OR green, XOR amber, NOT red) and a
+word gate is a darker shade. Large parts are dark and the parts inside them
+brighter, so each stands out from the one around it. Width variants keep the color
+of their family. A color you set
+yourself takes priority.
+
+Signals that enter a column of parts run up or down beside one another, each on
+its own line; the branches of one signal share a line.
 
 One memory shared by a processor's instruction fetches and data accesses
 through the [two-port arbiter](memory/controllers.md) is shown in the memory

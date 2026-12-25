@@ -13,6 +13,7 @@ const STATE_COLORS = {
 
 const DEFAULT_COLOR = [61, 90, 128, 190];
 const WIRE_STROKE_PIN_RATIO = 0.18;
+const WIRE_TRACK_STROKE_RATIO = 3; // distance between the tracks of two signals, in strokes
 const WIRE_STROKE_MAX_PX = 4;
 const WIRE_HOVER_STROKE_MULTIPLIER = 1.7;
 const WIRE_HOVER_STROKE_MIN_PX = 2;
@@ -768,6 +769,7 @@ function computeGeometry() {
   layoutChildren(root);
   app.componentOrder.forEach(layoutPins);
   app.wireOrder.forEach(buildWirePaths);
+  app.wiresByOwner.forEach(separateWireTracks);
   rebuildSpatialIndexes();
   app.geometryDirty = false;
 }
@@ -870,6 +872,30 @@ function buildWirePaths(wire) {
 
     const branch = wireGeometry.dedupePath([...sourceStub, ...route.slice(1), ...sinkStub.slice(1)]);
     wire.branches.push({ points: branch, routePoints: route, bbox: pointsBBox(branch), strokeWorld });
+  }
+}
+
+// Different signals that would bend on the same line get a track each.
+function separateWireTracks(wires, ownerId) {
+  const routes = [];
+  for (const wire of wires) {
+    (wire.branches || []).forEach((branch, index) => {
+      routes.push({ wire: wire.id, wireObject: wire, index, points: branch.routePoints,
+        spacing: branch.strokeWorld * WIRE_TRACK_STROKE_RATIO });
+    });
+  }
+  const owner = app.components.get(ownerId);
+  const boxes = (owner?.childIds || []).map((id) => app.components.get(id)?.rect).filter(Boolean);
+  for (const [at, points] of wireGeometry.separateTracks(routes, boxes)) {
+    const { wireObject: wire, index } = routes[at];
+    const branch = wire.branches[index];
+    // Beside the source stub, every branch has a sink stub and a route.
+    const route = wire.paths[2 + 2 * index];
+    route.points = points;
+    route.bbox = pointsBBox(points);
+    branch.points = wireGeometry.dedupePath([wire.paths[0].points[0], ...points, wire.paths[1 + 2 * index].points[1]]);
+    branch.routePoints = points;
+    branch.bbox = pointsBBox(branch.points);
   }
 }
 
@@ -4625,7 +4651,11 @@ function mergeTopologyRecords(payload) {
     touchedComponents.forEach((component) => {
       if (component.rect) layoutPins(component);
     });
-    addedWires.forEach(buildWirePaths);
+    for (const ownerId of new Set(addedWires.map((wire) => wire.ownerId))) {
+      const owned = app.wiresByOwner.get(ownerId) || [];
+      owned.forEach(buildWirePaths);
+      separateWireTracks(owned, ownerId);
+    }
     rebuildSpatialIndexes();
     if (app.selection) updateInspector();
   }

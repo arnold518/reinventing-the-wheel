@@ -13,6 +13,8 @@
 //         where one more rounding is harmless) in double, FMA exactly in
 //         binary128, then one host conversion to FP16 in the rounding mode.
 //   RMM (no host mode): hand-made ties.
+// Host results are volatile: an optimizing compiler may otherwise move the
+// operation past the read of the exception flags.
 // Results must be equal bit for bit (any NaN where the reference gives its
 // canonical NaN, since the host keeps payloads) and the flags must be equal.
 #include "fp/FloatReference.hpp"
@@ -91,7 +93,7 @@ void fp32Binary(std::mt19937_64& rng, size_t randoms) {
         std::fesetround(host_mode);
         for (const auto& [a, b] : pairs) {
             volatile float x = f32(uint32_t(a)), y = f32(uint32_t(b));
-            std::feclearexcept(FE_ALL_EXCEPT); float s = x + y; uint8_t fl = hostFlags();
+            std::feclearexcept(FE_ALL_EXCEPT); volatile float s = x + y; uint8_t fl = hostFlags();
             compare("add32", f, mode, {a, b}, add(f, a, b, mode), bits32(s), fl);
             std::feclearexcept(FE_ALL_EXCEPT); s = x - y; fl = hostFlags();
             compare("sub32", f, mode, {a, b}, subtract(f, a, b, mode), bits32(s), fl);
@@ -106,7 +108,7 @@ void fp32Binary(std::mt19937_64& rng, size_t randoms) {
     std::fesetround(FE_TONEAREST);
     for (const auto& [a, b] : pairs) {   // comparisons: quiet equal, signalling less
         volatile float x = f32(uint32_t(a)), y = f32(uint32_t(b));
-        std::feclearexcept(FE_ALL_EXCEPT); bool r = x == y; uint8_t fl = hostFlags();
+        std::feclearexcept(FE_ALL_EXCEPT); volatile bool r = x == y; uint8_t fl = hostFlags();
         compare("eq32", f, Rounding::NearestEven, {a, b}, equal(f, a, b), r, fl);
         std::feclearexcept(FE_ALL_EXCEPT); r = __builtin_isless(x, y) ? true : false; (void)r;
         // isless is quiet; the signalling form is the plain operator.
@@ -134,7 +136,7 @@ void fp32Fma(std::mt19937_64& rng, size_t randoms) {
         for (const auto& [a, b, c] : triples) {
             volatile float x = f32(uint32_t(a)), y = f32(uint32_t(b)), z = f32(uint32_t(c));
             std::feclearexcept(FE_ALL_EXCEPT);
-            const float r = __builtin_fmaf(x, y, z);
+            const volatile float r = __builtin_fmaf(x, y, z);
             uint8_t flags = hostFlags();
             // RISC-V raises invalid for ∞ × 0 even when the addend is a quiet
             // NaN; x86 does not.
@@ -152,11 +154,11 @@ void fp32Integers(std::mt19937_64& rng, size_t randoms) {
         for (size_t i = 0; i < randoms; ++i) {
             const int32_t v = int32_t(rng() >> (rng() % 40));
             std::feclearexcept(FE_ALL_EXCEPT);
-            volatile int32_t iv = v; const float r = float(iv);
+            volatile int32_t iv = v; const volatile float r = float(iv);
             compare("i2f32", f, mode, {}, fromInt32(f, v, mode), bits32(r), hostFlags());
             const uint32_t u = uint32_t(rng() >> (rng() % 40));
             std::feclearexcept(FE_ALL_EXCEPT);
-            volatile uint32_t uv = u; const float ru = float(uv);
+            volatile uint32_t uv = u; const volatile float ru = float(uv);
             compare("u2f32", f, mode, {}, fromUint32(f, u, mode), bits32(ru), hostFlags());
             // To int32 within range: the host's rounding to an integral value.
             const uint64_t a = randomValue(f, rng);
@@ -195,7 +197,7 @@ void fp16(std::mt19937_64& rng, size_t randoms) {
     for (uint32_t a = 0; a < 65536; ++a) {
         std::feclearexcept(FE_ALL_EXCEPT);
         volatile _Float16 x = f16(uint16_t(a));
-        const float wide = float(x);
+        const volatile float wide = float(x);
         const uint8_t fl = hostFlags();
         compare("h2s", FP32, Rounding::NearestEven, {a}, convert(h, FP32, a), bits32(wide), fl);
         const Result back = convert(FP32, h, bits32(wide));
@@ -211,7 +213,7 @@ void fp16(std::mt19937_64& rng, size_t randoms) {
             const uint64_t v = (rng() & 1) ? s : near;
             std::feclearexcept(FE_ALL_EXCEPT);
             volatile float x = f32(uint32_t(v));
-            const _Float16 r = _Float16(x);
+            const volatile _Float16 r = _Float16(x);
             compare("s2h", h, mode, {v}, convert(FP32, h, v, mode), bits16(r), hostFlags());
 
             const uint64_t a = randomValue(h, rng), b = randomValue(h, rng), c = randomValue(h, rng);
@@ -221,8 +223,8 @@ void fp16(std::mt19937_64& rng, size_t randoms) {
             const uint8_t sa = isSignalingNaN(h, a) ? Invalid : 0, sb = isSignalingNaN(h, b) ? Invalid : 0,
                           sc = isSignalingNaN(h, c) ? Invalid : 0;
             std::feclearexcept(FE_ALL_EXCEPT);
-            double exact = da + db;   // exact in double
-            _Float16 out = _Float16(exact);
+            volatile double exact = da + db;   // exact in double
+            volatile _Float16 out = _Float16(exact);
             compare("add16", h, mode, {a, b}, add(h, a, b, mode), bits16(out), uint8_t(hostFlags() | sa | sb));
             std::feclearexcept(FE_ALL_EXCEPT);
             exact = da * db;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serial isolated validation with persistent status/logs (no preview deployment)."""
+"""Isolated validation with persistent status/logs (no preview deployment)."""
 import argparse
 import functools
 import http.server
@@ -18,8 +18,8 @@ BUILD = ROOT / 'build-cleanup'
 WASM = ROOT / 'build-wasm-cleanup'
 env = dict(os.environ)
 env['PYTHONPATH'] = f'{BUILD}:{ROOT / "visualizer-v2"}'
-env['CIRCUITSIM_BUILD_JOBS'] = '1'
-env['EMCC_CORES'] = '1'
+JOBS = str(os.cpu_count() or 1)
+env['CIRCUITSIM_BUILD_JOBS'] = JOBS
 env['NODE_OPTIONS'] = '--max-old-space-size=512'
 env['PATH'] = '/home/arnold/venv/bin:/home/arnold/.cache/circuitsim-emsdk/upstream/emscripten:' + env['PATH']
 completed = []
@@ -60,9 +60,7 @@ def run(name, command, timeout=7200):
 def native_and_wasm_checks():
     run('native-configure', ['cmake', '-S', str(ROOT), '-B', str(BUILD),
         '-DCIRCUITSIM_DEPLOY_PYTHON=OFF', '-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF'])
-    # GCC's binding compilation needs more than 2 GiB of virtual address
-    # space. The service cgroup still caps actual RAM/swap for the whole job.
-    run('native-build', ['prlimit', '--as=4294967296', 'cmake', '--build', str(BUILD), '-j1'])
+    run('native-build', ['cmake', '--build', str(BUILD), '-j', JOBS])
     run('backend-import', ['/usr/bin/python3', '-c',
         'import circuit_backend; print(circuit_backend.__file__); '
         'assert "/build-cleanup/" in circuit_backend.__file__; '
@@ -73,9 +71,7 @@ def native_and_wasm_checks():
                'RV32IProgramLoader|RV32IInstructionOracle|RV32IReference|SafeClock|StartupTiming|'
                '^(RV32ISingleCycleSystemTest|RV32IFiveStageCoreProgramTest|'
                'RV32IBaselinePipelineProgramTest)/program-(01|03|17)$')
-    # Node/browser processes reserve large virtual arenas. Bound resident
-    # usage with the launching service's cgroup, not RLIMIT_AS on CTest.
-    run('native-tests', ['ctest', '--test-dir', str(BUILD), '-j1',
+    run('native-tests', ['ctest', '--test-dir', str(BUILD), '-j', JOBS,
         '--output-on-failure', '-R', pattern])
     run('storage-benchmark-smoke', [str(BUILD / 'tests/MemoryStorageBenchmark')])
     run('wasm-pages-build', ['bash', 'tools/build-pages.sh', str(WASM)], timeout=10800)

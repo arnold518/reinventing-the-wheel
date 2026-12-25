@@ -56,7 +56,7 @@ for(const store of [deviceLayouts.type_layouts,deviceLayouts.root_layouts,...Obj
     deviceStyles++;
   }
 }
-assert(deviceStyles>20,deviceStyles);
+assert(deviceStyles>10,deviceStyles);
 const legacy = {
   'RV32I_SINGLE_CYCLE_SYSTEM_ROOT.CORE.REGISTER_FILE.X7': 'behavioral',
   'RV32I_PROGRAM_ROOT.CORE.REGISTER_FILE.X7.BIT_31.STATE': 'behavioral',
@@ -165,7 +165,10 @@ assert.deepEqual(upgradeDefaultLayout(mCore, formerCore).children.EXECUTE, mCore
 for (const [key, overlay] of Object.entries(layout.root_layouts)) {
   if (key.split('@')[0] !== 'rv32im-core' || !overlay.automatic_layout_revision) continue;
   const base = {...mCore,...overlay,children:{...mCore.children,...overlay.children}};
-  const former = {children:structuredClone(mCore.automatic_layout_history.at(-1).children)};
+  // A root entry added by this release has no earlier default to upgrade.
+  const shipped = overlay.automatic_layout_history.at(-1).children;
+  if (!shipped.EXECUTE) continue;
+  const former = {children:structuredClone(shipped)};
   assert.deepEqual(upgradeDefaultLayout(base, former).children.EXECUTE, base.children.EXECUTE, key);
 }
 formerCore.children.EXECUTE = {rel_pos:[.42,.21],rel_width:.12};

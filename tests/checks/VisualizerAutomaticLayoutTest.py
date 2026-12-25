@@ -1,4 +1,5 @@
 """Selective default refresh: clearance, topology-only construction and preservation."""
+import copy
 import json
 from pathlib import Path
 import runpy
@@ -9,12 +10,12 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "visualizer-v2"))
 import server
+import layout_views
 import recalculate_layouts as refresh
-import rv32i_layout
 
 
 class AutomaticLayoutTest(unittest.TestCase):
-    def test_cpu_floorplan_respects_child_pin_footprints(self):
+    def test_memory_stage_respects_child_pin_footprints(self):
         root = server.scenario_topology("RV32IFiveStageCoreProgramTest/program-01")
         manager = server.LayoutManager(ROOT / "visualizer-v2/layout.json")
         checked = 0
@@ -26,14 +27,14 @@ class AutomaticLayoutTest(unittest.TestCase):
             for size in (.02, .35, .70):
                 for kind in ("ANDGate", "ORGate", "NOTGate"):
                     manager.type_layouts.setdefault(kind, {})["pin_size_ratio"] = size
-                generated = server._custom_child_layout(*refresh.layout_arguments(view, component, children))
+                generated = server._layered_graph_layout(*refresh.layout_arguments(view, component, children))
                 self.assertEqual(set(generated), {c.get_name() for c in children})
                 refresh._assert_child_bounds(view, component, children, generated)
                 refresh._assert_no_child_overlap(view, component, children, generated, 1, "")
                 checked += 1
         self.assertEqual(checked, 3)
 
-    def test_routing_floorplans(self):
+    def test_routing_placements_are_the_saved_ones(self):
         manager = server.LayoutManager(ROOT / "visualizer-v2/layout.json")
         root = server.scenario_topology("RV32IFiveStageCoreProgramTest/program-01")
         checked = set()
@@ -43,7 +44,7 @@ class AutomaticLayoutTest(unittest.TestCase):
                 continue
             children = list(component.get_children())
             view = refresh.ProfileLayoutView(manager, server._component_profile_fingerprint(component))
-            generated = server._custom_child_layout(*refresh.layout_arguments(view, component, children))
+            generated = server._layered_graph_layout(*refresh.layout_arguments(view, component, children))
             self.assertEqual(set(generated), {c.get_name() for c in children})
             refresh._assert_child_bounds(view, component, children, generated)
             refresh._assert_no_child_overlap(view, component, children, generated, 1, "")
@@ -58,46 +59,46 @@ class AutomaticLayoutTest(unittest.TestCase):
                 self.assertGreater(second["rel_width"], .18)
                 self.assertLess(first["rel_pos"][0] + first["rel_width"], second["rel_pos"][0])
             if kind == "RV32IFetchRequest":
-                address, select, match = (generated[n] for n in ("REQUEST_ADDR", "SELECT_ADDR", "TAG_MATCH"))
-                self.assertLess(address["rel_pos"][0], select["rel_pos"][0])
-                self.assertLess(select["rel_pos"][0], match["rel_pos"][0])
-                self.assertGreater(select["rel_width"], .15)
-                self.assertLess(select["rel_pos"][1], generated["START"]["rel_pos"][1])
-                self.assertLess(generated["BUSY_NEXT"]["rel_pos"][0], generated["BUSY"]["rel_pos"][0])
+                # The held address is matched to its right.
+                self.assertLess(generated["REQUEST_ADDR"]["rel_pos"][0], generated["TAG_MATCH"]["rel_pos"][0])
             checked.add(kind)
         self.assertEqual(len(checked), 19)
 
-    def test_routing_refresh_preserves_manual_and_unrelated(self):
-        tool = runpy.run_path(str(ROOT / "tools/refresh-rv32i-routing-layouts.py"))
+    def test_full_refresh_repairs_and_preserves(self):
+        tool = runpy.run_path(str(ROOT / "tools/refresh-all-layouts.py"))
+        collection = layout_views.collect(("catalog",), {"rv32i-prediction-path", "rv32i-memory-lanes"}, workers=1)
         original = json.loads((ROOT / "visualizer-v2/layout.json").read_text())
-        rewire = original["type_layouts"][tool["REWIRE"]]
-        rewire.pop("layout_revision", None)
-        rewire["aspect_ratio"] = 4.865
-        # A profile inherits the old type proportions but overrides color.
-        original["profile_layouts"]["routing-test"] = {tool["REWIRE"]: {"color": [1, 2, 3, 190]}}
-        original["type_layouts"]["RV32IFetchRequest"]["layout_mode"] = "manual"
-        kind = "RV32IDecodeControlField<MEM_WRITE>"
-        original["type_layouts"][kind]["children"]["BIT_0_OR_0_0"]["rel_pos"] = [.01, .02]
+        moved = copy.deepcopy(original)
+        moved["type_layouts"]["RV32IPredictionPath"]["layout_mode"] = "manual"
+        moved["type_layouts"]["RV32IPredictionPath"]["children"]["PREDICTOR"]["rel_width"] = .1
+        lanes = moved["type_layouts"]["RV32IMemoryLanes"]
+        lanes["children"]["LANE_1"]["rel_pos"] = lanes["children"]["LANE_0"]["rel_pos"][:]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "layout.json"
-            path.write_text(json.dumps(original))
-            result = tool["refresh"](path)
+            path.write_text(json.dumps(moved))
+            def run():
+                refresh_all = tool["Refresh"](path, collection)
+                refresh_all.restyle()
+                refresh_all.place_types()
+                refresh_all.place_roots()
+                self.assertEqual(refresh_all.problems(), [])
+                changed = refresh_all.changed()
+                refresh_all.manager.save()
+                return refresh_all, changed
+            broken = tool["Refresh"](path, collection)
+            self.assertTrue(any("OVERLAP" in line and "LANE_0 and LANE_1" in line for line in broken.problems()))
+            first, changed = run()
+            self.assertEqual(changed, 1)
             updated = json.loads(path.read_text())
-            self.assertIn(f"explicit/{kind}", result["changed"])
-            self.assertIn("explicit/RV32IFetchRequest", result["preserved_manual"])
-            self.assertEqual(updated["type_layouts"]["RV32IFetchRequest"], original["type_layouts"]["RV32IFetchRequest"])
-            profile = updated["profile_layouts"]["routing-test"][tool["REWIRE"]]
-            self.assertEqual(profile["previous_default"]["aspect_ratio"], 4.865)
-            self.assertEqual(profile["color"], [1, 2, 3, 190])
-            for key, value in original["type_layouts"].items():
-                if key != tool["REWIRE"] and not key.startswith("RV32IDecodeControlField<"):
-                    self.assertEqual(updated["type_layouts"][key], value, key)
-            self.assertEqual(updated["root_layouts"], original["root_layouts"])
+            self.assertEqual(updated["type_layouts"]["RV32IMemoryLanes"]["children"],
+                             original["type_layouts"]["RV32IMemoryLanes"]["children"])
+            self.assertTrue(any(scope.endswith("/RV32IPredictionPath") for scope in first.kept_manual))
+            self.assertEqual(updated["type_layouts"]["RV32IPredictionPath"], moved["type_layouts"]["RV32IPredictionPath"])
             snapshot = path.read_bytes()
-            self.assertFalse(tool["refresh"](path)["changed"])
+            self.assertEqual(run()[1], 0)
             self.assertEqual(path.read_bytes(), snapshot)
 
-    def test_balanced_matcher_floorplan(self):
+    def test_balanced_matcher_levels(self):
         manager = server.LayoutManager(ROOT / "visualizer-v2/layout.json")
         for count in (1, 2, 3, 5, 8, 13, 32):
             mask = (1 << count) - 1
@@ -105,10 +106,7 @@ class AutomaticLayoutTest(unittest.TestCase):
                 component = server.circuit_backend.RV32IBitPatternMatcher("M", mask, value)
                 manager.ensure_component_layout_defaults(component)
                 children = list(component.get_children())
-                aspect = manager.aspect_for_component(component)
-                generated = rv32i_layout.placements(component.get_type_name(),
-                    {c.get_name(): manager.aspect_for_component(c) for c in children}, aspect)
-                self.assertIsNotNone(generated)
+                generated = server._layered_graph_layout(*refresh.layout_arguments(manager, component, children))
                 self.assertEqual(set(generated), {c.get_name() for c in children})
                 refresh._assert_child_bounds(manager, component, children, generated)
                 refresh._assert_no_child_overlap(manager, component, children, generated, 1, "")
@@ -120,26 +118,18 @@ class AutomaticLayoutTest(unittest.TestCase):
                     self.assertLess(max(p["rel_pos"][0] + p["rel_width"] for p in levels[level]),
                                     min(p["rel_pos"][0] for p in levels[level + 1]))
 
-    def test_optimized_refresh_preserves_other_layouts(self):
-        tool = runpy.run_path(str(ROOT / "tools/refresh-rv32i-optimized-layouts.py"))
-        original = json.loads((ROOT / "visualizer-v2/layout.json").read_text())
-        original["type_layouts"]["RV32IPredictionPath"]["layout_mode"] = "manual"
-        original["type_layouts"]["RV32IExecuteStage"]["children"]["DATAPATH"]["rel_pos"] = [.01, .02]
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "layout.json"
-            path.write_text(json.dumps(original))
-            result = tool["refresh"](path)
-            updated = json.loads(path.read_text())
-            self.assertIn("explicit/RV32IExecuteStage", result["changed"])
-            self.assertIn("explicit/RV32IPredictionPath", result["preserved_manual"])
-            self.assertEqual(updated["type_layouts"]["RV32IPredictionPath"], original["type_layouts"]["RV32IPredictionPath"])
-            self.assertEqual(set(updated["type_layouts"]), set(original["type_layouts"]))
-            for kind, entry in original["type_layouts"].items():
-                if kind.split("<")[0] not in tool["KINDS"]:
-                    self.assertEqual(updated["type_layouts"][kind], entry, kind)
-            snapshot = path.read_bytes()
-            self.assertFalse(tool["refresh"](path)["changed"])
-            self.assertEqual(path.read_bytes(), snapshot)
+    def test_defaults_do_not_refill_an_automatic_style(self):
+        """A native session saves what it fills in; it must not bring back the
+        hand-written look of an entry the full refresh styled."""
+        manager = server.LayoutManager(ROOT / "visualizer-v2/layout.json")
+        kind = "RV32ISingleCycleDecodeStage"
+        entry = manager.type_layouts[kind]
+        self.assertEqual(entry["style_mode"], "automatic")
+        self.assertTrue(set(server.rv32i_layout.defaults(kind)) - set(entry))
+        before = copy.deepcopy(entry)
+        manager.ensure_component_layout_defaults(server.circuit_backend.RV32ISingleCycleDecodeStage("D"))
+        self.assertEqual({key: entry[key] for key in entry if "aspect" not in key or key == "aspect_ratio_floor"},
+                         {key: before[key] for key in before if "aspect" not in key or key == "aspect_ratio_floor"})
 
     def test_selective_refresh(self):
         original = json.loads((ROOT / "visualizer-v2/layout.json").read_text())

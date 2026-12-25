@@ -127,6 +127,13 @@ class MemoryDeviceLayoutTest(unittest.TestCase):
                 if key.split("@")[0] == scenario:
                     for child in entry.get("children", {}).values():
                         self.assertLess(child["rel_pos"][1], 1, (key, child))
+        # Rows are drawn around the declared shape of their cells.
+        for kind in ("DRAMCell", "NORFlashCell"):
+            self.assertEqual(data["type_layouts"][kind]["aspect_ratio"], geometry.defaults(kind)["aspect_ratio"])
+        # A whole device is as tall as its parts need.
+        for scenario in ("dram", "rom", "nor-flash"):
+            entry = data["root_layouts"][scenario]
+            self.assertLess(min(child["rel_pos"][1] for child in entry["children"].values()), .15, scenario)
         for kind in ("FFWord<8>", "SRAMRow<16>", "ALU<8>", "Rewire"):
             self.assertEqual(geometry.defaults(kind), {})
 
@@ -138,6 +145,32 @@ class MemoryDeviceLayoutTest(unittest.TestCase):
                 entry = manager.get_root_layout_for_component(session.layout_key, session.root)
                 for name, child in entry["children"].items():
                     self.assertLess(child["rel_pos"][1], 1, (scenario, name, child))
+
+    def test_row_decoder_reads_from_address_to_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = server.LayoutManager(Path(tmp) / "empty.json")
+            session = server.CircuitSession("matrix-row-decoder", manager)
+            children = session.root.get_children()
+            aspects = {child.get_name(): manager.aspect_for_component(child) for child in children}
+        for aspect, title in ((.85, .15), (.72, .07)):
+            placed = geometry.row_decoder(session.root.get_type_name(), aspects, aspect, title)
+            self.assertEqual(set(placed), set(aspects))
+            boxes = {name: (p["rel_pos"][0], p["rel_pos"][1] * aspect, p["rel_pos"][0] + p["rel_width"],
+                            p["rel_pos"][1] * aspect + p["rel_width"] * aspects[name]) for name, p in placed.items()}
+            line = [boxes[name] for name in ("ADDRESS_BITS", "NOT_ADDRESS_IN", "NOT_ADDRESS", "NOT_ADDRESS_BITS",
+                                             "HIGH_ADDRESS_VALID_0_0", "HIGH_ADDRESS_VALID_1_0", "VALID_AND_ENABLED",
+                                             "ROW_0_0_0", "ROW_0_1_0")]
+            for left, right in zip(line, line[1:]):
+                self.assertLess(left[2], right[0])
+            for index, (left, top, right, bottom) in enumerate(boxes.values()):
+                self.assertTrue(left > .03 and right < .97 and top > title and bottom < aspect)
+                for other in list(boxes.values())[index + 1:]:
+                    self.assertFalse(min(right, other[2]) > max(left, other[0]) and min(bottom, other[3]) > max(top, other[1]))
+            # Each gate of the tree stands between the two it joins.
+            middle = lambda name: (boxes[name][1] + boxes[name][3]) / 2
+            self.assertAlmostEqual(middle("HIGH_ADDRESS_VALID_1_0"),
+                                   (middle("HIGH_ADDRESS_VALID_0_0") + middle("HIGH_ADDRESS_VALID_0_1")) / 2)
+        self.assertIsNone(geometry.row_decoder("MatrixRowDecoder<3>", {"ADDRESS_BITS": 1.0}, .8, .1))
 
     def test_peripheral_bit_and_slot_lanes(self):
         for width in (8, 16, 32):
@@ -162,6 +195,13 @@ class MemoryDeviceLayoutTest(unittest.TestCase):
                                      for bit in range(width if kind == "column-mux" else width // 8)]
                             self.assertEqual(sorted(names, key=lambda n: layout[n]["rel_pos"][0]), names)
                             self.assertEqual(len({layout[n]["rel_pos"][1] for n in names}), 1)
+                        if kind == "write-distributor":
+                            # The data wires pass above the write gates, and the
+                            # controls stay at the left edge.
+                            data = layout["DATA_BITS"]
+                            self.assertLess(data["rel_pos"][1] + data["rel_width"] * aspects["DATA_BITS"] / aspect,
+                                            layout["WRITE_SLOT_0_BYTE_0"]["rel_pos"][1])
+                            self.assertLess(max(layout["SELECT"]["rel_pos"][0], data["rel_pos"][0]), .15)
                         rectangles = []
                         for name, p in layout.items():
                             x, y = p["rel_pos"]

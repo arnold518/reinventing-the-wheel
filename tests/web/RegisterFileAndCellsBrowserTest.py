@@ -83,7 +83,9 @@ with sync_playwright() as p:
             assert page.evaluate("app.checkpoints.map(c=>({label:c.label,time:c.time,index:c.index}))")==rows
             top=geometry(page,root)
             assert set(top)=={"RD_DECODER","STORAGE","X0_ZERO","RS1_MUX","RS2_MUX"}
-            assert top["RD_DECODER"]["x"] < top["STORAGE"]["x"] < top["RS1_MUX"]["x"] < top["RS2_MUX"]["x"]
+            # Write side, words, then the two read ports one above the other.
+            assert top["RD_DECODER"]["x"] < top["STORAGE"]["x"] < top["RS1_MUX"]["x"]
+            assert abs(top["RS1_MUX"]["x"] - top["RS2_MUX"]["x"]) < .01 and top["RS1_MUX"]["y"] < top["RS2_MUX"]["y"]
             assert top["STORAGE"]["w"] / page.evaluate("app.components.get(app.rootId).rect.w") >= .25
             if screens: page.screenshot(path=str(screens/"register-file.png"))
             bank=geometry(page,root+".STORAGE")

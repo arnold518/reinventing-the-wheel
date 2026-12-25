@@ -36,13 +36,15 @@ This project prioritizes learning hardware by building lower-level structures be
 
 ## Build System
 
-Build and test **serially**; parallel compiles run this host out of memory.
+Build and test in parallel, with no memory cap. Measured 2026-12-24 (24 threads,
+60 GB): a clean Release build takes under two minutes, and one compiler process
+needs up to 1.7 GB. On a host with less than about 2 GB per thread, lower `-j`.
 
 ```bash
 # Isolated build that does not overwrite the live visualizer module
-cmake -S . -B build-cleanup -DCIRCUITSIM_DEPLOY_PYTHON=OFF
-prlimit --as=4294967296 cmake --build build-cleanup -j1
-ctest --test-dir build-cleanup -j2
+cmake -S . -B build-cleanup -DCMAKE_BUILD_TYPE=Release -DCIRCUITSIM_DEPLOY_PYTHON=OFF
+cmake --build build-cleanup -j"$(nproc)"
+ctest --test-dir build-cleanup -j"$(nproc)"
 
 # One scenario
 build-cleanup/tests/SimulationTestRunner FullAdderTest
@@ -51,7 +53,7 @@ build-cleanup/tests/SimulationTestRunner --list
 
 - The default `build/` directory also holds experiment results and validation evidence. Do not delete it as scratch.
 - Without `CIRCUITSIM_DEPLOY_PYTHON=OFF`, the build copies `circuit_backend*.so` into `visualizer-v2/` and `visualizer/`.
-- The published site (docs plus WebAssembly simulator) is built by `tools/build-pages.sh` into `build-wasm/site`; browser and parity checks run through `tools/run-web-tests.py` (inventory in `tests/web-tests.json`).
+- The published site (docs plus WebAssembly simulator) is built by `tools/build-pages.sh` into `build-wasm/site` (one compile job unless `CIRCUITSIM_BUILD_JOBS` is set); browser and parity checks run through `tools/run-web-tests.py` (inventory in `tests/web-tests.json`).
 - Pushing the `github-pages` branch deploys the site.
 
 ## Code Architecture

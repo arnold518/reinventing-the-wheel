@@ -7,6 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "visualizer-v2"))
+import recalculate_layouts
 import server
 import sram_layout
 import circuit_backend as backend
@@ -24,6 +25,9 @@ class SRAMLayoutTest(unittest.TestCase):
                         yield from walk(child)
                 for component in walk(root):
                     manager.ensure_component_layout_defaults(component)
+                def generated(component):
+                    return server._layered_graph_layout(*recalculate_layouts.layout_arguments(
+                        manager, component, list(component.get_children())))
                 for component in walk(root):
                     children = component.get_children()
                     aspects = {c.get_name(): manager.aspect_for_component(c) for c in children}
@@ -31,12 +35,11 @@ class SRAMLayoutTest(unittest.TestCase):
                     placements = sram_layout.placements(component.get_type_name(), aspects, aspect) if children else None
                     if placements is None:
                         continue
-                    self.assertEqual(placements, server._layered_graph_layout(
-                        component, list(children), aspect,
-                        manager.visual_ratio_for_component(component, "title_bar_ratio") / aspect,
-                        {c.get_id(): aspects[c.get_name()] for c in children},
-                        manager.visual_ratio_for_component(component, "boundary_area_ratio"),
-                        manager.visual_ratio_for_component(component, "pin_size_ratio")))
+                    # The matrix as designed, moved below the title as a whole.
+                    designed, placements = placements, generated(component)
+                    order = lambda places, axis: sorted(places, key=lambda n: (round(places[n]["rel_pos"][axis], 4), n))
+                    for axis in (0, 1):
+                        self.assertEqual(order(placements, axis), order(designed, axis))
                     rectangles = []
                     for child in children:
                         name = child.get_name()
@@ -56,12 +59,11 @@ class SRAMLayoutTest(unittest.TestCase):
                         for r in range(depth // k):
                             row = next(c for c in children if c.get_name() == f"ROW_{r}")
                             rp = placements[row.get_name()]
-                            cells = sram_layout.placements(row.get_type_name(),
-                                {c.get_name(): manager.aspect_for_component(c) for c in row.get_children()}, manager.aspect_for_component(row))
+                            cells = generated(row)
                             for c in range(width * k):
                                 cell, pair = cells[f"CELL_{c}"], placements[f"BITLINE_{c}"]
                                 center = rp["rel_pos"][0] + rp["rel_width"] * (cell["rel_pos"][0] + cell["rel_width"] / 2)
-                                self.assertAlmostEqual(center, pair["rel_pos"][0] + pair["rel_width"] / 2)
+                                self.assertAlmostEqual(center, pair["rel_pos"][0] + pair["rel_width"] / 2, places=5)
 
     def test_shipped_layout(self):
         data = json.loads((ROOT / "visualizer-v2/layout.json").read_text())
