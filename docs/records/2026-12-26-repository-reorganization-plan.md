@@ -294,3 +294,41 @@ and removed both baseline recordings, which were kept in `/tmp`. The programs of
 the original code are kept, so the recording is made again from them and compared
 with the finished code after phase 5, together with a complete native run.
 Results of long jobs are kept in `runs/` from here on.
+
+## 2026-12-26 — Phases 2 to 5: what was built
+
+- **Layers.** `circuit_core`, `circuit_cases` and `circuit_tests`; nothing outside
+  `tests/` includes a test header (`tests/checks/LayerTest.py`).
+- **Cases.** `cases/*.json` defines all 578 cases once. CTest, the Python binding,
+  WebAssembly and `scenarios.json` are generated from it by `tools/cases.py`.
+- **Program and runner.** `circuitsim list | check | measure` replaces the test
+  runner and the separate experiment programs. `tools/experiments/run.py` runs
+  the 11 experiments (3,363 cases) in `experiments/`; the old runners are deleted.
+- **Pages.** Every measured table of §§ 3.8, 4.8, 5.6, 5.7, 6.6, 7.9 and 8.3–8.8 is
+  enclosed in `<!-- results: EXPERIMENT/TABLE -->` and made by
+  `experiments/*/tables.py` from the committed records. `publish` fills them and
+  `ExperimentRunnerTest` checks them. Fed with the numbers published before,
+  the new code gives exactly the published tables of §§ 5.6, 5.7 and 4.8 (except
+  the clock and memory-system tables, for which no old records exist here).
+- **Saving and resuming.** A long measurement writes its machine every five minutes
+  and when it is stopped, and continues with the same cycles, events and
+  outputs (`MeasurementResumeTest`).
+
+Different from the design above:
+
+- `runtime/` stays a folder of its own instead of joining `harness/`; guest sources
+  stay under `tools/`, next to the scripts that build them.
+- There is no `probe` command: accuracy, rounding error, gate counts and clocks
+  are options of `measure` and ordinary cases of their experiment.
+- The certified clocks of the machines come from the timing tests
+  `ComputerSystemTimingTest` and `AcceleratorMachineTimingTest`, which stay
+  separate programs that the runner starts.
+- Published numbers were not imported. The owner asked for a full rerun, so the
+  pages keep the old numbers inside the markers until new records replace them;
+  the page diff is then the comparison.
+- The hardware-float core (RV32IMF) cannot be saved: its stages have parts
+  without declared state, and the program refuses `--save` for it.
+- Host seconds are no longer in the generated tables, because they depend on what
+  else the host was doing.
+- The work was done for a while in a second worktree; at the owner's request
+  there is one project folder again.

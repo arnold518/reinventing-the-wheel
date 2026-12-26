@@ -101,12 +101,14 @@ on exactly the same cases. "Takes" is the geometric mean of
 `other core's time / advanced two-bit time` in `embedded`; above 1 means
 slower than advanced.
 
+<!-- results: 4.8-cores/summary -->
 | Group | What it tests | Cases | Fastest core: single / baseline / advanced | Single-cycle takes | Baseline takes |
 | --- | --- | ---: | ---: | ---: | ---: |
 | [Fixed programs](#fixed-programs) | Short programs and instruction mixes | 14 | 0 / 1 / 13 | 1.33× | 1.33× |
 | [Generated workloads](#generated-workloads) | One case of each workload family | 15 | 0 / 1 / 14 | 1.41× | 1.73× |
 | [Controlled tests](#controlled-tests) | One pressure varied at a time | 23 | 0 / 3 / 20 | 1.45× | 1.65× |
 | [Longer branch patterns](#longer-branch-patterns) | Five branch patterns, 64 iterations | 5 | 0 / 0 / 5 | 1.44× | 2.11× |
+<!-- /results -->
 
 The winner counts are the same in all three profiles. In `desktop` the
 ratios match `embedded` within 0.001; in `unit` they are 1–4 % higher,
@@ -125,6 +127,7 @@ not its speed, so the comparisons below use the other 14.
 
 **Cycles, complete 22 × 7 FF panel:**
 
+<!-- results: 4.8-cores/fixed -->
 | Case | Single | Baseline | Adv NT | Adv T | Adv BT | Adv 1b | Adv 2b |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | [program-01](4.2/programs/program-01.md) | 29 | 72 | 43 | 39 | 39 | 41 | 43 |
@@ -149,6 +152,7 @@ not its speed, so the comparisons below use the other 14.
 | [program-20](4.2/programs/program-20.md) | 51 | 138 | 85 | 57 | 57 | 59 | 61 |
 | [program-21](4.2/programs/program-21.md) | 84 | 217 | 134 | 106 | 106 | 108 | 110 |
 | [program-22](4.2/programs/program-22.md) | 61 | 129 | 87 | 75 | 75 | 77 | 79 |
+<!-- /results -->
 
 What it shows:
 
@@ -179,6 +183,7 @@ one case, not for every parameter value.
 
 **Cycles, complete 15 × 7 FF panel:**
 
+<!-- results: 4.8-cores/generated -->
 | Case | Single | Baseline | Adv NT | Adv T | Adv BT | Adv 1b | Adv 2b |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | [dependent](4.2/workloads/dependent.md) | 44 | 142 | 62 | 50 | 50 | 52 | 54 |
@@ -196,6 +201,7 @@ one case, not for every parameter value.
 | [sort](4.2/workloads/sort.md) | 453 | 1,166 | 615 | 679 | 567 | 593 | 585 |
 | [crc32](4.2/workloads/crc32.md) | 823 | 2,179 | 1,233 | 1,001 | 1,017 | 1,057 | 1,039 |
 | [scan](4.2/workloads/scan.md) | 439 | 1,244 | 633 | 525 | 525 | 543 | 533 |
+<!-- /results -->
 
 What it shows:
 
@@ -226,6 +232,7 @@ with size eight and seed one.
 
 **Cycles, eight controlled settings:**
 
+<!-- results: 4.8-cores/controlled-dependencies -->
 | Case | Single | Baseline | Adv NT | Adv T | Adv BT | Adv 1b | Adv 2b |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | independent-short | 89 | 128 | 93 | 95 | 95 | 93 | 93 |
@@ -236,6 +243,7 @@ with size eight and seed one.
 | dependency-d8 | 551 | 625 | 569 | 557 | 557 | 559 | 561 |
 | load-use | 218 | 468 | 300 | 288 | 288 | 290 | 292 |
 | load-scheduled | 218 | 404 | 236 | 224 | 224 | 226 | 228 |
+<!-- /results -->
 
 In `dN` a result is used N instructions after it is produced. At distance one the
 baseline needs 2,137 cycles against advanced two-bit's 561; at distance four
@@ -253,6 +261,7 @@ cycles), for all seven targets.
 
 **Cycles, nine controlled settings:**
 
+<!-- results: 4.8-cores/controlled-branches -->
 | Case | Single | Baseline | Adv NT | Adv T | Adv BT | Adv 1b | Adv 2b |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | branch-taken | 66 | 213 | 108 | 80 | 96 | 84 | 88 |
@@ -264,6 +273,7 @@ cycles), for all seven targets.
 | alias-spacing16 | 161 | 558 | 195 | 183 | 183 | 201 | 187 |
 | branch-body-training0 | 56 | 184 | 94 | 66 | 82 | 70 | 74 |
 | branch-body-training32 | 56 | 184 | 94 | 66 | 82 | 66 | 66 |
+<!-- /results -->
 
 The branch direction decides which predictor wins. The training pair
 measures the same branch body after 0 or 32 earlier iterations (executed and
@@ -274,6 +284,7 @@ from 74 to 66 cycles and from five next-PC misses to one.
 
 **Cycles, six controlled settings:**
 
+<!-- results: 4.8-cores/controlled-kernels -->
 | Case | Single | Baseline | Adv NT | Adv T | Adv BT | Adv 1b | Adv 2b |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | calls | 170 | 434 | 268 | 256 | 256 | 258 | 260 |
@@ -282,6 +293,7 @@ from 74 to 66 cycles and from five next-PC misses to one.
 | scan | 439 | 1,244 | 633 | 525 | 525 | 543 | 533 |
 | sort | 453 | 1,166 | 615 | 679 | 567 | 593 | 585 |
 | crc32 | 823 | 2,179 | 1,233 | 1,001 | 1,017 | 1,057 | 1,039 |
+<!-- /results -->
 
 These add variety to the controlled group: calls and data-heavy loops on
 the same seven targets, each for its stated input only.
@@ -294,6 +306,7 @@ predictors have time to learn.
 
 **Cycles, 64 iterations of each pattern:**
 
+<!-- results: 4.8-cores/long-branches -->
 | Target | taken | not-taken | alternating | bursts | irregular |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Single | 458 | 522 | 490 | 490 | 488 |
@@ -303,6 +316,7 @@ predictors have time to learn.
 | Adv BT | 656 | 592 | 624 | 624 | 626 |
 | Adv 1b | 532 | 594 | 688 | 576 | 626 |
 | Adv 2b | 536 | 596 | 628 | 592 | 626 |
+<!-- /results -->
 
 ![Measured modeled time for five longer branch patterns across all seven targets, with each row's fastest value outlined](results/measured-long-branches.svg)
 
@@ -326,11 +340,13 @@ What it shows:
 One 64-iteration case whose branches are 16 addresses apart, run on advanced
 two-bit with three table sizes:
 
+<!-- results: 4.8-cores/predictor-size -->
 | Entries | Cycles | Next-PC misses |
 | ---: | ---: | ---: |
 | 8 | 1,363 | 67 |
 | 16 | 1,363 | 67 |
 | 32 | 1,239 | 5 |
+<!-- /results -->
 
 With 8 or 16 entries the branches collide in the table; 32 entries separate
 them and save 9.1 % of the time. This shows the effect of aliasing on one
@@ -346,10 +362,12 @@ oracle and the structural reference on all seven targets.
 
 **Cycles, complete 2 × 7 FF panel:**
 
+<!-- results: 4.8-cores/compiled -->
 | Case | Single | Baseline | Adv NT | Adv T | Adv BT | Adv 1b | Adv 2b |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | self-check.elf | 19 | 56 | 26 | 32 | 26 | 26 | 26 |
 | compiled.elf | 64 | 166 | 86 | 94 | 86 | 88 | 88 |
+<!-- /results -->
 
 Advanced two-bit is the fastest core on both, in every profile. Both are
 small and dominated by startup code; they are not the full applications of
@@ -366,6 +384,7 @@ current clocks.
 
 **Historical cycles, all 19 × 7 target cells:**
 
+<!-- results: 4.8-embench/cycles -->
 | Workload | Single | Baseline | Adv NT | Adv T | Adv BT | Adv 1b | Adv 2b |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | [aha-mont64](4.2/compiled/aha-mont64.md) | 11,425,502 | 16,739,060 | 14,019,466 | 12,357,832 | 12,564,698 | 12,380,704 | 12,312,016 |
@@ -387,6 +406,7 @@ current clocks.
 | [statemate](4.2/compiled/statemate.md) | 1,684,582 | 3,023,302 | 1,938,243 | 1,875,385 | 1,914,555 | 1,887,029 | 1,855,627 |
 | [ud](4.2/compiled/ud.md) | 6,771,211 | 14,687,130 | 8,966,161 | 9,051,945 | 8,658,491 | 8,868,513 | 8,531,311 |
 | [wikisort](4.2/compiled/wikisort.md) | 6,310,064 | 14,142,504 | 8,959,126 | 8,149,074 | 7,926,686 | 7,644,544 | 7,552,916 |
+<!-- /results -->
 
 ![Conditional full Embench projection for 19 workloads and all seven targets, using older cycles multiplied by current FF periods rather than a current-source rerun](results/conditional-embench-projection.svg)
 
@@ -442,15 +462,18 @@ same results.
 `embedded`, with `desktop` in brackets). Without caches, separate memories
 (A) give:
 
+<!-- results: 4.8-memory-systems/separate -->
 | Program | A |
 | --- | ---: |
 | `calls` | 1.51× (1.57×) |
 | `sort` | 1.99× (2.08×) |
 | `stream` | 1.38× (1.40×) |
 | `pointer-chase` | 1.85× (2.19×) |
+<!-- /results -->
 
 With caches:
 
+<!-- results: 4.8-memory-systems/caches -->
 | Program | Arrangement | Write-through | Write buffer | Write-back | Write-back, 4 ways |
 | --- | --- | ---: | ---: | ---: | ---: |
 | `calls` | C-ID | 3.58× (3.63×) | 4.28× (4.58×) | 4.28× (4.69×) | 4.28× (4.69×) |
@@ -465,6 +488,7 @@ With caches:
 | `pointer-chase` | C-ID | 3.02× (3.79×) | 3.02× (3.79×) | 3.02× (3.79×) | 3.03× (3.81×) |
 | `pointer-chase` | D-0 | 3.27× (3.95×) | 3.27× (3.95×) | 3.27× (3.95×) | 3.25× (3.93×) |
 | `pointer-chase` | D-ID | 3.14× (3.77×) | 3.14× (3.77×) | 3.14× (3.77×) | 3.13× (3.76×) |
+<!-- /results -->
 
 <!-- diagram: cache-speedup -->
 

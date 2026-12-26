@@ -61,11 +61,13 @@ along one of three paths:
 
 **Cycles per read** (`embedded` / `desktop`):
 
+<!-- results: 3.8-caches/patterns -->
 | Access pattern | S0 DRAM | S1 L1 | S2 L1 + L2 |
 | --- | ---: | ---: | ---: |
 | Sequential | 8.05 / 8.03 | 5.08 / 5.26 | 5.83 / 6.07 |
 | One word per cache line | 8.12 / 8.08 | 14.29 / 14.79 | 17.32 / 17.97 |
 | One word per DRAM row | 19.93 / 21.94 | 26.20 / 29.31 | 29.19 / 32.46 |
+<!-- /results -->
 
 <!-- diagram: cache-access-patterns -->
 

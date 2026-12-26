@@ -6,7 +6,8 @@
     tools/experiments/run.py resume EXPERIMENT...        finish the newest run
     tools/experiments/run.py status [EXPERIMENT...]      what is done, failed, left
     tools/experiments/run.py compare EXPERIMENT...       newest run against the committed results
-    tools/experiments/run.py publish EXPERIMENT...       newest run into experiments/
+    tools/experiments/run.py publish EXPERIMENT...       newest run into experiments/ and its pages
+    tools/experiments/run.py tables [EXPERIMENT...]      fill the pages again from experiments/
 
 An experiment is experiments/NAME/experiment.json: a question and its cases.
 docs/reference/experiments.md describes the format. A run is
@@ -23,10 +24,12 @@ again from their beginning when the run is resumed.
 
 `publish` copies the records into experiments/NAME/results.jsonl, one line per
 case, and refuses a run with a missing or failed case, or with cases that
-should agree and do not.
+should agree and do not. It then fills the pages: experiments/NAME/tables.py
+makes the text between `<!-- results: NAME/TABLE -->` and `<!-- /results -->`.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -43,6 +46,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from cases import combinations, fill, fill_list  # noqa: E402
 EXPERIMENTS = ROOT / "experiments"
 RUNS = ROOT / "runs"
+PAGES = ROOT / "site-docs"
 BUILD = Path.home() / "build/reinventing-the-wheel/release"
 # Differ between runs of the same program; everything else must repeat.
 STOPPED = 75   # exit status of a program that saved and stopped (src/cli/SaveFile.hpp)
@@ -345,12 +349,62 @@ def publish(name):
     bad = [c["name"] for c, r in zip(run["cases"], records) if r is None or r["status"] != "passed"]
     if bad:
         raise SystemExit(f"{name}: {len(bad)} cases missing or failed: {bad[:10]}")
+    module = tables_of(name)
     unequal = disagreements(cases_of(name)[0], records)
+    if hasattr(module, "check"):
+        unequal += module.check({r["case"]: r for r in records})
     if unequal:
         raise SystemExit(f"{name}: {len(unequal)} disagreements: {unequal[:10]}")
     save(EXPERIMENTS / name / "results.jsonl", "".join(json.dumps(r) + "\n" for r in records))
-    print(f"{name}: {len(records)} records from {directory.relative_to(ROOT)}")
-    return 0
+    print(f"{name}: {len(records)} records from {directory}")
+    return tables(name)
+
+
+# ---- tables -------------------------------------------------------------------
+
+MARKED = re.compile(r"(<!-- results: ([^/\s]+)/([\w-]+) -->\n)(.*?)(<!-- /results -->)", re.S)
+
+
+def tables_of(name):
+    """experiments/NAME/tables.py: TABLES = {table: function(records by case)}, and
+    optionally check(records) for what a single case cannot check."""
+    path = EXPERIMENTS / name / "tables.py"
+    if not path.is_file():
+        return None
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        spec = importlib.util.spec_from_file_location(f"tables_{re.sub(r'[^0-9a-z]', '_', name)}", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.pop(0)
+    return module
+
+
+def tables(name, write=True):
+    """Fill this experiment's marked tables from its committed results; 1 if a page was stale."""
+    module, records = tables_of(name), committed(name)
+    if module is None or not records:
+        print(f"{name}: no {'tables.py' if module is None else 'committed results'}")
+        return 0
+    left, stale = set(module.TABLES), []
+    for page in sorted(PAGES.rglob("*.md")):
+        text = page.read_text()
+
+        def fill(match):
+            if match[2] != name:
+                return match[0]
+            left.discard(match[3])
+            return match[1] + module.TABLES[match[3]](records).rstrip() + "\n" + match[5]
+        new = MARKED.sub(fill, text)
+        if new != text:
+            stale.append(str(page.relative_to(PAGES)))
+            if write:
+                save(page, new)
+    if left:
+        raise SystemExit(f"{name}: no page has a marker for {sorted(left)}")
+    print(f"{name}: tables {'changed' if stale else 'up to date'} {' '.join(stale)}".rstrip())
+    return 0 if write else int(bool(stale))
 
 
 def status(name):
@@ -369,7 +423,7 @@ def status(name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("list", "run", "resume", "status", "compare", "publish"))
+    parser.add_argument("command", choices=("list", "run", "resume", "status", "compare", "publish", "tables"))
     parser.add_argument("experiments", nargs="*")
     parser.add_argument("--build", type=Path, default=BUILD, help="run: where the programs are")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
@@ -398,7 +452,7 @@ def main():
         for name in names:
             status(name)
         return 0
-    return max([{"compare": compare, "publish": publish}[args.command](n) for n in names], default=0)
+    return max([{"compare": compare, "publish": publish, "tables": tables}[args.command](n) for n in names], default=0)
 
 
 if __name__ == "__main__":

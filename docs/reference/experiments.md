@@ -12,7 +12,8 @@ python3 tools/experiments/run.py run 6.6-matrix-unit     # a new run (or: all)
 python3 tools/experiments/run.py status
 python3 tools/experiments/run.py resume 6.6-matrix-unit  # what is left of the newest run
 python3 tools/experiments/run.py compare 6.6-matrix-unit # against the committed results
-python3 tools/experiments/run.py publish 6.6-matrix-unit # into experiments/
+python3 tools/experiments/run.py publish 6.6-matrix-unit # into experiments/ and the page
+python3 tools/experiments/run.py tables                  # fill the pages again
 ```
 
 ## Where things are
@@ -21,6 +22,7 @@ python3 tools/experiments/run.py publish 6.6-matrix-unit # into experiments/
 | --- | --- | --- |
 | `experiments/NAME/experiment.json` | The question, the page and the cases | yes |
 | `experiments/NAME/results.jsonl` | One record per case, from one complete run | yes |
+| `experiments/NAME/tables.py` | How the records become the tables of the site pages | yes |
 | `runs/NAME/DATE-REVISION/run.json` | Revision, changed files, program hashes, host, all cases | no |
 | `runs/NAME/DATE-REVISION/bin/` | Copies of the programs that were run | no |
 | `runs/NAME/DATE-REVISION/cases/CASE/` | `result.json` (the record), `log.txt`, and `save.bin` while a long case is stopped | no |
@@ -67,4 +69,18 @@ its instruction oracle, reference simulator or host result.
   publish them as a speed measurement.
 - `compare` ignores host times and memory use; every other value must be equal.
 - `publish` refuses a run with a missing or failed case, or cases that must agree
-  and do not.
+  and do not, and then fills the pages.
+
+## Tables on the pages
+
+`<!-- results: NAME/TABLE -->` and `<!-- /results -->` on any site page enclose
+a table made from the committed results; never edit between them.
+`experiments/NAME/tables.py` holds `TABLES`, a function per table that gets the
+records by case name and returns Markdown (`experiments/markdown.py` has the
+shared helpers), and optionally `check(records)`, which returns what is wrong
+across cases (for example outputs that differ between two machines); `publish`
+refuses a run with such problems. `ExperimentRunnerTest` checks that every
+marker has its table and that the pages show the committed results.
+
+The four figures of § 4.8 are drawn from the committed results by
+`uv run --with matplotlib==3.10.3 tools/rv32i-performance/plot-results.py`.

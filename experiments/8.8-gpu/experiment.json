@@ -46,7 +46,7 @@
    "program": "circuitsim",
    "args": ["measure", "float", "--program", "fkernels", "--core", "hard"],
    "env": {"CIRCUITSIM_TIMING_PROFILE": "unit"},
-   "expect": {"halted": true, "status": 0, "setup_violations": 0},
+   "expect": {"results_match_host": true, "setup_violations": 0},
    "seconds": 3000,
    "memory_mb": 1500}
  ]

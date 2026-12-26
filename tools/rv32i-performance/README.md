@@ -296,21 +296,13 @@ cycles. `--cache-controller behavioral` runs every cache's controller as the
 compact part that executes the gate-level controller's own gate list: the
 same cycles, about five times faster (general cache plan record, step 6).
 
-## Regenerating the §4.8 result figures
+## The §4.8 tables and figures
 
-With Matplotlib available, run from the repository root:
+`tools/experiments/run.py publish 4.8-cores` fills the tables. The four figures
+come from the committed results of `4.8-cores` and `4.8-embench`:
 
 ```sh
-MPLCONFIGDIR=/tmp/circuitsim-mpl python3 tools/rv32i-performance/plot-current-results.py
+uv run --with matplotlib==3.10.3 tools/rv32i-performance/plot-results.py --preview runs/rv32i-figures
 ```
 
-The generator pins the completed October 14 measured campaigns and the older
-full Embench campaign. It checks completion, the seven-target grids, oracle
-and structural phases where applicable, source/binary fingerprints, clock
-periods, tick arithmetic, all 133 historical Embench cycle inputs, and 602
-cells in the public §4.8 tables before writing four SVGs. Full Embench remains
-a conditional clock-only projection. Add `--preview-dir /tmp/rv32i-chart-previews`
-to write PNGs for visual inspection; those previews are not site assets.
-The checked-in SVGs were generated with Matplotlib 3.10.3. Their data checks
-are version-independent, but other Matplotlib versions can change SVG bytes
-or spacing; inspect previews after regenerating with a different version.
+Look at the PNG previews after drawing with another Matplotlib version.

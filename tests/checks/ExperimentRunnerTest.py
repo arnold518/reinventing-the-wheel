@@ -34,8 +34,8 @@ class ExperimentRunnerTest(unittest.TestCase):
         root = Path(self.directory.name)
         self.stop = root / "stop"
         os.environ["STOP"] = str(self.stop)
-        self.saved = runner.EXPERIMENTS, runner.RUNS
-        runner.EXPERIMENTS, runner.RUNS = root / "experiments", ROOT / "runs/.test" / root.name
+        self.saved = runner.EXPERIMENTS, runner.RUNS, runner.PAGES
+        runner.EXPERIMENTS, runner.RUNS, runner.PAGES = root / "experiments", ROOT / "runs/.test" / root.name, root / "pages"
         self.addCleanup(self.restore)
         (runner.EXPERIMENTS / "sample").mkdir(parents=True)
         (runner.EXPERIMENTS / "sample/experiment.json").write_text(json.dumps(DEFINITION))
@@ -47,7 +47,7 @@ class ExperimentRunnerTest(unittest.TestCase):
     def restore(self):
         import shutil
         shutil.rmtree(runner.RUNS, ignore_errors=True)
-        runner.EXPERIMENTS, runner.RUNS = self.saved
+        runner.EXPERIMENTS, runner.RUNS, runner.PAGES = self.saved
 
     def execute(self, directory, only=None, retry=False):
         return runner.execute([directory], 2, 0, only, retry)
@@ -134,6 +134,17 @@ class DefinitionsTest(unittest.TestCase):
                 self.assertTrue((ROOT / definition["page"].split("#")[0]).is_file(), definition["page"])
                 for program in {c["program"] for c in cases}:
                     self.assertTrue((BUILD / program).is_file(), program)
+
+    def test_pages_show_the_committed_results(self):
+        marked = {}
+        for page in runner.PAGES.rglob("*.md"):
+            for _, name, table, _, _ in runner.MARKED.findall(page.read_text()):
+                marked.setdefault(name, set()).add(table)
+        for name in set(runner.experiment_names([])) | set(marked):
+            with self.subTest(name=name):
+                module = runner.tables_of(name)
+                self.assertEqual(marked.get(name, set()), set(module.TABLES) if module else set())
+                self.assertEqual(runner.tables(name, write=False), 0, f"run tools/experiments/run.py tables {name}")
 
 
 if __name__ == "__main__":

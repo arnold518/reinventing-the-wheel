@@ -364,10 +364,12 @@ work state changes. Keep dated decisions and validation results in
 ## In progress
 
 - [Repository reorganization](records/2026-12-26-repository-reorganization-plan.md)
-  (open, 2026-12-26): approved; phases 0 and 1 in progress. One case definition for tests,
-  scenarios and experiments, one experiment runner and result format, and
-  builds outside the project. New
-  measurements should wait for its phase 4.
+  (open, 2026-12-26): phases 0 to 5 are written, on branch `reorganize`: three
+  libraries, one list of cases (`cases/`), one program (`circuitsim`), one
+  experiment runner whose records fill the pages, and long measurements that
+  stop and resume. Being checked: the complete native suite, the comparison
+  with the original code, and the site and browser checks. Then every
+  experiment is run again and published.
 - [Remeasurement after the changes since the experiments](records/2026-11-30-remeasurement-plan.md)
   (open, 2026-11-30): next, now that campaign 3 is done. Campaign 3 already
   reran § 6.6's four int8 CPU/16 × 16 runs and § 7.9's RV32IMF `fmatmul`
