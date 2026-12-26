@@ -1,5 +1,5 @@
 #include "cases/GuestScenarioTests.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "runtime/RecordedGuestFixtures.hpp"
 #include "components/TimingProfile.hpp"
 #include "catalog/BuiltinComponentCatalog.hpp"
@@ -342,7 +342,7 @@ std::vector<SimulationTest::PerformanceMetric> GuestScenarioTest::getPerformance
     return metrics;
 }
 
-void appendGuestScenarioTests(std::vector<TestRegistryEntry>& entries) {
+void appendGuestScenarioTests(std::vector<circuit::cases::CaseFactory>& entries) {
     using Result = RecordedGuestResult;
     const auto game = [](std::string console, size_t frames, uint32_t score, uint32_t status) {
         return [=](const Result& r) {
@@ -356,34 +356,31 @@ void appendGuestScenarioTests(std::vector<TestRegistryEntry>& entries) {
         require(r.console == "hello-device\n" && r.frames.size() == 2, "Bring-up console or frames differ");
         require(word(r, 3) == 0x101 && word(r, 4) == 2, "Bring-up report differs");
     };
-    struct Row { GuestScenarioSpec spec; std::string scenario; std::vector<std::string> labels; };
-    std::vector<Row> rows{
+    const std::vector<GuestScenarioSpec> rows{
         // The whole computer of § 5.3 on each machine: the bring-up program.
-        {{"ComputerSystemScenarioTest", "bringup", "games-machine", "COMPUTER_SYSTEM_ROOT", bringup}, "bring-up", {"system-scenario"}},
-        {{"ComputerSystemTwoBusScenarioTest", "bringup", "games-machine-two-bus", "TWO_BUS_SYSTEM_ROOT", bringup}, "bring-up", {"system-scenario"}},
-        {{"ComputerSystemRegisteredBridgeScenarioTest", "bringup", "games-machine-registered-bridge", "REGISTERED_BRIDGE_SYSTEM_ROOT", bringup}, "bring-up", {"system-scenario"}},
-        {{"ComputerSystemCheckedScenarioTest", "bringup", "games-machine-checked", "CHECKED_SYSTEM_ROOT", bringup}, "bring-up", {"system-scenario"}},
-        {{"ComputerSystemLedsScenarioTest", "bringup-leds", "", "LED_SYSTEM_ROOT", [bringup](const Result& r) {
+        {"ComputerSystemScenarioTest", "bringup", "games-machine", "COMPUTER_SYSTEM_ROOT", bringup},
+        {"ComputerSystemTwoBusScenarioTest", "bringup", "games-machine-two-bus", "TWO_BUS_SYSTEM_ROOT", bringup},
+        {"ComputerSystemRegisteredBridgeScenarioTest", "bringup", "games-machine-registered-bridge", "REGISTERED_BRIDGE_SYSTEM_ROOT", bringup},
+        {"ComputerSystemCheckedScenarioTest", "bringup", "games-machine-checked", "CHECKED_SYSTEM_ROOT", bringup},
+        {"ComputerSystemLedsScenarioTest", "bringup-leds", "", "LED_SYSTEM_ROOT", [bringup](const Result& r) {
             bringup(r);
             require(r.frame_leds.size() == 2 && r.frame_leds[0] == 0xff, "The low eight LEDs are lit in frame 1");
-        }}, "bring-up", {"system-scenario"}},
+        }},
         // The short game versions (§ 5.6): a prepared board, the key event.
-        {{"Game2048ScenarioTest", "2048-short", "", "GAME_MACHINE", game("2048\ndone\n", 2, 8, 0)}, "game-2048", {"games"}},
-        {{"GameSokobanScenarioTest", "sokoban-short", "", "GAME_MACHINE", game("sokoban\ndone\n", 2, 1, 1)}, "game-sokoban", {"games"}},
-        {{"GameSnakeScenarioTest", "snake-short", "", "GAME_MACHINE", game("snake\ndone\n", 3, 1, 0)}, "game-snake", {"games"}},
-        {{"GamePongScenarioTest", "pong-short", "", "GAME_MACHINE", game("pong\ndone\n", 3, 0, 0)}, "game-pong", {"games"}},
-        {{"GameTetrisScenarioTest", "tetris-short", "", "GAME_MACHINE", game("tetris\ndone\n", 2, 100, 0)}, "game-tetris", {"games"}},
-        {{"GameSnakeLedsScenarioTest", "snake-leds-short", "", "GAME_MACHINE", [game](const Result& r) {
+        {"Game2048ScenarioTest", "2048-short", "", "GAME_MACHINE", game("2048\ndone\n", 2, 8, 0)},
+        {"GameSokobanScenarioTest", "sokoban-short", "", "GAME_MACHINE", game("sokoban\ndone\n", 2, 1, 1)},
+        {"GameSnakeScenarioTest", "snake-short", "", "GAME_MACHINE", game("snake\ndone\n", 3, 1, 0)},
+        {"GamePongScenarioTest", "pong-short", "", "GAME_MACHINE", game("pong\ndone\n", 3, 0, 0)},
+        {"GameTetrisScenarioTest", "tetris-short", "", "GAME_MACHINE", game("tetris\ndone\n", 2, 100, 0)},
+        {"GameSnakeLedsScenarioTest", "snake-leds-short", "", "GAME_MACHINE", [game](const Result& r) {
             game("snake\ndone\n", 3, 0, 2)(r);
             require(r.frame_leds.size() == 3 && r.frame_leds[0] == 0x7 && r.frame_leds[1] == 0x7,
                     "Three LEDs are lit while the snake is three long");
-        }}, "game-snake-leds", {"games"}},
+        }},
     };
     // A long game's replay from a save set by setGuestReplay (the viewer's
     // "Step through events"). Without one it cannot run.
-    entries.push_back({"GameReplayScenarioTest", "ComputerSystemTest", RegisteredTestKind::Program, {"system.computer"}, "game-replay",
-                       {"simulation", "rv32im", "device", "guest-scenario", "games", "replay"},
-                       [] {
+    entries.push_back({"GameReplayScenarioTest", [] {
                            GuestReplayRequest request;
                            {
                                const std::lock_guard<std::mutex> lock(replayMutex());
@@ -407,13 +404,7 @@ void appendGuestScenarioTests(std::vector<TestRegistryEntry>& entries) {
                            spec.cycles = request.cycles;
                            spec.replay = true;
                            return std::make_unique<GuestScenarioTest>(spec);
-                       }, true});
-    for (auto& row : rows) {
-        auto labels = std::vector<std::string>{"simulation", "rv32im", "device", "guest-scenario"};
-        labels.insert(labels.end(), row.labels.begin(), row.labels.end());
-        const auto spec = row.spec;
-        // One logical test per contract: these are scenarios of ComputerSystemTest.
-        entries.push_back({spec.test, "ComputerSystemTest", RegisteredTestKind::Program, {"system.computer"}, row.scenario, labels,
-                           [spec] { return std::make_unique<GuestScenarioTest>(spec); }, true});
-    }
+                       }});
+    for (const auto& spec : rows)
+        entries.push_back({spec.test, [spec] { return std::make_unique<GuestScenarioTest>(spec); }});
 }

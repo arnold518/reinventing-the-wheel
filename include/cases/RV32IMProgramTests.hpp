@@ -7,7 +7,7 @@
 class RV32IProgramRoot;
 class IOComponent;
 class WireBase;
-struct TestRegistryEntry;
+namespace circuit::cases { struct CaseFactory; }
 
 // Short, recorded hardware programs. The independent instruction oracle only
 // checks retirement; real instruction/data endpoints drive the core.
@@ -41,4 +41,4 @@ private:
     bool precomputed_=false;
 };
 
-void appendRV32IMProgramTests(std::vector<TestRegistryEntry>& entries);
+void appendRV32IMProgramTests(std::vector<circuit::cases::CaseFactory>& entries);

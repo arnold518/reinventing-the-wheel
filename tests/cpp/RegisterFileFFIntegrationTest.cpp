@@ -2,7 +2,7 @@
 #include "components/capabilities/RegisterStateView.hpp"
 #include "modules/storage/RegisterFile.hpp"
 #include "components/Component.tpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include <iostream>
 
 using namespace circuit;
@@ -77,7 +77,7 @@ int main() {
         // Exercise the structural register-file shell in both actual CPU users.
         // Compact its 31 word registers while keeping the register-file shell.
         for (bool pipeline : {false, true}) {
-            auto program = createTestByName(pipeline ? "RV32IFiveStageCoreProgramTest/program-03"
+            auto program = circuit::cases::create(pipeline ? "RV32IFiveStageCoreProgramTest/program-03"
                                                      : "RV32ISingleCycleSystemTest/program-03");
             const auto path = std::string("RV32I_PROGRAM_ROOT.CORE.")
                 + "DECODE.REGISTER_FILE";

@@ -1,5 +1,5 @@
 #include "cases/RV32IMRecordedTests.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "cases/GuestScenarioTests.hpp"
 #include "RV32IMScenarioProfile.hpp"
 #include "catalog/BuiltinComponentCatalog.hpp"
@@ -206,8 +206,8 @@ public:Check(std::string name,std::function<void()> check):name_(std::move(name)
     std::string getTestName()const override{return name_;}void verifyResults()override{check_();}
 };
 }
-void appendRV32IMRecordedTests(std::vector<TestRegistryEntry>& entries){
-    auto add=[&](const std::string& name,std::function<void()> check){entries.push_back({name,name,RegisteredTestKind::Integration,name=="ComputerSystemTest"?std::vector<std::string>{"system.computer"}:std::vector<std::string>{},{},{"simulation","rv32im","device","phase4"},[name,check]{return std::make_unique<Check>(name,check);},false});};
+void appendRV32IMRecordedTests(std::vector<circuit::cases::CaseFactory>& entries){
+    auto add=[&](const std::string& name,std::function<void()> check){entries.push_back({name, [name,check]{return std::make_unique<Check>(name,check);}});};
     add("ComputerSystemTest",[]{checkSystem(0);});
     add("ComputerSystemCachedFFTest",[]{checkSystem(1);});
     add("ComputerSystemCachedDRAMTest",[]{checkSystem(2);});
@@ -225,7 +225,5 @@ void appendRV32IMRecordedTests(std::vector<TestRegistryEntry>& entries){
     // visualizer scenarios with every check (GuestScenarioTests).
     appendGuestScenarioTests(entries);
     const auto profile=circuit::test::rv32imInspectionProfile();
-    entries.push_back({"ComputerSystemStructureScenarioTest","ComputerSystemTest",RegisteredTestKind::Sequential,{"system.computer"},"contract",
-        {"simulation","rv32im","phase4-scenario"},
-        [profile]{return std::make_unique<circuit::test::ComponentScenarioTest>(structureSpec(),"contract",profile);},true});
+    entries.push_back({"ComputerSystemStructureScenarioTest", [profile]{return std::make_unique<circuit::test::ComponentScenarioTest>(structureSpec(),"contract",profile);}});
 }

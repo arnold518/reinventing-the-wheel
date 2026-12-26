@@ -1,5 +1,5 @@
 #include "../../site-docs/rv32i/4.5/examples.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "harness/ComponentTestModel.hpp"
 #include <iostream>
 #include <map>
@@ -27,7 +27,7 @@ U outputs(const Packet& p) {
         {"OUT_EXECUTION_STATUS",p.execution_status},{"OUT_MEMORY_DATA",p.memory_data},{"OUT_MEMORY_STATUS",p.memory_status}};
 }
 template<class Factory> void replay(const std::string& name,Factory factory) {
-    auto test=createTestByName(name);const auto& spec=dynamic_cast<circuit::test::ComponentScenarioTest&>(*test).getSpec();size_t count=0;
+    auto test=circuit::cases::create(name);const auto& spec=dynamic_cast<circuit::test::ComponentScenarioTest&>(*test).getSpec();size_t count=0;
     for(auto& scenario:spec.scenarios) {
         auto model=factory();U held;
         for(auto& action:scenario.actions) {

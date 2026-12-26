@@ -20,7 +20,7 @@
 #include "rv32im/RV32IMInstruction.hpp"
 #include "simulator/SimulationTest.hpp"
 #include "simulator/Simulator.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "harness/ComponentTestModel.hpp"
 
 #include <algorithm>
@@ -781,7 +781,7 @@ VisualizerSession::VisualizerSession(
       fidelity_preset_(std::move(fidelity_preset)),
       exact_overrides_(std::move(exact_overrides)),
       profile_revision_(profile_revision) {
-    test_ = createTestByName(registered_test_name_);
+    test_ = circuit::cases::create(registered_test_name_);
     if (!test_) {
         throw std::invalid_argument("Unknown simulation test: " + registered_test_name_);
     }
@@ -1054,15 +1054,13 @@ std::string VisualizerSession::exampleRowsJson() const {
 }
 
 std::string VisualizerSession::visualizableTestsJson() {
-    std::vector<const TestRegistryEntry*> entries;
-    for (const auto& entry : getTestRegistry()) {
-        if (entry.visualizable
-            && entry.name != "WireTemplateTest"
-            && entry.name != "RewireValidationTest") {
+    std::vector<const circuit::cases::Case*> entries;
+    for (const auto& entry : circuit::cases::all()) {
+        if (entry.visualizable) {
             entries.push_back(&entry);
         }
     }
-    return arrayJson(entries, [](const TestRegistryEntry* entry) {
+    return arrayJson(entries, [](const circuit::cases::Case* entry) {
         std::string out;
         JsonObject object(out);
         object.string("name", entry->name);
@@ -1528,7 +1526,7 @@ std::string VisualizerSession::previewComponentsJson(
     const std::string& registered_test_name,
     const std::map<std::string, std::string>& exact_overrides,
     const std::string& fidelity_preset) {
-    auto test = createTestByName(registered_test_name);
+    auto test = circuit::cases::create(registered_test_name);
     if (!test) throw std::invalid_argument("Unknown simulation test: " + registered_test_name);
     applyVisualizerProfile(*test, fidelity_preset, exact_overrides);
     test->setupCircuit();  // Builds only; nothing is scheduled or simulated.

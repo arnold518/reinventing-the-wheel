@@ -2,7 +2,7 @@
 // a host memory answering its DMA port, against an independent integer model.
 #include "cases/AcceleratorTests.hpp"
 #include "workloads/AcceleratorWorkloads.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "harness/TestHelpers.hpp"
 #include "harness/ComponentTestModel.hpp"
 #include "modules/accelerator/MatrixUnit.hpp"
@@ -321,12 +321,9 @@ public:
 };
 } // namespace
 
-void appendDeviceTests(std::vector<TestRegistryEntry>& entries) {
-    entries.push_back({"MatrixUnitTest", "MatrixUnitTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "accelerator"},
-        [] { return std::make_unique<CheckCase>("MatrixUnitTest", matrixUnit); }, false});
-    entries.push_back({"MatrixUnitScenarioTest", "MatrixUnitTest", RegisteredTestKind::Sequential, {"device.matrix-unit.4"},
-        "contract", {"simulation", "accelerator-scenario"},
-        [] { return std::make_unique<circuit::test::ComponentScenarioTest>(unitScenario(), "contract", compactProfile()); }, true});
+void appendDeviceTests(std::vector<circuit::cases::CaseFactory>& entries) {
+    entries.push_back({"MatrixUnitTest", [] { return std::make_unique<CheckCase>("MatrixUnitTest", matrixUnit); }});
+    entries.push_back({"MatrixUnitScenarioTest", [] { return std::make_unique<circuit::test::ComponentScenarioTest>(unitScenario(), "contract", compactProfile()); }});
     appendMachineTests(entries);
 }
 

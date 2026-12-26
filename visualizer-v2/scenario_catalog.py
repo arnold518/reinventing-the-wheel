@@ -63,7 +63,7 @@ def scenario_options(descriptors):
 def registered_scenario(descriptors, value):
     key = value.strip().lower().replace('_', '-')
     for d in descriptors:
-        if not d['visualizable'] or d['name'] in {'WireTemplateTest', 'RewireValidationTest'}:
+        if not d['visualizable']:
             continue
         name = d['name']
         if key in {alias.lower().replace('_', '-')

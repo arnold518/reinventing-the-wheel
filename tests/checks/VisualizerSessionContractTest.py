@@ -93,7 +93,6 @@ def main() -> None:
         descriptor["name"]
         for descriptor in circuit_backend.get_registered_test_descriptors()
         if descriptor["visualizable"]
-        and descriptor["name"] not in server.NON_VISUALIZABLE_TESTS
     ]
     assert wasm_names == native_names
 

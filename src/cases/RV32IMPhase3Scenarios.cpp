@@ -3,7 +3,7 @@
 #include "RV32IMScenarioProfile.hpp"
 #include "harness/ComponentTestModel.hpp"
 #include "harness/PortRule.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include <map>
 #include <set>
@@ -336,7 +336,7 @@ ComponentTestSpec recordedSpec(const std::string& name, const std::string& contr
     return std::move(s.spec);
 }
 }
-void appendRV32IMPhase3Scenarios(std::vector<TestRegistryEntry>& entries) {
+void appendRV32IMPhase3Scenarios(std::vector<circuit::cases::CaseFactory>& entries) {
     const std::vector<std::tuple<std::string,std::string,std::string>> cases{
         {"MultiplyStep","arithmetic.multiply-step.4","MULTIPLY_STEP_ROOT"},{"DivideStep","arithmetic.divide-step.4","DIVIDE_STEP_ROOT"},
         {"MultiplierWidth32","arithmetic.iterative.multiplier.32","MULTIPLIER_W32_ROOT"},{"DividerWidth32","arithmetic.iterative.divider.32","DIVIDER_W32_ROOT"},{"MulDivUnitWidth32","arithmetic.iterative.mul-div.32","MULDIV_W32_ROOT"},
@@ -349,11 +349,6 @@ void appendRV32IMPhase3Scenarios(std::vector<TestRegistryEntry>& entries) {
         {"FramebufferDisplay","device.framebuffer","FRAMEBUFFER_DISPLAY_ROOT"}};
     for (const auto& [base,contract,instance] : cases) {
         auto name=base+"ScenarioTest";
-        const bool combinational=contract.starts_with("arithmetic.multiply-step.")||contract.starts_with("arithmetic.divide-step.")||
-            contract=="rv32im.decode-control"||contract=="rv32im.pipeline.coordinator";
-        const auto kind=contract=="rv32im.core.educational-five-stage"?RegisteredTestKind::Program:
-            combinational?RegisteredTestKind::TruthTable:RegisteredTestKind::Sequential;
-        entries.push_back({name,base+"Test",kind,{contract},"contract",{"simulation","phase3-scenario"},
-            [name,contract,instance]{return std::make_unique<ComponentScenarioTest>(recordedSpec(name,contract,instance),"contract",rv32imInspectionProfile());},true});
+        entries.push_back({name, [name,contract,instance]{return std::make_unique<ComponentScenarioTest>(recordedSpec(name,contract,instance),"contract",rv32imInspectionProfile());}});
     }
 }

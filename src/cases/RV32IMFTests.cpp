@@ -9,7 +9,7 @@
 // hand-written cases where a float instruction must be discarded (behind a
 // taken branch, behind an illegal instruction, and while running when an
 // older load faults); and the compiled programs of tests/fixtures/rv32f.
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "harness/TestHelpers.hpp"
 #include "cases/AcceleratorTests.hpp"
 #include "harness/ComponentTestModel.hpp"
@@ -601,44 +601,37 @@ const Core M_CORE_MACHINE{"RV32IM (array multiplier, overlapped fetch)", &circui
                           {{"multiplier", "array"}, {"overlapped_fetch", "1"}}, false};
 } // namespace
 
-void appendRV32IMFTests(std::vector<TestRegistryEntry>& entries) {
-    const auto add = [&](std::string name, std::function<void()> check, std::vector<std::string> labels) {
-        entries.push_back({name, name, RegisteredTestKind::Integration, {}, {}, std::move(labels),
-            [name, check] { return std::make_unique<CheckCase>(name, check); }, false});
+void appendRV32IMFTests(std::vector<circuit::cases::CaseFactory>& entries) {
+    const auto add = [&](std::string name, std::function<void()> check) {
+        entries.push_back({name, [name, check] { return std::make_unique<CheckCase>(name, check); }});
     };
-    add("RV32FInstructionOracleTest", oracle, {"simulation", "rv32f"});
-    entries.push_back({"FloatRegisterFileScenarioTest", "RV32IMFCoreTest", RegisteredTestKind::Sequential, {"rv32f.register-file"}, "contract",
-        {"simulation", "rv32f"},
-        [] { return std::make_unique<circuit::test::ComponentScenarioTest>(registerFileScenario(), "contract", circuit::strictAllStructural()); },
-        true});
-    entries.push_back({"RV32IMFFiveStageCoreScenarioTest", "RV32IMFCoreTest", RegisteredTestKind::Program, {"rv32imf.core.educational-five-stage"},
-        "contract", {"simulation", "rv32f"},
-        [] { return std::make_unique<circuit::test::ComponentScenarioTest>(coreScenario(), "contract", circuit::accelerator::test::compactProfile()); },
-        true});
+    add("RV32FInstructionOracleTest", oracle);
+    entries.push_back({"FloatRegisterFileScenarioTest", [] { return std::make_unique<circuit::test::ComponentScenarioTest>(registerFileScenario(), "contract", circuit::strictAllStructural()); }});
+    entries.push_back({"RV32IMFFiveStageCoreScenarioTest", [] { return std::make_unique<circuit::test::ComponentScenarioTest>(coreScenario(), "contract", circuit::accelerator::test::compactProfile()); }});
     add("RV32IMFCoreTest", [] {
         Program p{"RV32F program", program(), nullptr, {{0x200, bits(1.5f)}, {0x204, bits(2.25f)}}};
         p.expect_stall = true;
         run(p, F_CORE, 1, 4000);
         run(p, Core{"RV32IMF (array multiplier)", &circuit::families::RV32IMFFiveStageCore, true, {{"multiplier", "array"}}, true}, 2, 4000);
-    }, {"simulation", "rv32f"});
+    });
     add("RV32IMFRandomProgramTest", [] {
         for (uint32_t seed = 1; seed <= 24; ++seed)
             run(randomProgram(seed, true, 160), seed % 2 ? F_CORE : F_CORE_MACHINE, seed, 20000);
-    }, {"simulation", "rv32f"});
+    });
     add("RV32IMFDiscardTest", [] {
         // Only with overlapped fetch can fdiv follow the load with no gap
         // (without it a fetch takes two cycles), so the busy cancel needs it.
         for (const auto& p : discardCases())
             for (uint32_t seed : {1u, 2u, 3u}) run(p, seed == 2 || p.expect_cancel ? F_CORE_MACHINE : F_CORE, seed, 2000);
-    }, {"simulation", "rv32f"});
+    });
     add("RV32IMFCompiledProgramTest", [] {
         for (const char* name : {"fkernels", "fsort", "fconvert", "fflags", "imuldiv"}) run(compiled(name), F_CORE, 7, 200000);
         run(compiled("fkernels"), F_CORE_MACHINE, 8, 200000);
-    }, {"simulation", "rv32f"});
+    });
     add("RV32IMMachineCoreProgramTest", [] {
         run(compiled("imuldiv"), M_CORE_MACHINE, 3, 200000);
         for (uint32_t seed = 101; seed <= 108; ++seed) run(randomProgram(seed, false, 160), M_CORE_MACHINE, seed, 20000);
-    }, {"simulation", "rv32im"});
+    });
     add("RV32IMFGateLevelTest", [] {
         Program p{"RV32F program", program(), nullptr, {{0x200, bits(1.5f)}, {0x204, bits(2.25f)}}};
         p.expect_stall = true;
@@ -648,6 +641,6 @@ void appendRV32IMFTests(std::vector<TestRegistryEntry>& entries) {
         run(p, gates, 4, 4000);
         run(randomProgram(1, true, 160), gates, 1, 20000);
         for (const auto& d : discardCases()) run(d, gates_machine, 5, 2000);
-    }, {"simulation", "rv32f", "slow"});
+    });
 }
 } // namespace circuit::rv32f_test

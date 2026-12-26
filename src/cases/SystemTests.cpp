@@ -485,24 +485,22 @@ public:
 };
 } // namespace
 
-void appendSystemTests(std::vector<TestRegistryEntry>& entries) {
-    const auto add = [&](const std::string& name, std::vector<std::string> contracts, std::function<void()> check) {
-        entries.push_back({name, name, RegisteredTestKind::Integration, std::move(contracts), {}, {"simulation", "system", "device"},
-                           [name, check] { return std::make_unique<Check>(name, check); }, false});
+void appendSystemTests(std::vector<circuit::cases::CaseFactory>& entries) {
+    const auto add = [&](const std::string& name, std::function<void()> check) {
+        entries.push_back({name, [name, check] { return std::make_unique<Check>(name, check); }});
     };
-    add("SystemDescriptionTest", {}, descriptionChecks);
-    add("BusInterconnectTest", {"bus.interconnect.32"}, busChecks);
-    add("LedPanelTest", {"device.leds"}, ledChecks);
-    add("BusPortCheckerTest", {"bus.port-checker.32"}, checkerChecks);
-    add("GuestHeaderContentTest", {}, headerChecks);
+    add("SystemDescriptionTest", descriptionChecks);
+    add("BusInterconnectTest", busChecks);
+    add("LedPanelTest", ledChecks);
+    add("BusPortCheckerTest", checkerChecks);
+    add("GuestHeaderContentTest", headerChecks);
     const auto profile = circuit::test::rv32imInspectionProfile();
-    for (const auto& [name, owner, contract, make] : std::vector<std::tuple<std::string, std::string, std::string, ComponentTestSpec (*)()>>{
-             {"BusRouterScenarioTest", "BusRouterScenarioTest", "bus.router.32", routerSpec},
-             {"BusBridgeScenarioTest", "BusBridgeScenarioTest", "bus.bridge.32", bridgeSpec},
-             {"MemorySubsystemScenarioTest", "MemorySubsystemScenarioTest", "memory.subsystem.32", memorySpec},
-             {"LedPanelScenarioTest", "LedPanelTest", "device.leds", ledSpec},
-             {"BusInterconnectScenarioTest", "BusInterconnectTest", "bus.interconnect.32", busSpec},
-             {"BusPortCheckerScenarioTest", "BusPortCheckerTest", "bus.port-checker.32", checkerSpec}})
-        entries.push_back({name, owner, RegisteredTestKind::Sequential, {contract}, "contract", {"simulation", "system-scenario"},
-                           [make, profile] { return std::make_unique<circuit::test::ComponentScenarioTest>(make(), "contract", profile); }, true});
+    for (const auto& [name, make] : std::vector<std::pair<std::string, ComponentTestSpec (*)()>>{
+             {"BusRouterScenarioTest", routerSpec},
+             {"BusBridgeScenarioTest", bridgeSpec},
+             {"MemorySubsystemScenarioTest", memorySpec},
+             {"LedPanelScenarioTest", ledSpec},
+             {"BusInterconnectScenarioTest", busSpec},
+             {"BusPortCheckerScenarioTest", checkerSpec}})
+        entries.push_back({name, [make, profile] { return std::make_unique<circuit::test::ComponentScenarioTest>(make(), "contract", profile); }});
 }

@@ -418,9 +418,8 @@ void tensorUnitCheck(const std::string& level, unsigned steps) {
               << " edges after START\n";
 }
 
-void appendGpuMemoryTests(std::vector<TestRegistryEntry>& entries) {
-    entries.push_back({"GpuSharedMemoryTest", "GpuSharedMemoryTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] {
+void appendGpuMemoryTests(std::vector<circuit::cases::CaseFactory>& entries) {
+    entries.push_back({"GpuSharedMemoryTest", [] {
             return std::make_unique<MemoryCheck>("GpuSharedMemoryTest", [] {
                 sharedMemoryCheck(4, 1, "gates", 40);
                 sharedMemoryCheck(4, 1, "compact", 200);
@@ -428,25 +427,20 @@ void appendGpuMemoryTests(std::vector<TestRegistryEntry>& entries) {
                 sharedMemoryCheck(8, 1, "block", 200);
                 sharedMemoryCheck(8, 2, "compact", 200);
             });
-        },
-        false});
-    entries.push_back({"GpuSfuTest", "GpuSfuTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] {
+        }});
+    entries.push_back({"GpuSfuTest", [] {
             return std::make_unique<MemoryCheck>("GpuSfuTest", [] {
                 sfuCheck("gates", 300);
                 sfuCheck("compact", 3000);
                 sfuCheck("block", 600);
             });
-        },
-        false});
-    entries.push_back({"GpuL1Test", "GpuL1Test", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] {
+        }});
+    entries.push_back({"GpuL1Test", [] {
             return std::make_unique<MemoryCheck>("GpuL1Test", [] {
                 l1Check("compact", 600);
                 l1Check("block", 300);
             });
-        },
-        false});
+        }});
 }
 
 } // namespace circuit::gpu_test

@@ -81,7 +81,7 @@ class VisualizerScenarioCatalogTest(unittest.TestCase):
         descriptors = backend.get_registered_test_descriptors()
         visible = set(server.visualizable_test_names())
         for name in ('SimulatorAdvanceAndRecordTest', 'SimulatorUnwiredOutputPinHistoryTest',
-                     'RV32IALUSliceTest', 'ALUWidthContractTest', 'WidthComponentsTest'):
+                     'RV32IALUSliceTest', 'ALUWidthContractTest', 'WireTemplateTest'):
             self.assertIn(name, backend.get_registered_test_names())
             self.assertNotIn(name, visible)
         for name in ('Memory64Kx32Test', 'MemoryBusAdapter32Test', 'Memory4x32Test',

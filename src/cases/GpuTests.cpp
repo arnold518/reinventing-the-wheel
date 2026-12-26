@@ -1158,100 +1158,71 @@ void smMemoryTable() {
     }
 }
 
-void appendGpuTests(std::vector<TestRegistryEntry>& entries) {
-    entries.push_back({"GpuIntegerLaneTest", "GpuIntegerLaneTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] { return std::make_unique<CheckCase>("GpuIntegerLaneTest", [] { integerLaneSweep(60); }); }, false});
-    entries.push_back({"GpuIntegerLaneScenarioTest", "GpuIntegerLaneTest", RegisteredTestKind::TruthTable,
-        {std::string(families::gpuIntegerLane().id())}, "contract", {"simulation", "gpu-scenario"},
-        [] { return std::make_unique<circuit::test::ComponentScenarioTest>(integerLaneScenario(), "contract", circuit::strictAllStructural()); },
-        true});
-    entries.push_back({"GpuFloatLaneTest", "GpuFloatLaneTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] { return std::make_unique<CheckCase>("GpuFloatLaneTest", [] { floatLaneSweep(400); }); }, false});
-    entries.push_back({"GpuFloatLaneScenarioTest", "GpuFloatLaneTest", RegisteredTestKind::Sequential,
-        {std::string(families::gpuFloatLane().id())}, "contract", {"simulation", "gpu-scenario"},
-        [] { return std::make_unique<circuit::test::ComponentScenarioTest>(floatLaneScenario(), "contract", circuit::strictAllStructural()); },
-        true});
-    entries.push_back({"GpuSlowUnitTest", "GpuSlowUnitTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] { return std::make_unique<CheckCase>("GpuSlowUnitTest", [] { slowUnitSweep(150); }); }, false});
-    entries.push_back({"GpuSlowUnitScenarioTest", "GpuSlowUnitTest", RegisteredTestKind::Sequential,
-        {std::string(families::gpuSlowUnit().id())}, "contract", {"simulation", "gpu-scenario"},
-        [] { return std::make_unique<circuit::test::ComponentScenarioTest>(slowUnitScenario(), "contract", circuit::strictAllStructural()); },
-        true});
-    entries.push_back({"GpuSimtCoreTest", "GpuSimtCoreTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] {
+void appendGpuTests(std::vector<circuit::cases::CaseFactory>& entries) {
+    entries.push_back({"GpuIntegerLaneTest", [] { return std::make_unique<CheckCase>("GpuIntegerLaneTest", [] { integerLaneSweep(60); }); }});
+    entries.push_back({"GpuIntegerLaneScenarioTest", [] { return std::make_unique<circuit::test::ComponentScenarioTest>(integerLaneScenario(), "contract", circuit::strictAllStructural()); }});
+    entries.push_back({"GpuFloatLaneTest", [] { return std::make_unique<CheckCase>("GpuFloatLaneTest", [] { floatLaneSweep(400); }); }});
+    entries.push_back({"GpuFloatLaneScenarioTest", [] { return std::make_unique<circuit::test::ComponentScenarioTest>(floatLaneScenario(), "contract", circuit::strictAllStructural()); }});
+    entries.push_back({"GpuSlowUnitTest", [] { return std::make_unique<CheckCase>("GpuSlowUnitTest", [] { slowUnitSweep(150); }); }});
+    entries.push_back({"GpuSlowUnitScenarioTest", [] { return std::make_unique<circuit::test::ComponentScenarioTest>(slowUnitScenario(), "contract", circuit::strictAllStructural()); }});
+    entries.push_back({"GpuSimtCoreTest", [] {
             return std::make_unique<CheckCase>("GpuSimtCoreTest", [] {
                 coreKernels(4, 2, 16, "compact", stageEightKernels(false));
                 coreKernels(4, 2, 16, "block", stageEightKernels(false));
                 coreKernels(8, 4, 32, "compact", stageEightKernels(false));
             });
-        },
-        false});
+        }});
     // The same check on the gate-level core: the two small kernels (about 25
     // minutes; label "slow").
-    entries.push_back({"GpuSimtCoreGateLevelTest", "GpuSimtCoreGateLevelTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] {
+    entries.push_back({"GpuSimtCoreGateLevelTest", [] {
             return std::make_unique<CheckCase>("GpuSimtCoreGateLevelTest", [] {
                 coreKernels(4, 2, 16, "gates", stageEightKernels(true));
             });
-        },
-        false});
-    entries.push_back({"GpuSimtCoreScenarioTest", "GpuSimtCoreTest", RegisteredTestKind::Program,
-        {std::string(families::gpuSimtCore(4, 2, 16).id())}, "contract", {"simulation", "gpu-scenario"},
+        }});
+    entries.push_back({"GpuSimtCoreScenarioTest",
         // At Block, the scenario's own fidelity: at gates the recorded history of
         // about 175,000 parts is more than 3.2 GB (GpuSimtCoreGateLevelTest
         // checks the gates, without history).
         [] {
             return std::make_unique<circuit::test::ComponentScenarioTest>(coreScenario(), "contract",
                                                                          circuit::fidelityPreset("block", builtinComponentCatalog()));
-        },
-        true});
+        }});
     // Stage 9: several warps on one sub-partition.
-    entries.push_back({"GpuSubPartitionTest", "GpuSubPartitionTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] {
+    entries.push_back({"GpuSubPartitionTest", [] {
             return std::make_unique<CheckCase>("GpuSubPartitionTest", [] {
                 registerRule(families::gpuSubPartition(4, 4, 2, 16, 4), "block");
                 subPartitionKernels(4, 4, 2, 16, 4, "compact", false);
                 subPartitionKernels(4, 4, 2, 16, 4, "block", false);
                 subPartitionKernels(8, 8, 4, 32, 16, "compact", false);
             });
-        },
-        false});
+        }});
     // Stage 11: the tensor unit, alone and in a 32-thread sub-partition.
-    entries.push_back({"GpuTensorTest", "GpuTensorTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] {
+    entries.push_back({"GpuTensorTest", [] {
             return std::make_unique<CheckCase>("GpuTensorTest", [] {
                 tensorUnitCheck("compact", 200);
                 tensorUnitCheck("block", 100);
                 tensorKernels("compact", 32);
                 tensorSmKernels("compact");
             });
-        },
-        false});
+        }});
     // Stage 10: the SM with one sub-partition, its shared memory and its L1.
-    entries.push_back({"GpuSmTest", "GpuSmTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] {
+    entries.push_back({"GpuSmTest", [] {
             return std::make_unique<CheckCase>("GpuSmTest", [] {
                 smKernels(1, 4, 4, 2, 16, 4, 1, "compact");
                 smKernels(1, 4, 4, 2, 16, 4, 1, "block");
                 smKernels(1, 8, 8, 4, 32, 16, 1, "compact");
             });
-        },
-        false});
+        }});
     // Stage 11: the full SM (four sub-partitions; label "slow").
-    entries.push_back({"GpuFullSmTest", "GpuFullSmTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] { return std::make_unique<CheckCase>("GpuFullSmTest", [] { smKernels(4, 8, 8, 4, 32, 16, 2, "compact"); }); }, false});
+    entries.push_back({"GpuFullSmTest", [] { return std::make_unique<CheckCase>("GpuFullSmTest", [] { smKernels(4, 8, 8, 4, 32, 16, 2, "compact"); }); }});
     // Stage 10's measurement (label "slow"): the L1 and shared memory on memory-heavy kernels.
-    entries.push_back({"GpuSmMemoryTest", "GpuSmMemoryTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] { return std::make_unique<CheckCase>("GpuSmMemoryTest", [] { smMemoryTable(); }); }, false});
+    entries.push_back({"GpuSmMemoryTest", [] { return std::make_unique<CheckCase>("GpuSmMemoryTest", [] { smMemoryTable(); }); }});
     // Stage 9's measurement (label "slow"): cycles against warps per block and memory latency.
-    entries.push_back({"GpuLatencyHidingTest", "GpuLatencyHidingTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] { return std::make_unique<CheckCase>("GpuLatencyHidingTest", [] { latencyHidingTable(); }); }, false});
+    entries.push_back({"GpuLatencyHidingTest", [] { return std::make_unique<CheckCase>("GpuLatencyHidingTest", [] { latencyHidingTable(); }); }});
     // Volta's warp: 32 threads on 16 lanes, compact children.
-    entries.push_back({"GpuSimtCoreW32Test", "GpuSimtCoreW32Test", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] {
+    entries.push_back({"GpuSimtCoreW32Test", [] {
             return std::make_unique<CheckCase>("GpuSimtCoreW32Test", [] { coreKernels(32, 16, 32, "compact", stageEightKernels(false)); });
-        },
-        false});
+        }});
 }
 
 } // namespace circuit::gpu_test

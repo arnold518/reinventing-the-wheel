@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 PROBE = sys.argv[1] if len(sys.argv) > 1 else str(Path.home() / "build/reinventing-the-wheel/release/tests/VisualizerSessionProbe")
 COMPILER = sys.argv[2] if len(sys.argv) > 2 else "c++"
-LIBRARY = sys.argv[3] if len(sys.argv) > 3 else str(Path.home() / "build/reinventing-the-wheel/release/libcircuit_core.a")
+LIBRARIES = sys.argv[3:] or [str(Path.home() / "build/reinventing-the-wheel/release" / n) for n in ("libcircuit_cases.a", "libcircuit_core.a")]
 sys.path.insert(0, str(ROOT / "tools"))
 from mkdocs_examples import render_table
 
@@ -66,9 +66,9 @@ for number, (slug, stage) in enumerate((*STAGES, ("core", "Core")), 1):
         print(f"{name}: all pins, both fidelities, {len(examples['rows'])} rows verified", flush=True)
 
 harness = r'''
-#include "tests/TestRegistry.hpp"
-#include "tests/ComponentTestModel.hpp"
-#include "tests/RV32IProgramCases.hpp"
+#include "cases/CaseRegistry.hpp"
+#include "harness/ComponentTestModel.hpp"
+#include "workloads/RV32IProgramCases.hpp"
 #include <iostream>
 #include <map>
 #include <stdexcept>
@@ -83,7 +83,7 @@ uint32_t number(const circuit::test::LogicVector& bits) {
     return n;
 }
 template<class Factory> void replay(const std::string& name,Factory factory) {
-    auto test=createTestByName(name);
+    auto test=circuit::cases::create(name);
     const auto& spec=dynamic_cast<circuit::test::ComponentScenarioTest&>(*test).getSpec();
     size_t count=0;
     for(const auto& scenario:spec.scenarios) {
@@ -181,6 +181,6 @@ with tempfile.TemporaryDirectory(prefix="ritw-single-cycle-doc-") as temp:
     source, binary = Path(temp) / "examples.cpp", Path(temp) / "examples"
     source.write_text("\n\n".join(snippets) + harness)
     subprocess.run([COMPILER, "-std=c++20", "-O0", "-I" + str(ROOT / "include"),
-                    str(source), LIBRARY, "-pthread", "-o", str(binary)], check=True, timeout=120)
+                    str(source), *LIBRARIES, "-pthread", "-o", str(binary)], check=True, timeout=120)
     subprocess.run([str(binary)], check=True, timeout=120)
 print("All seven 4.4 references and their C++ examples checked.")

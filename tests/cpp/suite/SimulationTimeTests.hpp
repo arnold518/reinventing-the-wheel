@@ -2,5 +2,5 @@
 
 #include <vector>
 
-struct TestRegistryEntry;
-void appendSimulationTimeTests(std::vector<TestRegistryEntry>& entries);
+namespace circuit::cases { struct CaseFactory; }
+void appendSimulationTimeTests(std::vector<circuit::cases::CaseFactory>& entries);

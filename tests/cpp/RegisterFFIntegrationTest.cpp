@@ -1,7 +1,7 @@
 #include "cases/MemoryComponentTests.hpp"
 #include "modules/storage/Register.hpp"
 #include "components/Component.tpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include <functional>
 #include <iostream>
 
@@ -54,7 +54,7 @@ int main() {
         for (bool pipeline : {false, true}) for (const std::string number : {"03", "05", "07"})
           for (const std::string& mode : (number == "03" ? std::vector<std::string>{"behavioral", "cells"}
                                                        : std::vector<std::string>{"behavioral"})) {
-            auto test = createTestByName(std::string(pipeline ? "RV32IFiveStageCoreProgramTest/program-"
+            auto test = circuit::cases::create(std::string(pipeline ? "RV32IFiveStageCoreProgramTest/program-"
                                                              : "RV32ISingleCycleSystemTest/program-") + number);
             test->setBuildProfile(withProfileOverrides(test->getBuildProfile(), {
                 preferFidelity(mode == "behavioral" ? Fidelity::Behavioral : Fidelity::Structural,

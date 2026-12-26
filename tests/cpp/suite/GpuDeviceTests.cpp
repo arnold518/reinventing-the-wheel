@@ -218,11 +218,9 @@ void deviceSizes() {
 
 } // namespace
 
-void appendGpuDeviceTests(std::vector<TestRegistryEntry>& entries) {
-    entries.push_back({"GpuDeviceTest", "GpuDeviceTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] { return std::make_unique<DeviceCheck>("GpuDeviceTest", [] { devicePrograms(); }); }, false});
-    entries.push_back({"GpuDeviceSizesTest", "GpuDeviceSizesTest", RegisteredTestKind::Integration, {}, {}, {"simulation", "gpu"},
-        [] { return std::make_unique<DeviceCheck>("GpuDeviceSizesTest", [] { deviceSizes(); }); }, false});
+void appendGpuDeviceTests(std::vector<circuit::cases::CaseFactory>& entries) {
+    entries.push_back({"GpuDeviceTest", [] { return std::make_unique<DeviceCheck>("GpuDeviceTest", [] { devicePrograms(); }); }});
+    entries.push_back({"GpuDeviceSizesTest", [] { return std::make_unique<DeviceCheck>("GpuDeviceSizesTest", [] { deviceSizes(); }); }});
 }
 
 } // namespace circuit::gpu_test

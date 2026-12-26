@@ -13,17 +13,16 @@
 #include "suite/RV32IInstructionOracleTests.hpp"
 #include "suite/RV32IMPhase3Tests.hpp"
 #include "suite/SimulationTimeTests.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "suite/RV32IInstructionLockstepTests.hpp"
 
 namespace {
 template<typename Check>
-void add(std::vector<TestRegistryEntry>& entries, const std::string& name) {
-    entries.push_back({name, name, RegisteredTestKind::Infrastructure, {}, {}, {"simulation"},
-                       [] { return std::make_unique<Check>(); }});
+void add(std::vector<circuit::cases::CaseFactory>& entries, const std::string& name) {
+    entries.push_back({name, [] { return std::make_unique<Check>(); }});
 }
 
-void appendSuite(std::vector<TestRegistryEntry>& entries) {
+void appendSuite(std::vector<circuit::cases::CaseFactory>& entries) {
     add<BuildProfileTest>(entries, "BuildProfileTest");
     add<ComponentCatalogSelectionTest>(entries, "ComponentCatalogSelectionTest");
     add<BuiltinComponentCatalogInventoryTest>(entries, "BuiltinComponentCatalogInventoryTest");

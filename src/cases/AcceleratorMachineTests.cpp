@@ -2,7 +2,7 @@
 // report pages against host references, and the recorded machine scenario.
 #include "cases/AcceleratorTests.hpp"
 #include "workloads/AcceleratorWorkloads.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "harness/TestHelpers.hpp"
 #include "runtime/AcceleratorGuest.hpp"
 #include "system/ComputerSystem.hpp"
@@ -316,15 +316,12 @@ public:
 };
 } // namespace
 
-void appendMachineTests(std::vector<TestRegistryEntry>& entries) {
-    entries.push_back({"PipelinedBusTest", "PipelinedBusTest", RegisteredTestKind::Integration, {}, {},
-        {"simulation", "accelerator"}, [] { return std::make_unique<CheckCase>("PipelinedBusTest", pipelinedBus); }, false});
-    entries.push_back({"AcceleratorMachineTest", "AcceleratorMachineTest", RegisteredTestKind::Integration, {}, {},
-        {"simulation", "accelerator", "slow"}, [] { return std::make_unique<CheckCase>("AcceleratorMachineTest", machine); }, false});
+void appendMachineTests(std::vector<circuit::cases::CaseFactory>& entries) {
+    entries.push_back({"PipelinedBusTest", [] { return std::make_unique<CheckCase>("PipelinedBusTest", pipelinedBus); }});
+    entries.push_back({"AcceleratorMachineTest", [] { return std::make_unique<CheckCase>("AcceleratorMachineTest", machine); }});
     // A scenario of the machine's one logical test. It names no contract:
     // system.computer belongs to ComputerSystemTest, and a contract has one owner.
-    entries.push_back({"AcceleratorMachineScenarioTest", "AcceleratorMachineTest", RegisteredTestKind::Program, {}, "accelerator-demo",
-        {"simulation", "accelerator", "system-scenario"}, [] { return std::make_unique<MachineScenario>(); }, true});
+    entries.push_back({"AcceleratorMachineScenarioTest", [] { return std::make_unique<MachineScenario>(); }});
 }
 
 } // namespace circuit::accelerator::test

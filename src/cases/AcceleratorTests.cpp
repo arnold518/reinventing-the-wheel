@@ -2,7 +2,7 @@
 // requantizer and the systolic array. Each part is checked on its gates and on
 // its compact form against an independent integer reference written here.
 #include "cases/AcceleratorTests.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "harness/TestHelpers.hpp"
 #include "harness/ComponentTestModel.hpp"
 #include "modules/composite/ArrayMultiplier.hpp"
@@ -441,10 +441,9 @@ circuit::test::ComponentTestSpec arrayScenario() {
 }
 } // namespace
 
-void appendStageOneTwo(std::vector<TestRegistryEntry>& entries) {
+void appendStageOneTwo(std::vector<circuit::cases::CaseFactory>& entries) {
     auto add = [&](std::string name, std::function<void()> check) {
-        entries.push_back({name, name, RegisteredTestKind::Integration, {}, {}, {"simulation", "accelerator"},
-            [name, check] { return std::make_unique<CheckCase>(name, check); }, false});
+        entries.push_back({name, [name, check] { return std::make_unique<CheckCase>(name, check); }});
     };
     add("ArrayMultiplierTest", arrayMultiplier);
     add("ArrayMulDivUnitTest", arrayMulDiv);
@@ -452,23 +451,22 @@ void appendStageOneTwo(std::vector<TestRegistryEntry>& entries) {
     add("RequantizerTest", requantizer);
     add("SystolicArrayTest", systolicArrays);
     // A recorded scenario belongs to its component's one logical test.
-    struct Recorded { std::string name, logical, contract; std::function<circuit::test::ComponentTestSpec()> spec; RegisteredTestKind kind; };
+    struct Recorded { std::string name; std::function<circuit::test::ComponentTestSpec()> spec; };
     for (const auto& r : std::vector<Recorded>{
-             {"ArrayMultiplierWidth4ScenarioTest", "ArrayMultiplierTest", "arithmetic.array-multiplier.4", multiplierScenario, RegisteredTestKind::TruthTable},
-             {"ArrayMulDivUnitWidth4ScenarioTest", "ArrayMulDivUnitTest", "arithmetic.array-mul-div.4", mulDivScenario, RegisteredTestKind::Sequential},
-             {"MacCellScenarioTest", "MacCellTest", "accelerator.mac-cell", macScenario, RegisteredTestKind::Sequential},
-             {"RequantizerScenarioTest", "RequantizerTest", "accelerator.requantize", requantizeScenario, RegisteredTestKind::TruthTable},
-             {"RequantizerPipelinedScenarioTest", "RequantizerTest", "accelerator.requantize-pipelined", pipelinedRequantizeScenario, RegisteredTestKind::Sequential},
-             {"SystolicArrayWidth2ScenarioTest", "SystolicArrayTest", "accelerator.systolic-array.2", arrayScenario, RegisteredTestKind::Sequential}}) {
+             {"ArrayMultiplierWidth4ScenarioTest", multiplierScenario},
+             {"ArrayMulDivUnitWidth4ScenarioTest", mulDivScenario},
+             {"MacCellScenarioTest", macScenario},
+             {"RequantizerScenarioTest", requantizeScenario},
+             {"RequantizerPipelinedScenarioTest", pipelinedRequantizeScenario},
+             {"SystolicArrayWidth2ScenarioTest", arrayScenario}}) {
         const auto make = r.spec;
-        entries.push_back({r.name, r.logical, r.kind, {r.contract}, "contract", {"simulation", "accelerator-scenario"},
-            [make] { return std::make_unique<circuit::test::ComponentScenarioTest>(make(), "contract", circuit::strictAllStructural()); }, true});
+        entries.push_back({r.name, [make] { return std::make_unique<circuit::test::ComponentScenarioTest>(make(), "contract", circuit::strictAllStructural()); }});
     }
 }
 
 } // namespace circuit::accelerator::test
 
-void appendAcceleratorTests(std::vector<TestRegistryEntry>& entries) {
+void appendAcceleratorTests(std::vector<circuit::cases::CaseFactory>& entries) {
     circuit::accelerator::test::appendStageOneTwo(entries);
     circuit::accelerator::test::appendDeviceTests(entries);
 }

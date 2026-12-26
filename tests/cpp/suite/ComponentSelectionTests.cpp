@@ -20,7 +20,7 @@
 #include "basic/Wire.hpp"
 #include "simulator/Event.hpp"
 #include "simulator/Simulator.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include <algorithm>
 #include <array>
 #include <set>
@@ -313,12 +313,12 @@ void BuiltinComponentCatalogInventoryTest::verifyResults() {
     require(catalog->frozen(), "Built-in catalog must be immutable before use");
 
     std::set<std::string> registered_types;
-    const auto registered_test_names = getRegisteredTestNames();
+    const auto registered_test_names = circuit::cases::names();
     const std::set<std::string> registered_tests(
         registered_test_names.begin(), registered_test_names.end());
     std::map<std::string, std::set<std::string>>
-        logical_tests_by_contract;
-    for (const auto& test : getTestRegistry()) {
+        logical_tests_by_contract, contracts_by_case;
+    for (const auto& test : circuit::cases::all()) {
         require(
             !test.logical_test_id.empty(),
             "Registered test lacks a logical test ID: "
@@ -327,6 +327,7 @@ void BuiltinComponentCatalogInventoryTest::verifyResults() {
             !test.labels.empty(),
             "Registered test lacks labels: " + test.name);
         for (const auto& contract_id : test.contract_ids) {
+            contracts_by_case[test.name].insert(contract_id);
             logical_tests_by_contract[contract_id].insert(
                 test.logical_test_id);
         }
@@ -354,6 +355,10 @@ void BuiltinComponentCatalogInventoryTest::verifyResults() {
             };
             requireRegisteredEvidence(implementation.evidence.contract_tests,
                                       "contract test");
+            // cases/*.json says which case checks which contract; the catalog agrees.
+            for (const auto& test_id : implementation.evidence.contract_tests)
+                require(contracts_by_case[test_id].contains(contract.id),
+                        "cases/*.json: " + test_id + " does not name the contract " + contract.id);
             requireRegisteredEvidence(implementation.evidence.equivalence_tests,
                                       "equivalence test");
             requireRegisteredEvidence(implementation.evidence.representative_tests,

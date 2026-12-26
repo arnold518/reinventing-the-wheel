@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-struct TestRegistryEntry;
+namespace circuit::cases { struct CaseFactory; }
 namespace circuit::runtime { struct RecordedGuestResult; struct GuestRunEvent; }
 
 struct GuestScenarioSpec {
@@ -92,4 +92,4 @@ private:
 // The clock a whole computer runs its games at under the active timing
 // profile (§ 5.7): 1000 ticks (unit) or 4.5 ns (embedded, desktop).
 SimulationTime certifiedSystemPeriod();
-void appendGuestScenarioTests(std::vector<TestRegistryEntry>& entries);
+void appendGuestScenarioTests(std::vector<circuit::cases::CaseFactory>& entries);

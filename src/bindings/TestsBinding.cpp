@@ -1,7 +1,7 @@
 #include "Bindings.hpp"
 
 #include "simulator/SimulationTest.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "harness/ComponentTestModel.hpp"
 #include "harness/RV32IProgramRoot.hpp"
 #include "modules/rv32i/RV32ISingleCycleCore.hpp"
@@ -16,7 +16,7 @@
 void bindTests(py::module_& m) {
     m.def("create_layout_topology", [](const std::string& name, const std::map<std::string, std::string>& overrides,
                                        const std::string& fidelity) -> std::shared_ptr<Component> {
-        auto test = createTestByName(name);
+        auto test = circuit::cases::create(name);
         if (!test) throw py::key_error("Unknown simulation test: " + name);
         // The fidelity preset the scenario opens in (a fixed scenario keeps its build).
         if (!fidelity.empty() && test->supportsBuildProfile())
@@ -90,13 +90,13 @@ void bindTests(py::module_& m) {
        "Construct a registered preview hierarchy without running stimuli or recording history.");
     m.def(
         "get_registered_test_names",
-        &getRegisteredTestNames,
+        &circuit::cases::names,
         "Returns test names available through the C++ test registry.");
     m.def(
         "get_registered_test_descriptors",
         [] {
             py::list result;
-            for (const auto& entry : getTestRegistry()) {
+            for (const auto& entry : circuit::cases::all()) {
                 py::dict descriptor;
                 descriptor["name"] = entry.name;
                 descriptor["logical_test_id"] =
@@ -114,7 +114,7 @@ void bindTests(py::module_& m) {
     m.def(
         "create_test_by_name",
         [](const std::string& name) {
-            auto test = createTestByName(name);
+            auto test = circuit::cases::create(name);
             if (!test) {
                 throw py::key_error(
                     "Unknown simulation test: " + name);

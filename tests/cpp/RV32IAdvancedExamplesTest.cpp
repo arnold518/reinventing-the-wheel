@@ -1,5 +1,5 @@
 #include "../../site-docs/rv32i/4.6/examples.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "harness/ComponentTestModel.hpp"
 #include "rv32i/RV32IPrediction.hpp"
 #include <iostream>
@@ -18,7 +18,7 @@ uint32_t number(const circuit::test::LogicVector& bits) {
 U recoveryOutputs(Recovery r) {return {{"MISPREDICT",r.mispredict},{"RESOLVE",r.resolve},{"UPDATE",r.update},{"RECOVERY",r.recovery},{"BRANCH_MISS",r.branch_miss}};}
 Policy policy(const circuit::ParameterMap& p) {return Policy(unsigned(rv32i::predictionConfig(p).policy));}
 template<class Factory> void replay(const std::string& name,Factory factory) {
-    auto test=createTestByName(name);
+    auto test=circuit::cases::create(name);
     const auto& spec=dynamic_cast<circuit::test::ComponentScenarioTest&>(*test).getSpec();size_t count=0;
     for(auto& scenario:spec.scenarios) {
         auto model=factory(scenario.parameters.empty()?spec.parameters:scenario.parameters);U held;

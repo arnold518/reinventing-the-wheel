@@ -4,7 +4,7 @@
 #include "modules/memory/MemoryStorage.hpp"
 #include "rv32i/RV32IInstructionOracle.hpp"
 #include "rv32i/RV32IProgram.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "suite/Suite.hpp"
 #include <algorithm>
 #include <iostream>
@@ -73,7 +73,7 @@ int main() {
                 check(implementation.concrete_type_name.find("MemoryContainer") == std::string::npos,
                       "Container remains a concrete implementation");
                 for (const auto& test : implementation.evidence.contract_tests)
-                    check(bool(createTestByName(test)), "Catalog evidence points to a removed scenario");
+                    check(bool(circuit::cases::create(test)), "Catalog evidence points to a removed scenario");
             }
         }
 

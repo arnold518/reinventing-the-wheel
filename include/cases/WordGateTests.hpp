@@ -13,5 +13,5 @@ protected:
 
 // The recorded example of the word gates (§ 1.3.7): ANDGate<8> on boundary,
 // alternating and four-state words. Logical owner: WordGateSweepTest.
-struct TestRegistryEntry;
-void appendWordGateScenarios(std::vector<TestRegistryEntry>&);
+namespace circuit::cases { struct CaseFactory; }
+void appendWordGateScenarios(std::vector<circuit::cases::CaseFactory>&);

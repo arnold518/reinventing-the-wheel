@@ -9,7 +9,7 @@
 #include "suite/RV32IMPhase3Tests.hpp"
 #include "cases/RV32IMProgramTests.hpp"
 #include "harness/ComponentTestModel.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "modules/rv32im/MulDiv.hpp"
 #include "modules/rv32im/RV32IMCore.hpp"
 #include "rv32im/RV32IMInstruction.hpp"
@@ -713,10 +713,9 @@ public:CheckCase(std::string n,std::function<void()>f):name_(std::move(n)),check
     void verifyResults()override{BasicComponent::resetSetupViolations();check_();require(BasicComponent::setupViolations()==0,"Component check observed setup violations");}
 };
 }
-void appendRV32IMPhase3Tests(std::vector<TestRegistryEntry>&entries) {
+void appendRV32IMPhase3Tests(std::vector<circuit::cases::CaseFactory>&entries) {
     auto add=[&](std::string name,std::function<void()> check){
-        entries.push_back({name,name,RegisteredTestKind::Integration,{}, {},{"simulation","rv32im","phase3"},
-          [name,check]{return std::make_unique<CheckCase>(name,check);},false});
+        entries.push_back({name, [name,check]{return std::make_unique<CheckCase>(name,check);}});
     };
     add("WidthComponentsTest",widthComponents);
     add("MultiplyStepTest",[]{steps(false);});add("DivideStepTest",[]{steps(true);});

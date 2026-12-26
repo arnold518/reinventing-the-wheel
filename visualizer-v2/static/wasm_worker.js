@@ -8,7 +8,6 @@ const DB_NAME = "circuitsim-visualizer-v2";
 const DB_VERSION = 1;
 const LAYOUT_KEY = "layout";
 const PROFILE_KEY = "profiles";
-const NON_VISUALIZABLE = new Set(["WireTemplateTest", "RewireValidationTest"]);
 
 let scenarioCatalog = null;
 let modulePromise = null;
@@ -275,7 +274,7 @@ async function initialize() {
     wasmModule=module;
     bridge = new module.WasmVisualizer();
     descriptors = JSON.parse(bridge.visualizableTestsJson())
-      .filter((item) => item.visualizable && !NON_VISUALIZABLE.has(item.name));
+      .filter((item) => item.visualizable);
     const [layoutResponse, profileResponse, paletteResponse, catalogResponse] = await assetsPromise;
     if (!catalogResponse.ok) throw new Error('Unable to load the scenario catalog');
     scenarioCatalog = await catalogResponse.json();

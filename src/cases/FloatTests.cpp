@@ -1092,10 +1092,9 @@ circuit::test::ComponentTestSpec rounderScenario() {
 }
 } // namespace
 
-void appendFloatTests(std::vector<TestRegistryEntry>& entries) {
+void appendFloatTests(std::vector<circuit::cases::CaseFactory>& entries) {
     const auto add = [&](std::string name, std::function<void()> check) {
-        entries.push_back({name, name, RegisteredTestKind::Integration, {}, {}, {"simulation", "float"},
-            [name, check] { return std::make_unique<CheckCase>(name, check); }, false});
+        entries.push_back({name, [name, check] { return std::make_unique<CheckCase>(name, check); }});
     };
     add("LeadingZeroCounterTest", leadingZeros);
     add("AlignShifterTest", shifters);
@@ -1122,49 +1121,46 @@ void appendFloatTests(std::vector<TestRegistryEntry>& entries) {
     add("FloatToIntTest", [] { toInts(2000); });
     add("IntToFloatTest", [] { fromInts(2000); });
     add("FloatConvertTest", [] { conversions(3000); });
-    struct Recorded { std::string name, logical, contract; std::function<circuit::test::ComponentTestSpec()> spec; };
+    struct Recorded { std::string name; std::function<circuit::test::ComponentTestSpec()> spec; };
     for (const auto& r : std::vector<Recorded>{
-             {"LeadingZeroCounterScenarioTest", "LeadingZeroCounterTest", "float.leading-zeros.14", leadingZeroScenario},
-             {"AlignShifterScenarioTest", "AlignShifterTest", "float.align-shift.13", alignScenario},
-             {"NormalizeShifterScenarioTest", "NormalizeShifterTest", "float.normalize-shift.14", normalizeScenario},
-             {"RounderScenarioTest", "RounderTest", "float.round.11", rounderScenario},
-             {"FloatAdderFp16ScenarioTest", "FloatAdderTest", "float.add.fp16", [] { return adderScenario(fp::FP16); }},
-             {"FloatAdderFp32ScenarioTest", "FloatAdderTest", "float.add.fp32", [] { return adderScenario(fp::FP32); }},
-             {"FloatMultiplierFp16ScenarioTest", "FloatMultiplierTest", "float.multiply.fp16", [] { return multiplierScenario(fp::FP16); }},
-             {"FloatMultiplierFp32ScenarioTest", "FloatMultiplierTest", "float.multiply.fp32", [] { return multiplierScenario(fp::FP32); }},
-             {"FloatFmaFp16ScenarioTest", "FloatFmaTest", "float.fma.fp16", [] { return fmaScenario(fp::FP16); }},
-             {"FloatFmaFp32ScenarioTest", "FloatFmaTest", "float.fma.fp32", [] { return fmaScenario(fp::FP32); }},
-             {"FloatFmaPipelinedFp16ScenarioTest", "FloatFmaPipelinedTest", "float.fma-pipelined.fp16", [] { return pipelinedScenario(fp::FP16); }},
-             {"FloatFmaPipelinedFp32ScenarioTest", "FloatFmaPipelinedTest", "float.fma-pipelined.fp32", [] { return pipelinedScenario(fp::FP32); }},
-             {"FloatDivSqrtFp16ScenarioTest", "FloatDivSqrtTest", "float.div-sqrt.fp16", [] { return divSqrtScenario(fp::FP16); }},
-             {"FloatDivSqrtFp32ScenarioTest", "FloatDivSqrtTest", "float.div-sqrt.fp32", [] { return divSqrtScenario(fp::FP32); }},
-             {"FloatCompareFp16ScenarioTest", "FloatCompareTest", "float.compare.fp16", [] { return compareScenario(fp::FP16); }},
-             {"FloatCompareFp32ScenarioTest", "FloatCompareTest", "float.compare.fp32", [] { return compareScenario(fp::FP32); }},
-             {"FloatClassifyFp16ScenarioTest", "FloatClassifyTest", "float.classify.fp16", [] { return classifyScenario(fp::FP16); }},
-             {"FloatClassifyFp32ScenarioTest", "FloatClassifyTest", "float.classify.fp32", [] { return classifyScenario(fp::FP32); }},
-             {"FloatToIntFp16ScenarioTest", "FloatToIntTest", "float.to-int.fp16", [] { return toIntScenario(fp::FP16); }},
-             {"FloatToIntFp32ScenarioTest", "FloatToIntTest", "float.to-int.fp32", [] { return toIntScenario(fp::FP32); }},
-             {"IntToFloatFp16ScenarioTest", "IntToFloatTest", "float.from-int.fp16", [] { return fromIntScenario(fp::FP16); }},
-             {"IntToFloatFp32ScenarioTest", "IntToFloatTest", "float.from-int.fp32", [] { return fromIntScenario(fp::FP32); }},
-             {"FloatExecuteUnitScenarioTest", "FloatExecuteUnitTest", "float.execute-unit.fp32", executeUnitScenario},
-             {"DotProductUnit2ScenarioTest", "DotProductUnitTest", "tensor.dot-product.2", [] { return dotScenario(2); }},
-             {"DotProductUnit4ScenarioTest", "DotProductUnitTest", "tensor.dot-product.4", [] { return dotScenario(4); }},
-             {"DotProductUnitPipelined2ScenarioTest", "TensorCoreTest", "tensor.dot-product-pipelined.2", [] { return pipelinedDotScenario(2); }},
-             {"DotProductUnitPipelined4ScenarioTest", "TensorCoreTest", "tensor.dot-product-pipelined.4", [] { return pipelinedDotScenario(4); }},
-             {"TensorCore2ScenarioTest", "TensorCoreTest", "tensor.core.2", [] { return tensorScenario(2); }},
-             {"TensorCore4ScenarioTest", "TensorCoreTest", "tensor.core.4", [] { return tensorScenario(4); }},
-             {"FloatConvertWidenScenarioTest", "FloatConvertTest", "float.convert.fp16-to-fp32", [] { return convertScenario(true); }},
-             {"FloatConvertNarrowScenarioTest", "FloatConvertTest", "float.convert.fp32-to-fp16", [] { return convertScenario(false); }}}) {
+             {"LeadingZeroCounterScenarioTest", leadingZeroScenario},
+             {"AlignShifterScenarioTest", alignScenario},
+             {"NormalizeShifterScenarioTest", normalizeScenario},
+             {"RounderScenarioTest", rounderScenario},
+             {"FloatAdderFp16ScenarioTest", [] { return adderScenario(fp::FP16); }},
+             {"FloatAdderFp32ScenarioTest", [] { return adderScenario(fp::FP32); }},
+             {"FloatMultiplierFp16ScenarioTest", [] { return multiplierScenario(fp::FP16); }},
+             {"FloatMultiplierFp32ScenarioTest", [] { return multiplierScenario(fp::FP32); }},
+             {"FloatFmaFp16ScenarioTest", [] { return fmaScenario(fp::FP16); }},
+             {"FloatFmaFp32ScenarioTest", [] { return fmaScenario(fp::FP32); }},
+             {"FloatFmaPipelinedFp16ScenarioTest", [] { return pipelinedScenario(fp::FP16); }},
+             {"FloatFmaPipelinedFp32ScenarioTest", [] { return pipelinedScenario(fp::FP32); }},
+             {"FloatDivSqrtFp16ScenarioTest", [] { return divSqrtScenario(fp::FP16); }},
+             {"FloatDivSqrtFp32ScenarioTest", [] { return divSqrtScenario(fp::FP32); }},
+             {"FloatCompareFp16ScenarioTest", [] { return compareScenario(fp::FP16); }},
+             {"FloatCompareFp32ScenarioTest", [] { return compareScenario(fp::FP32); }},
+             {"FloatClassifyFp16ScenarioTest", [] { return classifyScenario(fp::FP16); }},
+             {"FloatClassifyFp32ScenarioTest", [] { return classifyScenario(fp::FP32); }},
+             {"FloatToIntFp16ScenarioTest", [] { return toIntScenario(fp::FP16); }},
+             {"FloatToIntFp32ScenarioTest", [] { return toIntScenario(fp::FP32); }},
+             {"IntToFloatFp16ScenarioTest", [] { return fromIntScenario(fp::FP16); }},
+             {"IntToFloatFp32ScenarioTest", [] { return fromIntScenario(fp::FP32); }},
+             {"FloatExecuteUnitScenarioTest", executeUnitScenario},
+             {"DotProductUnit2ScenarioTest", [] { return dotScenario(2); }},
+             {"DotProductUnit4ScenarioTest", [] { return dotScenario(4); }},
+             {"DotProductUnitPipelined2ScenarioTest", [] { return pipelinedDotScenario(2); }},
+             {"DotProductUnitPipelined4ScenarioTest", [] { return pipelinedDotScenario(4); }},
+             {"TensorCore2ScenarioTest", [] { return tensorScenario(2); }},
+             {"TensorCore4ScenarioTest", [] { return tensorScenario(4); }},
+             {"FloatConvertWidenScenarioTest", [] { return convertScenario(true); }},
+             {"FloatConvertNarrowScenarioTest", [] { return convertScenario(false); }}}) {
         // The tensor cores settle many gates per step: a larger event budget.
         const auto make = r.name.find("TensorCore") == std::string::npos ? r.spec : [spec = r.spec] {
             auto s = spec();
             for (auto& scenario : s.scenarios) scenario.limits.max_events_per_action = 50'000'000;
             return s;
         };
-        const auto kind = (r.name.find("Pipelined") != std::string::npos || r.name.find("DivSqrt") != std::string::npos ||
-                           r.name.find("TensorCore") != std::string::npos || r.name.find("ExecuteUnit") != std::string::npos) ? RegisteredTestKind::Sequential : RegisteredTestKind::TruthTable;
-        entries.push_back({r.name, r.logical, kind, {r.contract}, "contract", {"simulation", "float-scenario"},
-            [make] { return std::make_unique<circuit::test::ComponentScenarioTest>(make(), "contract", circuit::strictAllStructural()); }, true});
+        entries.push_back({r.name, [make] { return std::make_unique<circuit::test::ComponentScenarioTest>(make(), "contract", circuit::strictAllStructural()); }});
     }
 }
 

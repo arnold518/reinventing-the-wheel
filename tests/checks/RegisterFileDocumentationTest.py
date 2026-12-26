@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 compiler = sys.argv[1] if len(sys.argv) > 1 else "c++"
-library = sys.argv[2] if len(sys.argv) > 2 else str(Path.home() / "build/reinventing-the-wheel/release/libcircuit_core.a")
+libraries = sys.argv[2:] or [str(Path.home() / "build/reinventing-the-wheel/release" / n) for n in ("libcircuit_cases.a", "libcircuit_core.a")]
 source = (ROOT / "site-docs/rv32i/4.3/register-file.md").read_text()
 assert source.startswith("# § 4.3.2. Register File\n")
 assert '(../../memory/technologies/flip-flop.md)' in source
@@ -27,7 +27,7 @@ assert "| Component | Description | Structural | Behavioral |" in source
 assert "<!-- simulator-examples: rv32i-register-file RegisterFileWidth32Count32Test -->" in source
 assert source.count('class="simulator-embed"') == 1
 harness = r'''
-#include "tests/MemoryComponentTests.hpp"
+#include "cases/MemoryComponentTests.hpp"
 #include <iostream>
 #include <stdexcept>
 using namespace register_file_example;
@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory(prefix="ritw-register-reference-") as directory
     cpp = Path(directory) / "reference.cpp"
     exe = Path(directory) / "reference"
     cpp.write_text(snippet + "\n" + harness)
-    subprocess.run([compiler,"-std=c++20","-O0","-I"+str(ROOT/"include"),str(cpp),library,"-pthread","-o",str(exe)], check=True)
+    subprocess.run([compiler,"-std=c++20","-O0","-I"+str(ROOT/"include"),str(cpp),*libraries,"-pthread","-o",str(exe)], check=True)
     subprocess.run([str(exe)],check=True)
 
 layout = json.loads((ROOT/"visualizer-v2/layout.json").read_text())

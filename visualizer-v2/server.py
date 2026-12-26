@@ -157,10 +157,6 @@ COMPONENT_LAYOUT_DEFAULTS["MulDivUnit<32>"] = {
     "title_bar_ratio": .045, "pin_size_ratio": .025, "boundary_area_ratio": .03,
 }
 CLOCK_PIN_NAMES = {"CLK", "CLOCK"}
-NON_VISUALIZABLE_TESTS = {
-    "WireTemplateTest",
-    "RewireValidationTest",
-}
 PREFERRED_SCENARIO_ALIASES = {
     name: aliases_for(name) for name in circuit_backend.get_registered_test_names()
 }
@@ -1562,7 +1558,6 @@ def visualizable_test_names() -> list[str]:
         for descriptor
         in circuit_backend.get_registered_test_descriptors()
         if descriptor["visualizable"]
-        and descriptor["name"] not in NON_VISUALIZABLE_TESTS
     ]
 
 

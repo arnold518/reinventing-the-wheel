@@ -1,6 +1,6 @@
 #include "cases/WordALUTests.hpp"
 #include "harness/ComponentTestModel.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "cases/ArithmeticSweepTests.hpp"
 #include "cases/RV32IALUTests.hpp"
 #include "modules/composite/ALU.hpp"
@@ -183,26 +183,17 @@ ComponentTestSpec adderSpec(const std::string& name,const circuit::ComponentFami
 }
 }
 
-void appendWordALUTests(std::vector<TestRegistryEntry>& entries) {
-    entries.push_back({"ALUWidthContractTest","ALUWidthContractTest",RegisteredTestKind::Integration,{},
-        {},{"simulation","alu","width"},[]{return std::make_unique<ALUWidthContractTest>();},false});
+void appendWordALUTests(std::vector<circuit::cases::CaseFactory>& entries) {
+    entries.push_back({"ALUWidthContractTest", []{return std::make_unique<ALUWidthContractTest>();}});
     for(auto [name,w]:std::array<std::pair<std::string,size_t>,3>{{{"ALUScenarioTest",16},{"ALUWidth8ScenarioTest",8},{"ALUWidth32ScenarioTest",32}}}) {
-        const std::string contract(circuit::families::alu(w).id());
-        entries.push_back({name,"ALUWidthContractTest",RegisteredTestKind::TruthTable,{contract},"contract",{"simulation","alu","width"},
-            [name,w]{return std::make_unique<ComponentScenarioTest>(aluSpec(name,w),"contract",circuit::strictAllStructural());},true});
+        entries.push_back({name, [name,w]{return std::make_unique<ComponentScenarioTest>(aluSpec(name,w),"contract",circuit::strictAllStructural());}});
     }
     for(auto [name,family]:std::array<std::pair<std::string,const circuit::ComponentFamily*>,2>{{
             {"RippleCarryAdderWidth16Test",&circuit::families::rippleCarryAdder(16)},
             {"ParallelPrefixAdderWidth16Test",&circuit::families::parallelPrefixAdder(16)}}}) {
-        const std::string contract(family->id());
-        entries.push_back({name,"ALUWidthContractTest",RegisteredTestKind::TruthTable,{contract},"contract",{"simulation","alu","width"},
-            [name,family]{return std::make_unique<ComponentScenarioTest>(adderSpec(name,*family),"contract",circuit::strictAllStructural());},true});
+        entries.push_back({name, [name,family]{return std::make_unique<ComponentScenarioTest>(adderSpec(name,*family),"contract",circuit::strictAllStructural());}});
     }
-    // Headless sweeps against independent integer references. Logical
-    // ownership stays with the existing contract tests; the catalog names these
-    // sweeps as verification evidence instead.
-    entries.push_back({"AdderWidthSweepTest","AdderWidthSweepTest",RegisteredTestKind::Integration,{},
-        {},{"simulation","alu","width"},[]{return std::make_unique<AdderWidthSweepTest>();},false});
-    entries.push_back({"RV32IALUSweepTest","RV32IALUSweepTest",RegisteredTestKind::Integration,{},
-        {},{"simulation","alu","rv32i"},[]{return std::make_unique<RV32IALUSweepTest>();},false});
+    // Headless sweeps against independent integer references.
+    entries.push_back({"AdderWidthSweepTest", []{return std::make_unique<AdderWidthSweepTest>();}});
+    entries.push_back({"RV32IALUSweepTest", []{return std::make_unique<RV32IALUSweepTest>();}});
 }

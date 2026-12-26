@@ -1,6 +1,6 @@
 #include "suite/CompactFormEquivalenceTests.hpp"
 #include "harness/SettledSweep.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "harness/ComponentTestModel.hpp"
 #include <algorithm>
 #include "components/selection/GateListCompact.hpp"
@@ -112,7 +112,7 @@ void GateListCompactEquivalenceTest::verifyResults() {
     // contract is built with.
     std::vector<std::pair<std::string, circuit::ParameterMap>> cases;
     for (const auto& contract : circuit::gateListCompactContracts()) cases.push_back({contract, {}});
-    for (const auto& entry : getTestRegistry()) {
+    for (const auto& entry : circuit::cases::all()) {
         if (entry.contract_ids.size() != 1 || !circuit::gateListCompactContracts().contains(entry.contract_ids.front())) continue;
         const auto test = entry.create();
         if (const auto* scenario = dynamic_cast<const circuit::test::ComponentScenarioTest*>(test.get()))

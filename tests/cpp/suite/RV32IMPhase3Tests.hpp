@@ -1,4 +1,4 @@
 #pragma once
 #include <vector>
-struct TestRegistryEntry;
-void appendRV32IMPhase3Tests(std::vector<TestRegistryEntry>&);
+namespace circuit::cases { struct CaseFactory; }
+void appendRV32IMPhase3Tests(std::vector<circuit::cases::CaseFactory>&);

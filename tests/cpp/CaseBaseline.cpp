@@ -15,7 +15,7 @@
 #include "basic/Wire.hpp"
 #include "components/IOComponent.hpp"
 #include "simulator/Simulator.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "suite/Suite.hpp"
 #include <fstream>
 #include <iomanip>
@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: CaseBaseline NAME OUTPUT.json\n";
         return 2;
     }
-    const auto test = createTestByName(argv[1]);
+    const auto test = circuit::cases::create(argv[1]);
     if (!test) {
         std::cerr << "Unknown test: " << argv[1] << '\n';
         return 2;

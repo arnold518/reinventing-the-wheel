@@ -267,7 +267,7 @@ set(CASE_SOURCES
     src/cases/RV32IBaselinePipelineTests.cpp
     src/workloads/RV32IProgramCases.cpp
     src/cases/MemoryComponentTests.cpp
-    src/cases/TestRegistry.cpp
+    src/cases/CaseRegistry.cpp
     src/harness/Rig.cpp
     src/harness/GpuUnitRun.cpp
     src/harness/RV32ISystemAnswerSheetRun.cpp
@@ -399,7 +399,14 @@ configure_file(${PROJECT_BINARY_DIR}/generated/AcceleratorPrograms.generated.hpp
                ${PROJECT_BINARY_DIR}/generated/AcceleratorPrograms.generated.hpp COPYONLY)
 
 add_library(circuit_core STATIC ${CORE_SOURCES})
-add_library(circuit_cases STATIC ${CASE_SOURCES})
+# The table of case definitions compiled into the registry.
+file(GLOB CASE_DEFINITIONS CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/cases/*.json)
+add_custom_command(OUTPUT ${PROJECT_BINARY_DIR}/generated/CaseDefinitions.inc
+    COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/cases.py cpp ${PROJECT_BINARY_DIR}/generated/CaseDefinitions.inc
+    COMMAND ${CMAKE_COMMAND} -E touch ${PROJECT_BINARY_DIR}/generated/CaseDefinitions.inc
+    DEPENDS ${CASE_DEFINITIONS} ${PROJECT_SOURCE_DIR}/tools/cases.py)
+add_library(circuit_cases STATIC ${CASE_SOURCES} ${PROJECT_BINARY_DIR}/generated/CaseDefinitions.inc)
+target_include_directories(circuit_cases PRIVATE ${PROJECT_BINARY_DIR}/generated)
 target_link_libraries(circuit_cases PUBLIC circuit_core)
 # Only test programs link this one, so nothing else pays for building it.
 add_library(circuit_tests STATIC EXCLUDE_FROM_ALL ${SUITE_SOURCES})

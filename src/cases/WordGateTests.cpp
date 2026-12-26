@@ -1,7 +1,7 @@
 #include "cases/WordGateTests.hpp"
 #include "harness/SettledSweep.hpp"
 #include "harness/TruthTableComponentTest.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "modules/basic/WordGate.hpp"
 #include "components/ComponentBuilder.tpp"
 #include "components/TimingProfile.hpp"
@@ -179,7 +179,6 @@ public:
 };
 } // namespace
 
-void appendWordGateScenarios(std::vector<TestRegistryEntry>& entries) {
-    entries.push_back({"ANDGateWidth8Test", "WordGateSweepTest", RegisteredTestKind::TruthTable, {"logic.and.8"}, "rows",
-        {"simulation", "contract", "truth-table"}, [] { return std::make_unique<ANDGateWidth8Test>(); }, true});
+void appendWordGateScenarios(std::vector<circuit::cases::CaseFactory>& entries) {
+    entries.push_back({"ANDGateWidth8Test", [] { return std::make_unique<ANDGateWidth8Test>(); }});
 }

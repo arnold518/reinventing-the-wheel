@@ -1,6 +1,6 @@
 #include "cases/RV32IMProgramTests.hpp"
 #include "harness/RV32IProgramRoot.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "harness/TestHelpers.hpp"
 #include "RV32IMScenarioProfile.hpp"
 #include "modules/rv32im/RV32IMCore.hpp"
@@ -264,11 +264,9 @@ std::vector<SimulationTest::PerformanceMetric> RV32IMProgramTest::getPerformance
         {"pipeline.execution_stalls",double(arithmetic_stalls_),"cycles","Cycles waiting for multiply/divide execution."}});
     return metrics;
 }
-void appendRV32IMProgramTests(std::vector<TestRegistryEntry>& entries) {
+void appendRV32IMProgramTests(std::vector<circuit::cases::CaseFactory>& entries) {
     for(size_t number=0;number<5;++number) {
         const auto p=programCase(number);
-        entries.push_back({p.test,"RV32IMProgramTest",RegisteredTestKind::Program,{},"program-"+std::to_string(23+number),
-            {"simulation","program","rv32im","recorded-program"},
-            [number]{return std::make_unique<RV32IMProgramTest>(number);},true});
+        entries.push_back({p.test, [number]{return std::make_unique<RV32IMProgramTest>(number);}});
     }
 }

@@ -1,6 +1,6 @@
 #include "suite/SimulationTimeTests.hpp"
 #include "harness/TestHelpers.hpp"
-#include "cases/TestRegistry.hpp"
+#include "cases/CaseRegistry.hpp"
 #include "components/BasicComponent.hpp"
 #include "components/ComponentBuilder.tpp"
 #include "modules/memory/MemoryStorage.hpp"
@@ -211,9 +211,7 @@ public:
 };
 }
 
-void appendSimulationTimeTests(std::vector<TestRegistryEntry>& entries) {
-    entries.push_back({"SimulationTimeTest", "SimulationTimeTest", RegisteredTestKind::Integration,
-        {}, {}, {"simulation", "time", "phase4"}, [] { return std::make_unique<SimulationTimeTest>(); }, false});
-    entries.push_back({"SimulationTimePlaybackTest", "SimulationTimePlaybackTest", RegisteredTestKind::Integration,
-        {}, {}, {"simulation", "time", "phase4"}, [] { return std::make_unique<SimulationTimePlaybackTest>(); }, false});
+void appendSimulationTimeTests(std::vector<circuit::cases::CaseFactory>& entries) {
+    entries.push_back({"SimulationTimeTest", [] { return std::make_unique<SimulationTimeTest>(); }});
+    entries.push_back({"SimulationTimePlaybackTest", [] { return std::make_unique<SimulationTimePlaybackTest>(); }});
 }

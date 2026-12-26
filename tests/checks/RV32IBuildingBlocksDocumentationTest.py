@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 PROBE = sys.argv[1] if len(sys.argv)>1 else str(Path.home() / "build/reinventing-the-wheel/release/tests/VisualizerSessionProbe")
 COMPILER = sys.argv[2] if len(sys.argv)>2 else "c++"
-LIBRARY = sys.argv[3] if len(sys.argv)>3 else str(Path.home() / "build/reinventing-the-wheel/release/libcircuit_core.a")
+LIBRARIES = sys.argv[3:] or [str(Path.home() / "build/reinventing-the-wheel/release" / n) for n in ("libcircuit_cases.a", "libcircuit_core.a")]
 sys.path.insert(0,str(ROOT/"tools"))
 from mkdocs_examples import render_table
 
@@ -60,8 +60,8 @@ for relative,number in pages:
         print(f"{name}: pins, fidelities, {len(examples['rows'])} checkpoints verified",flush=True)
 
 harness=r'''
-#include "tests/TestRegistry.hpp"
-#include "tests/ComponentTestModel.hpp"
+#include "cases/CaseRegistry.hpp"
+#include "harness/ComponentTestModel.hpp"
 #include "modules/rv32i/RV32IComponentEncoding.hpp"
 #include "rv32i/RV32IDecoder.hpp"
 #include "rv32i/RV32IControl.hpp"
@@ -81,7 +81,7 @@ uint32_t number(const circuit::test::LogicVector& bits) {
     return result;
 }
 template<class Factory> void replay(const std::string& name, Factory factory, bool sequential=false) {
-    auto test=createTestByName(name);
+    auto test=circuit::cases::create(name);
     const auto& spec=dynamic_cast<circuit::test::ComponentScenarioTest&>(*test).getSpec();
     size_t checked=0,skipped=0;
     for(const auto& scenario:spec.scenarios) {
@@ -130,7 +130,7 @@ harness+="\nint main() {\n"
 harness+=r'''
 for(const auto* contract : {"rv32i.memory-lanes", "rv32i.memory-request"}) {
     std::set<std::string> owners;
-    for(const auto& entry:getTestRegistry())
+    for(const auto& entry:circuit::cases::all())
         for(const auto& id:entry.contract_ids) if(id==contract) owners.insert(entry.logical_test_id);
     if(owners.size()!=1) throw std::runtime_error(std::string(contract)+": ambiguous logical ownership");
 }
@@ -190,7 +190,7 @@ with tempfile.TemporaryDirectory(prefix="ritw-building-blocks-doc-") as temp:
     source=Path(temp)/"examples.cpp"
     binary=Path(temp)/"examples"
     source.write_text("\n\n".join(snippets)+harness)
-    subprocess.run([COMPILER,"-std=c++20","-O0","-I"+str(ROOT/"include"),str(source),LIBRARY,"-pthread","-o",str(binary)],check=True,timeout=120)
+    subprocess.run([COMPILER,"-std=c++20","-O0","-I"+str(ROOT/"include"),str(source),*LIBRARIES,"-pthread","-o",str(binary)],check=True,timeout=120)
     subprocess.run([str(binary)],check=True,timeout=120)
 assert len(outputs)==13
 print("All 13 component references checked.")
