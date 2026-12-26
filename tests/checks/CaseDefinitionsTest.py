@@ -12,7 +12,7 @@ import circuit_backend  # noqa: E402
 defined = {c["name"]: c for c in cases.load()}
 
 # The check program builds every defined case (an undefined factory throws).
-listed = subprocess.run([sys.argv[1], "--list"], check=True, capture_output=True, text=True).stdout.split()
+listed = subprocess.run([sys.argv[1], "list"], check=True, capture_output=True, text=True).stdout.split()
 assert set(listed) == set(defined), f"no factory for: {sorted(set(defined) - set(listed))}"
 
 # The visualizer's module, which does not link the suite, offers the visible ones.

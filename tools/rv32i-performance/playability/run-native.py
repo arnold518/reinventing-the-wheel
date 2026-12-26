@@ -25,7 +25,7 @@ def main():
  byname={r['name']:r for r in manifest['cases']}
  tag=a.fidelity+'-'+a.memory+('-'+a.topology if a.topology else '')
  if a.period!=4104:tag+='-period'+str(a.period)
- binary=Path.home()/'build/reinventing-the-wheel/release/rv32i_experiment'
+ binary=Path.home()/'build/reinventing-the-wheel/release/circuitsim measure rv32i'
  metadata=dict(binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
   head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
   timing_profile='embedded',fidelity=a.fidelity,memory=a.memory,topology=a.topology,period=a.period)

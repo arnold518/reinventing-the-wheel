@@ -3,9 +3,9 @@
  "page": "site-docs/memory/cache-experiments.md",
  "cases": [
   {"name": "{pattern}/{path}/{profile}",
-   "program": "tests/CachePerformanceBenchmark",
+   "program": "circuitsim",
    "env": {"CIRCUITSIM_TIMING_PROFILE": "{profile}"},
-   "args": ["-", "{pattern}", "{path}"],
+   "args": ["measure", "caches", "-", "{pattern}", "{path}"],
    "for": {"pattern": ["stream", "stride-line", "stride-row"], "path": ["S0", "S1", "S2"], "profile": ["embedded", "desktop"]},
    "output": "json-lines",
    "seconds": 600}

@@ -398,7 +398,7 @@ catalog inventory and registry checks; then the relevant timing and system
 checks. For example:
 
 ```sh
-~/build/reinventing-the-wheel/release/tests/SimulationTestRunner <RegisteredTestName>
+~/build/reinventing-the-wheel/release/circuitsim check <RegisteredTestName>
 ctest --preset release -R 'BuiltinComponentCatalogInventoryTest|TestRegistryCoverageTest|VisualizerScenarioCatalogTest' --output-on-failure -j1
 ctest --preset release -j"$(nproc)" --output-on-failure
 ```

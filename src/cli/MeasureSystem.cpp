@@ -1,7 +1,7 @@
 // Runs one recorded game on one machine, every memory/I-O access checked by
 // the recorded runner, and prints its result as JSON.
 //
-//   system_experiment --guest NAME [--machine NAME] [--memory ff|sram|dram|cached-ff|cached-sram|cached-dram]
+//   circuitsim measure system --guest NAME [--machine NAME] [--memory ff|sram|dram|cached-ff|cached-sram|cached-dram]
 //                     [--fidelity compact|logic|visual] [--period TICKS]
 //                     [--recording NEW.json] [--max-cycles N]
 //
@@ -9,6 +9,7 @@
 // period defaults to 1000 ticks; the fixture's input events keep their cycle
 // and move to one tick after the falling edge of the new period. --recording
 // writes the visualizer's presentation-checkpoint recording.
+#include "Commands.hpp"
 #include "runtime/RecordedGuestFixtures.hpp"
 #include "system/MemorySubsystem.hpp"
 #include "visualizer/VisualizerSession.hpp"
@@ -29,14 +30,14 @@ uint64_t number(const std::string& text) {
 }
 }
 
-int main(int argc, char** argv) {
+int measureSystem(int argc, char** argv) {
     try {
         std::map<std::string, std::string> a{{"--machine", ""}, {"--memory", "ff"}, {"--fidelity", "compact"}, {"--period", "1000"}};
         for (int i = 1; i < argc; i += 2) {
             if (i + 1 >= argc) throw std::invalid_argument(std::string("Missing value for ") + argv[i]);
             a[argv[i]] = argv[i + 1];
         }
-        if (!a.contains("--guest")) throw std::invalid_argument("Usage: system_experiment --guest NAME [--machine NAME] [--memory ff|sram|dram|cached-ff|cached-sram|cached-dram] [--fidelity compact|logic|visual] [--period TICKS] [--recording NEW.json] [--max-cycles N]");
+        if (!a.contains("--guest")) throw std::invalid_argument("Usage: circuitsim measure system --guest NAME [--machine NAME] [--memory ff|sram|dram|cached-ff|cached-sram|cached-dram] [--fidelity compact|logic|visual] [--period TICKS] [--recording NEW.json] [--max-cycles N]");
         auto f = circuit::runtime::recordedGuestFixture(a.at("--guest"));
         auto& o = f.options;
         if (!a.at("--machine").empty()) o.system = a.at("--machine");

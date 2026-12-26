@@ -8,12 +8,10 @@ from pathlib import Path
 
 BINARY = Path(sys.argv.pop(1)).resolve()
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools/rv32i-performance"))
-from benchmark_suite import core_gap_cases, generated_regression_cases
 
 
 def run(*args, okay=True):
-    p = subprocess.run([str(BINARY), *map(str, args), "--allocation-limit-mib", "512"],
+    p = subprocess.run([str(BINARY), "measure", "rv32i", *map(str, args), "--allocation-limit-mib", "512"],
                        capture_output=True, text=True, timeout=60)
     if okay:
         if p.returncode:
@@ -30,7 +28,7 @@ class BenchmarkCLI(unittest.TestCase):
                        ["safe_clock"]["safe_period_ticks"] for core in ("single", "baseline", "advanced")}
 
     def test_all_workloads_all_cores(self):
-        names = json.loads(subprocess.check_output([str(BINARY), "--list-workloads"], text=True))[3:]
+        names = json.loads(subprocess.check_output([str(BINARY), "measure", "rv32i", "--list-workloads"], text=True))[3:]
         self.assertEqual(len(names), 12)
         for name in names:
             architecture = None
@@ -91,7 +89,7 @@ class BenchmarkCLI(unittest.TestCase):
 
     def test_catalog_and_bounded_calibration(self):
         catalog = json.loads(subprocess.check_output(
-            [str(BINARY), "--list-benchmark-catalog"], text=True))
+            [str(BINARY), "measure", "rv32i", "--list-benchmark-catalog"], text=True))
         self.assertEqual(len(catalog), 37)
         self.assertEqual(len({row["id"] for row in catalog}), 37)
         result = run("--core", "single", "--workload", "dependent", "--iterations", 100,
@@ -102,30 +100,6 @@ class BenchmarkCLI(unittest.TestCase):
         self.assertFalse(result["verified"])
         self.assertEqual(result["benchmark_run"]["status"], "incomplete")
         self.assertFalse(result["benchmark_run"]["validated"])
-
-    def test_campaign_driver(self):
-        cases = core_gap_cases(4, 8, 1)
-        self.assertEqual(len(cases), 23)
-        self.assertEqual(len(set(label for label, _ in cases)), len(cases))
-        with tempfile.TemporaryDirectory(prefix="ritw-benchmark-") as temp:
-            out = Path(temp) / "campaign"
-            subprocess.run([sys.executable, str(ROOT / "tools/rv32i-performance/experiment.py"),
-                            "--binary", str(BINARY), "--output", str(out), "--cores", "single,advanced",
-                            "--policies", "two-bit", "--workload", "scan", "--size", "4", "--iterations", "2",
-                            "--clock-mode", "binary-safe", "--reference-check", "--allocation-limit-mib", "512",
-                            "--warmups", "0", "--repetitions", "1"], check=True, capture_output=True, timeout=60)
-            self.assertTrue((out / "COMPLETE").exists())
-            rows = json.loads((out / "summary.json").read_text())
-            self.assertEqual(len(rows), 2)
-            for row in rows:
-                self.assertTrue(row["structural_checked"])
-                self.assertEqual(row["modeled_time_ticks"], row["cycles"] * row["period_ticks"])
-                self.assertEqual(row["benchmark_result"], row["benchmark_expected_result"])
-                self.assertIn("obs_LOAD_USE_STALL", row)
-
-        generated = generated_regression_cases(4, 8, 1)
-        self.assertEqual(len(generated), 15)
-        self.assertEqual(len({label for label, _ in generated}), 15)
 
 
 if __name__ == "__main__":

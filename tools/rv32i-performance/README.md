@@ -8,14 +8,14 @@ JSON keeps the historical top-level fields and also includes the shared
 Build serially:
 
 ```sh
-cmake --build --preset release --target rv32i_experiment RV32IExperimentTest -j1
+cmake --build --preset release --target circuitsim RV32IExperimentTest -j1
 ctest --preset release -R '^RV32IExperiment' --output-on-failure -j1
 ```
 
 One verified run, with a clock derived from the common structural timing reference:
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --policy two-bit --entries 16 --program 20 --period auto
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --policy two-bit --entries 16 --program 20 --period auto
 ```
 
 One experiment campaign (new output directory required):
@@ -75,7 +75,7 @@ after reset; the trace covers the whole run even when counters use a measurement
 window. Inactive payload and unselected write-data bytes are intentionally omitted.
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --program 20 --period auto \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --program 20 --period auto \
   --fidelity reference --max-cycles 1024 --trace-cycles
 ctest --preset release -R '^RV32IDifferentialTest$' --output-on-failure -j1
 ```
@@ -95,7 +95,7 @@ comparisons, also run at one common safe period to isolate cycle savings.
 ## Other workloads
 
 The expanded, performance-only panel leaves the existing 22 numbered scenarios
-unchanged. List native workload names with `~/build/reinventing-the-wheel/release/rv32i_experiment --list-workloads`.
+unchanged. List native workload names with `~/build/reinventing-the-wheel/release/circuitsim measure rv32i --list-workloads`.
 
 ```sh
 python3 tools/rv32i-performance/experiment.py \
@@ -123,9 +123,9 @@ cores. `obs_*` summary columns overlap; they are not additive CPI attribution.
 See §4.8 (`site-docs/rv32i/experiments.md`) for every workload's exact contract.
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --policy one-bit --workload alternating --iterations 128 --period auto
-~/build/reinventing-the-wheel/release/rv32i_experiment --core baseline --workload nested --iterations 128 --period auto
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --elf tests/fixtures/rv32i/external-smoke/self-check.elf --period auto
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --policy one-bit --workload alternating --iterations 128 --period auto
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core baseline --workload nested --iterations 128 --period auto
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --elf tests/fixtures/rv32i/external-smoke/self-check.elf --period auto
 ```
 
 Generated `dependent`, `alternating`, and `nested` workloads accept 1–1,000,000
@@ -142,7 +142,7 @@ Before a long structural run, a bounded prefix can measure simulator throughput
 without claiming benchmark completion:
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --fidelity reference \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --fidelity reference \
   --elf runs/rv32i-embench/artifacts/crc32/crc32.elf \
   --period 100 --max-cycles 10000 --allow-incomplete --progress-cycles 1000
 ```
@@ -164,7 +164,7 @@ a memory port is ever in a handshake state the clock analysis did not cover.
 ## Windows
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload dependent --iterations 4 \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --workload dependent --iterations 4 \
   --start-pc 12 --stop-pc 32 --period auto
 ```
 
@@ -209,8 +209,8 @@ Explicit periods are only scheduling values; `--period auto` reports
 ### Fail-closed clock-safety report
 
 ```sh
-cmake --build --preset release --target rv32i_experiment SafeClockTimingTest -j1
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --safe-clock
+cmake --build --preset release --target circuitsim SafeClockTimingTest -j1
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --safe-clock
 ```
 
 This calls `CircuitTimingAnalyzer::safeClock` (`include/analysis/CircuitTimingAnalyzer.hpp`)
@@ -273,10 +273,10 @@ workload under every predictor policy at the periods returned by the analyzer.
 ### Binary-initialized clock-safety scope
 
 ```sh
-cmake --build --preset release --target rv32i_experiment BinaryStartupTimingTest -j1
-~/build/reinventing-the-wheel/release/rv32i_experiment --core single --safe-clock --binary-startup
-~/build/reinventing-the-wheel/release/rv32i_experiment --core baseline --safe-clock --binary-startup
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --safe-clock --binary-startup
+cmake --build --preset release --target circuitsim BinaryStartupTimingTest -j1
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core single --safe-clock --binary-startup
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core baseline --safe-clock --binary-startup
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --safe-clock --binary-startup
 ctest --preset release -R '^(BinaryStartupTimingTest|RV32IBinaryClockCLITest)$' --output-on-failure -j1
 ```
 
@@ -350,7 +350,7 @@ budgets. Runs are serial. There is no automatic service shutdown or swap change.
 Delayed memory is a separate advanced-only experiment:
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --program 21 --memory sram --period auto
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --program 21 --memory sram --period auto
 ```
 
 Both ports use the selected technology. Single-cycle/baseline reject delayed
@@ -369,7 +369,7 @@ data L1s above it, a shared L2 below it, or both (§3.8). Each cache takes
 the settings of `Cache<W>` (§3.7) as `KEY=VALUE` pairs:
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --memory dram --topology D-ID \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --memory dram --topology D-ID \
   --workload sort --size 64 --iterations 4 --period 4104 \
   --dl1 write_policy=back,write_miss=allocate --l2 ways=4,sets=32 \
   --cache-controller behavioral

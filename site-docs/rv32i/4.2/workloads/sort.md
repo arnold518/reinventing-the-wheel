@@ -42,7 +42,7 @@ The runner checks the generator's expected result in addition to retirement-by-r
 Use small sizes first: insertion sort can require quadratic work. The core-gap and generated-regression presets cap this family's iterations at two, not its size.
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload sort \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --workload sort \
   --iterations 2 --size 16 --seed 1  \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

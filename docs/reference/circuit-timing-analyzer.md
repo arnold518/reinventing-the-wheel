@@ -587,7 +587,7 @@ NOR-flash 334, DRAM 583; all verified). The same addition applies with the
 flip-flop memory, whose period goes from 98 to 100; the single-cycle and
 baseline cores keep 166 and 80.
 
-The state lists are checked against simulation: `rv32i_experiment
+The state lists are checked against simulation: `circuitsim measure rv32i
 --fidelity reference --check-handshake-states` fails if, in any cycle, a
 memory port is in a state that is not in its list (program 20: 170 port
 states with the flip-flop memory, 800 SRAM, 1166 DRAM, 800 ROM, 668
@@ -651,7 +651,7 @@ Every report lists its premises.
 ```bash
 ~/build/reinventing-the-wheel/release/tests/DelayRuleTest --report rv32i.alu
 ~/build/reinventing-the-wheel/release/tests/SettlingBoundTest --verbose --budget=500000 rv32i.alu
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --safe-clock
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --safe-clock
 ```
 
 ## What it found

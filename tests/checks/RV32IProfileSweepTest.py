@@ -18,7 +18,7 @@ SYSTEMS = (("single", "ff"), ("baseline", "ff"), ("advanced", "ff"), ("advanced"
 
 def run(profile, core, memory, program):
     env = dict(os.environ, CIRCUITSIM_TIMING_PROFILE=profile)
-    p = subprocess.run([BINARY, "--core", core, "--memory", memory, "--program", str(program),
+    p = subprocess.run([BINARY, "measure", "rv32i", "--core", core, "--memory", memory, "--program", str(program),
                         "--period", "auto", "--allocation-limit-mib", "1024"],
                        capture_output=True, text=True, timeout=300, env=env)
     if p.returncode:
@@ -27,7 +27,7 @@ def run(profile, core, memory, program):
 
 
 def certified():
-    p = subprocess.run([BINARY, "--list-certified-periods"], capture_output=True, text=True, timeout=60, check=True)
+    p = subprocess.run([BINARY, "measure", "rv32i", "--list-certified-periods"], capture_output=True, text=True, timeout=60, check=True)
     return {(e["profile"], e["core"]): e["period_ticks"] for e in json.loads(p.stdout)}
 
 

@@ -16,8 +16,11 @@ from pathlib import Path
 BINARY = Path(sys.argv.pop(1)).resolve()
 ROOT = Path(__file__).resolve().parents[2]
 POLICIES = ("not-taken", "taken", "backward-taken", "one-bit", "two-bit")
-sys.path.insert(0, str(ROOT / "tools/rv32i-performance"))
-from experiment import signature
+
+
+def signature(row):
+    return tuple(row[k] for k in ("cycles", "instruction_attempts", "retired_instructions",
+                                  "terminal_attempts", "observations", "workload_fnv1a64", "final_state_fnv1a64"))
 
 
 def first_difference(expected, actual):
@@ -103,7 +106,7 @@ class Differential(unittest.TestCase):
     periods = {}
 
     def run_core(self, *args, okay=True):
-        result = subprocess.run([str(BINARY), *map(str, args), "--allocation-limit-mib", "512"],
+        result = subprocess.run([str(BINARY), "measure", "rv32i", *map(str, args), "--allocation-limit-mib", "512"],
                                 capture_output=True, text=True, timeout=90)
         if not okay:
             self.assertNotEqual(result.returncode, 0)

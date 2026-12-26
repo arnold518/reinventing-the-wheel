@@ -79,7 +79,7 @@ description, are unchanged.
 The machine option `bus=single` (with `multiplier=iterative`) gives back
 the one-request bus ([§ 5.5](../5.5.md)); the published long games were
 recorded on it and keep it when they are replayed.
-`accelerator_experiment --single-bus` and the runner's
+`circuitsim measure accelerator --single-bus` and the runner's
 `pipelined_bus=false` do the same for the accelerator machines.
 
 ## Examples

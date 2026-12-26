@@ -1,13 +1,14 @@
 // Chapter 6 measurements.
 //
-//   accelerator_experiment --parts
+//   circuitsim measure accelerator --parts
 //       Gate counts and delays of the arithmetic parts (§ 6.1–6.2) under the
 //       timing profile CIRCUITSIM_TIMING_PROFILE (unit by default).
-//   accelerator_experiment --program NAME [--matrix 0|4|8|16] [--memory ff|sram|dram]
+//   circuitsim measure accelerator --program NAME [--matrix 0|4|8|16] [--memory ff|sram|dram]
 //                          [--period TICKS] [--iterative-multiplier] [--single-bus]
 //       Runs tests/fixtures/accelerator/NAME.elf on the accelerator machine
 //       (compact) and prints the run as JSON: cycles, instructions, the
 //       program's timed sections, its status, host seconds and events.
+#include "Commands.hpp"
 #include "runtime/AcceleratorGuest.hpp"
 #include "analysis/CircuitTimingAnalyzer.hpp"
 #include "components/BasicComponent.hpp"
@@ -119,7 +120,7 @@ int program(std::map<std::string, std::string>& a) {
 }
 }
 
-int main(int argc, char** argv) {
+int measureAccelerator(int argc, char** argv) {
     try {
         std::map<std::string, std::string> a{{"--matrix", "16"}, {"--memory", "sram"}, {"--period", "1000"}};
         for (int i = 1; i < argc; ++i) {
@@ -130,7 +131,7 @@ int main(int argc, char** argv) {
         }
         if (a.contains("--parts")) return parts();
         if (a.contains("--program")) return program(a);
-        throw std::invalid_argument("Usage: accelerator_experiment --parts | --program NAME [--matrix N] [--memory M] [--period T] [--iterative-multiplier] [--single-bus] [--stall-cycles C] [--dram-retention TICKS]");
+        throw std::invalid_argument("Usage: circuitsim measure accelerator --parts | --program NAME [--matrix N] [--memory M] [--period T] [--iterative-multiplier] [--single-bus] [--stall-cycles C] [--dram-retention TICKS]");
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

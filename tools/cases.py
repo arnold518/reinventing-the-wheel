@@ -104,7 +104,7 @@ def ctest(cases):
         if not c.get("ctest", True):   # another test runs it
             continue
         timeout = f" TIMEOUT {c['timeout']}" if "timeout" in c else ""
-        lines.append(f"add_test(NAME {c['name']} COMMAND SimulationTestRunner {c['name']})\n"
+        lines.append(f"add_test(NAME {c['name']} COMMAND circuitsim check {c['name']})\n"
                      f"set_tests_properties({c['name']} PROPERTIES LABELS \"{';'.join(c['labels'])}\"{timeout})\n")
     return "".join(lines)
 

@@ -5,25 +5,26 @@
 // precision, each operation rounded to nearest even (FloatReferenceTest
 // checks the host against the bit-exact reference).
 //
-//   float_experiment --cost
+//   circuitsim measure float --cost
 //       A. Gates and the longest settling delay of each unit (all gates,
 //          the active timing profile), with its multiply-adds per edge.
-//   float_experiment --accuracy MNIST_DIR [--images N] [--bench K]
+//   circuitsim measure float --accuracy MNIST_DIR [--images N] [--bench K]
 //       B. The trained MLP and CNN (tools/accelerator/guest/model_float.h)
 //          on the MNIST test set (raw idx files in MNIST_DIR): FP32; FP16
 //          with FP32 sums as Volta's tensor core computes them; FP16 with
 //          FP32 sums rounded step by step (IEEE). K dot products of the
 //          first images also run on the simulated DotProductUnit<4> and
 //          FloatFma<FP32> (compact) and must equal the host bit for bit.
-//   float_experiment --numerics [--trials N]
+//   circuitsim measure float --numerics [--trials N]
 //       C. Chained dot products of length 4–256 in four value families:
 //          the error of the Volta model, an FP32 FMA chain and FP16
 //          throughout, against the exact sum.
-//   float_experiment --program NAME --core soft|hard
+//   circuitsim measure float --program NAME --core soft|hard
 //       D. tests/fixtures/accelerator/NAME-<core>.elf on the CPU alone
 //          (RV32IM with software floats, or RV32IMF), compact, SRAM, the
 //          default bus and multiplier; the results checked against the
 //          host running the same kernels.
+#include "Commands.hpp"
 #include "fp/FloatReference.hpp"
 #include "modules/float/FloatUnits.hpp"
 #include "modules/accelerator/MatrixParts.hpp"
@@ -47,9 +48,9 @@
 #include <sstream>
 #include <vector>
 
-#include "../accelerator/guest/float_kernels.h"
-#include "../accelerator/guest/model_float.h"
-#include "../accelerator/guest/images.h"
+#include "float_kernels.h"
+#include "model_float.h"
+#include "images.h"
 #include "harness/SettledSweep.hpp"
 
 namespace {
@@ -413,7 +414,7 @@ int program(const std::string& name, const std::string& core) {
 
 } // namespace
 
-int main(int argc, char** argv) {
+int measureFloat(int argc, char** argv) {
     try {
         std::map<std::string, std::string> a;
         for (int i = 1; i < argc; ++i) {
@@ -427,7 +428,7 @@ int main(int argc, char** argv) {
                                                       a.contains("--bench") ? std::stoul(a["--bench"]) : 16);
         if (a.contains("--numerics")) return numerics(a.contains("--trials") ? std::stoul(a["--trials"]) : 2000);
         if (a.contains("--program")) return program(a["--program"], a.contains("--core") ? a["--core"] : "soft");
-        throw std::invalid_argument("Usage: float_experiment --cost | --accuracy MNIST_DIR [--images N] [--bench K] | --numerics [--trials N] | "
+        throw std::invalid_argument("Usage: circuitsim measure float --cost | --accuracy MNIST_DIR [--images N] [--bench K] | --numerics [--trials N] | "
                                     "--program NAME --core soft|hard");
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

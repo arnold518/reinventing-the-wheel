@@ -5,7 +5,7 @@
 // and launch through the command processor's registers, as a CUDA program's
 // calls would. Every launch also runs on the reference simulator (4-thread
 // warps, the device's), whose memory every check compares against. Used by
-// the device tests and by `gpu_experiment`.
+// the device tests and by `circuitsim measure gpu`.
 #include "gpu/GpuReferenceSimulator.hpp"
 #include "gpu/PtxTranslator.hpp"
 #include "components/selection/BuildProfile.hpp"

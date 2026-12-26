@@ -6,7 +6,7 @@ workload preparation and experiment engine used by
 that common entry point.
 
 For new cross-core/predictor experiments, use
-[`rv32i_experiment`](../rv32i-performance/README.md).
+[`circuitsim measure rv32i`](../rv32i-performance/README.md).
 It provides a common harness for single-cycle, baseline and advanced cores,
 bounded headless execution, explicit measurement windows and JSON results.
 The legacy runner below remains available for compatibility; historical

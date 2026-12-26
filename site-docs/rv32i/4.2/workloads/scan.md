@@ -40,7 +40,7 @@ The runner checks the generator's expected result in addition to retirement-by-r
 Useful as a small generated smoke case, and later as a sequential byte-access case. It does not require a branch for every classification.
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload scan \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --workload scan \
   --iterations 2 --size 16 --seed 1  \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

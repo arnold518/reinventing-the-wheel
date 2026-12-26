@@ -677,7 +677,7 @@ must finish a product every edge, uses the 8-bit tree.
 
 The iterative one reuses one adder W times, one bit per clock edge; the
 array spends a separate adder for nearly every partial-product bit. The
-numbers come from `accelerator_experiment --parts` (2026-11-10).
+numbers come from `circuitsim measure accelerator --parts` (2026-11-10).
 
 ### Examples
 

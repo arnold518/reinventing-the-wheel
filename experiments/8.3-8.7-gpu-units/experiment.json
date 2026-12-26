@@ -4,8 +4,8 @@
  "notes": "The cycle tables of 8.3 to 8.7 are printed by these registry entries; each also checks its unit against the reference simulator.",
  "cases": [
   {"name": "{entry}",
-   "program": "tests/SimulationTestRunner",
-   "args": ["{entry}"],
+   "program": "circuitsim",
+   "args": ["check", "{entry}"],
    "for": {"entry": ["GpuSimtCoreTest", "GpuSimtCoreW32Test", "GpuSimtCoreGateLevelTest", "GpuSubPartitionTest", "GpuLatencyHidingTest", "GpuSmTest", "GpuSmMemoryTest", "GpuFullSmTest", "GpuTensorTest", "GpuDeviceTest", "GpuDeviceSizesTest"]},
    "output": "text",
    "seconds": 2000,

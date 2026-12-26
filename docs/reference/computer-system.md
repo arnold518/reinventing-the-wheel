@@ -128,6 +128,6 @@ and, when the machine has a part named `LEDS`, the LED panel (`LEDS`,
 `BLINK`, and the pins at every frame: lit when `BLINK` is 0 or counter bit
 `BLINK` is 0, the counter being the cycles since reset). Fixtures record the
 system they were built for (`snake-leds` → `games-machine-leds`).
-`system_experiment` runs a fixture on any machine, memory configuration,
+`circuitsim measure system` runs a fixture on any machine, memory configuration,
 fidelity preset, timing profile and period, re-timing its input events to
 one tick after the new falling edge, and can write a visualizer recording.

@@ -32,7 +32,7 @@ The scratch word remains 12 and the returned arithmetic result is 13. Success wr
 ## Running and verification
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core single \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core single \
   --elf tests/fixtures/rv32i/external-smoke/self-check.elf \
   --period 4000 --allocation-limit-mib 512 --max-cycles 1024
 ```

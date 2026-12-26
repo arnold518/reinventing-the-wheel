@@ -46,7 +46,7 @@ The runner checks the generator's expected result in addition to retirement-by-r
 This project-owned generated kernel differs from [Embench CRC32](../compiled/crc32.md) in its input, repetition scheme, and verifier. Their instruction counts and scores are not interchangeable.
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload crc32 \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --workload crc32 \
   --iterations 2 --size 16 --seed 1  \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

@@ -10,6 +10,7 @@
 // The clock is the profile's certified core clock; `unit` uses 400 ticks
 // (a cache needs more than 200 there). Parts are built with the CPU
 // campaign's profile: compact banks, structural cache controllers.
+#include "Commands.hpp"
 #include "harness/RV32IExperiment.hpp"
 #include "benchmark/Benchmark.hpp"
 #include "components/ComponentBuilder.tpp"
@@ -195,7 +196,7 @@ size_t profilePeriod() {
 }
 } // namespace
 
-int main(int argc, char** argv) {
+int measureCaches(int argc, char** argv) {
     try {
         // Optional: a period, then a trace and a path to run alone.
         const SimulationTime period = argc > 1 && std::string(argv[1]) != "-" ? std::stoul(argv[1]) : profilePeriod();
@@ -289,7 +290,7 @@ int main(int argc, char** argv) {
         }
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "CachePerformanceBenchmark: " << error.what() << '\n';
+        std::cerr << "circuitsim measure caches: " << error.what() << '\n';
         return 1;
     }
 }

@@ -3,29 +3,30 @@
 // profile CIRCUITSIM_TIMING_PROFILE (unit by default), and checked against the
 // reference simulator. Prints one JSON object on stdout; progress on stderr.
 //
-//   gpu_experiment --kernel NAME [--sms 1|2|4]
+//   circuitsim measure gpu --kernel NAME [--sms 1|2|4]
 //       A whole kernel on gpu.device.sN, data already in GPU memory (no copy
 //       engine). NAME: vector_add, sum, transpose, stencil, matmul0..2 (the
 //       shapes of the CPU's float matrix multiply), mlp (the CPU's float
 //       MNIST MLP on its image). The data are the CPU programs' own
 //       (tools/accelerator/guest/float_kernels.h).
-//   gpu_experiment --chase shared|l1|l2|dram [--turns T]
+//   circuitsim measure gpu --chase shared|l1|l2|dram [--turns T]
 //       Load latency on the 2-SM GPU: one thread follows a chain of loads,
 //       T turns of 8 loads and then 2T; the difference per load.
-//   gpu_experiment --hide KERNEL --warps 1|2|4|8 --latency L [--tags 1|4|16]
+//   circuitsim measure gpu --hide KERNEL --warps 1|2|4|8 --latency L [--tags 1|4|16]
 //       64 threads in blocks of W warps of 8 on gpu.sub-partition.n8.w8.l4
 //       .r32 with memory L cycles away. KERNEL: saxpy, conv3x3_relu,
 //       collatz_steps.
-//   gpu_experiment --clock UNIT [--arrival A] [--pass outputs]
+//   circuitsim measure gpu --clock UNIT [--arrival A] [--pass outputs]
 //       The safe-clock analyzer on one compact unit: sm (the GPU's), sm-tensor
 //       (32 threads), crossbar, l2, memory-controller, command-processor. A
 //       unit's inputs change A ticks after the rising edge (default the
 //       flip-flop's clock-to-output), as a neighbour's outputs would; reset is
 //       held off. With --pass outputs the outputs are captured with a setup of
 //       10,000, so the period less 10,000 is the latest output's arrival.
-//   gpu_experiment --tensor wmma|lanes --n 16|32 [--latency L]
+//   circuitsim measure gpu --tensor wmma|lanes --n 16|32 [--latency L]
 //       D = A x B + C on the 32-thread SM, by the tensor unit (wmma_gemm,
 //       FP16 A and B) or by FP32 lanes (gemm_lanes, the same values).
+#include "Commands.hpp"
 #include "analysis/CircuitTimingAnalyzer.hpp"
 #include "components/BasicComponent.hpp"
 #include "components/TimingProfile.hpp"
@@ -469,7 +470,7 @@ int tensor(const std::string& how, uint32_t n, int latency) {
 
 } // namespace
 
-int main(int argc, char** argv) {
+int measureGpu(int argc, char** argv) {
     try {
         std::map<std::string, std::string> a{{"--sms", "2"}, {"--turns", "64"}, {"--warps", "1"}, {"--latency", "100"}, {"--tags", "16"},
                                              {"--n", "16"}};
@@ -485,7 +486,7 @@ int main(int argc, char** argv) {
         if (a.contains("--hide"))
             return hide(a["--hide"], uint32_t(std::stoul(a["--warps"])), std::stoi(a["--latency"]), std::stoul(a["--tags"]));
         if (a.contains("--tensor")) return tensor(a["--tensor"], uint32_t(std::stoul(a["--n"])), std::stoi(a["--latency"]));
-        throw std::invalid_argument("usage: gpu_experiment --kernel NAME [--sms S] | --chase WHERE [--turns T] | "
+        throw std::invalid_argument("usage: circuitsim measure gpu --kernel NAME [--sms S] | --chase WHERE [--turns T] | "
                                     "--hide KERNEL --warps W --latency L [--tags T] | --tensor wmma|lanes --n N [--latency L]");
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

@@ -42,7 +42,7 @@ The runner checks the generator's expected result in addition to retirement-by-r
 Spacing may map the two branches to the same predictor entry, depending on policy/indexing and `--entries`. The outer-loop branch can also interfere; this is a concrete collision workload, not an isolated abstract table experiment.
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload branch-alias \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --workload branch-alias \
   --iterations 2 --size 16 --seed 1 --branch-spacing 16 \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

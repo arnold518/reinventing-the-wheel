@@ -1,3 +1,4 @@
+#include "Commands.hpp"
 #include "components/BasicComponent.hpp"
 #include "harness/RV32IExperiment.hpp"
 #include "analysis/ExperimentClock.hpp"
@@ -26,7 +27,7 @@ std::string quote(const std::string& s) {
     o<<'"';return o.str();
 }
 void usage() {
-    std::cout<<"rv32i_experiment [--core single|baseline|advanced] [--program 1..22 | --elf FILE]\n"
+    std::cout<<"circuitsim measure rv32i [--core single|baseline|advanced] [--program 1..22 | --elf FILE]\n"
         "  [--fidelity behavioral|reference] [--policy not-taken|taken|backward-taken|one-bit|two-bit]\n"
         "  [--entries N] [--period EVEN_TICKS|auto] [--safe-clock] [--no-verify]\n"
         "  [--binary-startup] (with --safe-clock: checked binary-initialized contract)\n"
@@ -46,7 +47,7 @@ void usage() {
         "JSON on stdout; errors on stderr. One fresh, cold-predictor run. History is disabled.\n";
 }
 }
-int main(int argc,char** argv) {
+int measureRV32I(int argc, char** argv) {
     try {
         RV32IExperimentConfig c;
         bool automatic=false;size_t rss_mib=1536;

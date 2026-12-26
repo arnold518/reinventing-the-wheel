@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "site-docs"
 CHAPTER = DOCS / "rv32i/4.2"
-BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else Path.home() / "build/reinventing-the-wheel/release/rv32i_experiment"
+BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else Path.home() / "build/reinventing-the-wheel/release/circuitsim"
 EMBENCH = {
     "aha-mont64", "crc32", "cubic", "edn", "huffbench", "matmult-int",
     "minver", "nbody", "nettle-aes", "nettle-sha256", "nsichneu", "picojpeg",
@@ -29,9 +29,9 @@ def read(path):
 class BenchmarkDocumentation(unittest.TestCase):
     def test_native_catalogue_and_program_identity(self):
         rows = json.loads(subprocess.check_output(
-            [str(BINARY), "--list-benchmark-catalog"], text=True, timeout=15))
+            [str(BINARY), "measure", "rv32i", "--list-benchmark-catalog"], text=True, timeout=15))
         names = json.loads(subprocess.check_output(
-            [str(BINARY), "--list-workloads"], text=True, timeout=15))
+            [str(BINARY), "measure", "rv32i", "--list-workloads"], text=True, timeout=15))
         self.assertEqual(len(rows), 37)
         self.assertEqual(len(names), 15)
         actual = {row["id"] for row in rows}

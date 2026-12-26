@@ -8,7 +8,7 @@ BINARY = sys.argv.pop(1)
 
 
 def run(*args, okay=True):
-    p = subprocess.run([BINARY, *map(str, args), "--allocation-limit-mib", "512"], capture_output=True, text=True, timeout=45)
+    p = subprocess.run([BINARY, "measure", "rv32i", *map(str, args), "--allocation-limit-mib", "512"], capture_output=True, text=True, timeout=45)
     if okay:
         if p.returncode:
             raise AssertionError(p.stderr)
@@ -20,7 +20,7 @@ def run(*args, okay=True):
 class ExperimentCLI(unittest.TestCase):
     def test_safe_clock_is_fail_closed(self):
         for core in ("single", "baseline", "advanced"):
-            p = subprocess.run([BINARY, "--core", core, "--safe-clock", "--allocation-limit-mib", "512"],
+            p = subprocess.run([BINARY, "measure", "rv32i", "--core", core, "--safe-clock", "--allocation-limit-mib", "512"],
                                capture_output=True, text=True, timeout=45)
             self.assertEqual(p.returncode, 0, p.stderr)
             report = json.loads(p.stdout)

@@ -61,7 +61,7 @@ def record_one(program, name, timeout, reserve):
 
 def record(args):
     program = args.build / "tests/CaseBaseline"
-    names = subprocess.run([str(args.build / "tests/SimulationTestRunner"), "--list"], check=True,
+    names = subprocess.run([str(args.build / "circuitsim"), "list"], check=True,
                            capture_output=True, text=True).stdout.split()
     if args.only:
         names = [n for n in names if re.search(args.only, n)]

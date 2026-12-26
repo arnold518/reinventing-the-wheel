@@ -43,7 +43,7 @@ The actual C uses a non-inlined function and volatile array accesses. This simpl
 ## Running and rebuilding
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced \
   --elf tests/fixtures/rv32i/differential/compiled.elf \
   --period 4000 --allocation-limit-mib 512 --max-cycles 1024
 bash tools/rv32i-benchmarks/build-equivalence.sh

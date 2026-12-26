@@ -83,7 +83,7 @@ clocks remain distinct from benchmark clock certification and performance data.
 
 ```sh
 ctest --preset release -N
-~/build/reinventing-the-wheel/release/tests/SimulationTestRunner --list
+~/build/reinventing-the-wheel/release/circuitsim list
 ctest --preset release -L benchmark --output-on-failure -j1
 ctest --preset release -R 'ScenarioCatalog|TestRegistryCoverage|WebTestRunner' -j1
 ```

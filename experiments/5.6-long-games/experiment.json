@@ -4,8 +4,8 @@
  "notes": "The same sessions as the published recordings, run without recording.",
  "cases": [
   {"name": "{game}",
-   "program": "system_experiment",
-   "args": ["--guest", "{game}", "--machine", "{machine}", "--memory", "{memory}", "--fidelity", "compact", "--period", "{period}"],
+   "program": "circuitsim",
+   "args": ["measure", "system", "--guest", "{game}", "--machine", "{machine}", "--memory", "{memory}", "--fidelity", "compact", "--period", "{period}"],
    "for": {"g": [{"game": "2048-long", "machine": "games-machine"}, {"game": "sokoban-long", "machine": "games-machine"}, {"game": "snake-long", "machine": "games-machine"}, {"game": "pong-long", "machine": "games-machine"}, {"game": "tetris-long", "machine": "games-machine"}, {"game": "snake-leds-long", "machine": "games-machine-leds"}]},
    "fields": {"memory": "sram", "period": 4500},
    "env": {"CIRCUITSIM_TIMING_PROFILE": "embedded"},

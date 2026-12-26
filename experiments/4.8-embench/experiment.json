@@ -16,9 +16,9 @@
  },
  "cases": [
   {"name": "{workload}/{target}",
-   "program": "rv32i_experiment",
+   "program": "circuitsim",
    "env": {"CIRCUITSIM_TIMING_PROFILE": "embedded"},
-   "args": ["{options}", "--elf", "runs/rv32i-embench-multilib/artifacts/{workload}/{workload}.elf", "--period", "auto", "--max-cycles", "400000000", "--max-events", "1000000000000"],
+   "args": ["measure", "rv32i", "{options}", "--elf", "runs/rv32i-embench-multilib/artifacts/{workload}/{workload}.elf", "--period", "auto", "--max-cycles", "400000000", "--max-events", "1000000000000"],
    "for": {"workload": ["aha-mont64", "crc32", "cubic", "edn", "huffbench", "matmult-int", "minver", "nbody", "nettle-aes", "nettle-sha256", "nsichneu", "picojpeg", "qrduino", "sglib-combined", "slre", "st", "statemate", "ud", "wikisort"], "t": "targets"},
    "expect": {"completed": true, "verified": true, "setup_violations": 0},
    "seconds": 3000}

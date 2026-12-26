@@ -28,7 +28,7 @@ The advanced core with cached or shared memory (one or two L1 caches, a
 shared L2, the two-port arbiter) is certified at the same clock as with
 flip-flop memory. The caches pass their clock on through zero-delay one-bit
 wires; the analysis accepts such a wire as the clock itself and lists how
-many it followed among its assumptions. `rv32i_experiment
+many it followed among its assumptions. `circuitsim measure rv32i
 --list-certified-periods` prints the stored table.
 
 Two kinds of path are exceptions by design, each a named part the analysis
@@ -96,9 +96,9 @@ their scope are recorded in [§ 4.8](../experiments.md).
 ## Reproduction
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core single --safe-clock --binary-startup --allocation-limit-mib 512
-~/build/reinventing-the-wheel/release/rv32i_experiment --core baseline --safe-clock --binary-startup --allocation-limit-mib 512
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --policy two-bit --entries 16 --safe-clock --binary-startup --allocation-limit-mib 512
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core single --safe-clock --binary-startup --allocation-limit-mib 512
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core baseline --safe-clock --binary-startup --allocation-limit-mib 512
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --policy two-bit --entries 16 --safe-clock --binary-startup --allocation-limit-mib 512
 ```
 
 Set `CIRCUITSIM_TIMING_PROFILE` to choose the profile. Recompute after circuit, predictor capacity, endpoint, fidelity or contract changes. The memories follow the clock: SRAM and ROM wait cycles are chosen from the proven access time at the period, DRAM commands wait their datasheet intervals in whole cycles, and NOR flash reports `BUSY` ([3.6](../../memory/timing.md)). For predictor cycle-efficiency comparisons, use a common safe period. For modeled total time, use and disclose each target's own certified period.

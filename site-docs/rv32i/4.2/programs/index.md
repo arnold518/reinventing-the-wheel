@@ -68,7 +68,7 @@ Programs 17–22 are also used for pipeline workload tests. Their reference page
 Stable benchmark IDs are `program-01` through `program-22`. The command-line selector remains `--program N`; chapter renumbering changes neither test names nor simulator scenarios.
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core single --program 1 --period auto --allocation-limit-mib 512
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core single --program 1 --period auto --allocation-limit-mib 512
 python3 tools/benchmarks/run.py rv32i --output runs/program-reference \
   --preset program-regression -- --clock-mode binary-safe --reference-check \
   --allocation-limit-mib 512 --warmups 0 --repetitions 1

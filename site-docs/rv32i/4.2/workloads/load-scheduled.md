@@ -40,7 +40,7 @@ The runner checks the generator's expected result in addition to retirement-by-r
 The advanced pipeline should need fewer load-use bubbles when this spacing suffices. Compare observed LOAD_USE counts as well as cycles; memory wait states can change the benefit.
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload load-scheduled \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --workload load-scheduled \
   --iterations 2 --size 16 --seed 1  \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

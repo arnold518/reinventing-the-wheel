@@ -6,7 +6,6 @@ add_executable(GateListObservationTest cpp/GateListObservationTest.cpp)
 target_link_libraries(GateListObservationTest PRIVATE circuit_tests)
 add_test(NAME GateListObservationTest COMMAND GateListObservationTest)
 set_tests_properties(GateListObservationTest PROPERTIES LABELS "analysis;unit;rv32im;phase6")
-add_executable(SimulationTestRunner cpp/SimulationTestRunner.cpp)
 # What every registry entry does, for tools/case-baseline.py.
 add_executable(CaseBaseline cpp/CaseBaseline.cpp)
 target_link_libraries(CaseBaseline PRIVATE circuit_tests)
@@ -155,15 +154,12 @@ if(TARGET system_header)
         ${CMAKE_CURRENT_SOURCE_DIR}/checks/GuestHeaderTest.py $<TARGET_FILE:system_header>)
     set_tests_properties(GuestHeaderTest PROPERTIES LABELS "system;device" TIMEOUT 120)
 endif()
-add_test(NAME BenchmarkCampaignCLITest COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/checks/BenchmarkCampaignCLITest.py ${PROJECT_BINARY_DIR})
-set_tests_properties(BenchmarkCampaignCLITest PROPERTIES LABELS "benchmark;rv32i;memory" TIMEOUT 150)
-add_test(NAME FullEmbenchCampaignTest COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/checks/FullEmbenchCampaignTest.py ${PROJECT_BINARY_DIR})
-set_tests_properties(FullEmbenchCampaignTest PROPERTIES LABELS "benchmark;rv32i" TIMEOUT 180)
-add_test(NAME BackgroundCampaignResumeTest COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/checks/BackgroundCampaignResumeTest.py)
-set_tests_properties(BackgroundCampaignResumeTest PROPERTIES LABELS "benchmark;recovery" TIMEOUT 30)
+add_test(NAME ExperimentRunnerTest COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/checks/ExperimentRunnerTest.py ${PROJECT_BINARY_DIR})
+set_tests_properties(ExperimentRunnerTest PROPERTIES LABELS "experiment;framework" TIMEOUT 120)
+add_test(NAME RV32ICycleEstimateTest COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32ICycleEstimateTest.py $<TARGET_FILE:rv32i_cycle_estimate> $<TARGET_FILE:circuitsim>)
+set_tests_properties(RV32ICycleEstimateTest PROPERTIES LABELS "experiment;rv32i" TIMEOUT 180)
 add_test(NAME CleanupValidationRunnerTest COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/checks/CleanupValidationRunnerTest.py)
 set_tests_properties(CleanupValidationRunnerTest PROPERTIES LABELS "cleanup;infrastructure" TIMEOUT 30)
@@ -173,37 +169,33 @@ set_tests_properties(WebTestRunnerTest PROPERTIES LABELS "cleanup;infrastructure
 add_test(NAME VisualizerScenarioCatalogTest COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/checks/VisualizerScenarioCatalogTest.py)
 set_tests_properties(VisualizerScenarioCatalogTest PROPERTIES LABELS "visualizer;framework;cleanup" TIMEOUT 600 RUN_SERIAL TRUE)
-add_test(NAME RV32IMiddleBenchmarkTest COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IMiddleBenchmarkTest.py --build-dir ${PROJECT_BINARY_DIR})
-set_tests_properties(RV32IMiddleBenchmarkTest PROPERTIES LABELS "benchmark;rv32i;equivalence" TIMEOUT 120 RUN_SERIAL TRUE)
 add_executable(RV32IBenchmarkTest cpp/RV32IBenchmarkTest.cpp)
 target_link_libraries(RV32IBenchmarkTest PRIVATE circuit_tests)
 add_test(NAME RV32IBenchmarkTest COMMAND RV32IBenchmarkTest)
 set_tests_properties(RV32IBenchmarkTest PROPERTIES LABELS "benchmark;rv32i;experiment" TIMEOUT 60)
-add_test(NAME RV32IBenchmarkCLITest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IBenchmarkCLITest.py $<TARGET_FILE:rv32i_experiment>)
+add_test(NAME RV32IBenchmarkCLITest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IBenchmarkCLITest.py $<TARGET_FILE:circuitsim>)
 set_tests_properties(RV32IBenchmarkCLITest PROPERTIES LABELS "benchmark;rv32i;experiment" TIMEOUT 360)
-add_test(NAME RV32IDifferentialTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IDifferentialTest.py $<TARGET_FILE:rv32i_experiment>)
+add_test(NAME RV32IDifferentialTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IDifferentialTest.py $<TARGET_FILE:circuitsim>)
 set_tests_properties(RV32IDifferentialTest PROPERTIES LABELS "benchmark;rv32i;experiment;equivalence" TIMEOUT 600 RUN_SERIAL TRUE)
 target_link_libraries(RV32IExperimentTest PRIVATE circuit_tests)
 add_test(NAME RV32IExperimentTest COMMAND RV32IExperimentTest)
 set_tests_properties(RV32IExperimentTest PROPERTIES LABELS "benchmark;rv32i;experiment;timing" TIMEOUT 60)
-add_test(NAME RV32IExperimentCLITest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IExperimentCLITest.py $<TARGET_FILE:rv32i_experiment>)
+add_test(NAME RV32IExperimentCLITest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IExperimentCLITest.py $<TARGET_FILE:circuitsim>)
 set_tests_properties(RV32IExperimentCLITest PROPERTIES LABELS "benchmark;rv32i;experiment;timing" TIMEOUT 240)
-add_test(NAME RV32IProfileSweepTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IProfileSweepTest.py $<TARGET_FILE:rv32i_experiment>)
+add_test(NAME RV32IProfileSweepTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IProfileSweepTest.py $<TARGET_FILE:circuitsim>)
 set_tests_properties(RV32IProfileSweepTest PROPERTIES LABELS "rv32i;experiment;timing;profiles" TIMEOUT 1800)
-add_test(NAME RV32ITopologyTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32ITopologyTest.py $<TARGET_FILE:rv32i_experiment>)
+add_test(NAME RV32ITopologyTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32ITopologyTest.py $<TARGET_FILE:circuitsim>)
 set_tests_properties(RV32ITopologyTest PROPERTIES LABELS "benchmark;rv32i;experiment;cache;memory" TIMEOUT 1200)
-add_test(NAME RV32IBinaryClockCLITest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IBinaryClockCLITest.py $<TARGET_FILE:rv32i_experiment>)
+add_test(NAME RV32IBinaryClockCLITest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IBinaryClockCLITest.py $<TARGET_FILE:circuitsim>)
 set_tests_properties(RV32IBinaryClockCLITest PROPERTIES LABELS "benchmark;rv32i;experiment;timing" TIMEOUT 300)
 add_executable(MemoryInspectorTest cpp/MemoryInspectorTest.cpp)
 target_link_libraries(MemoryInspectorTest PRIVATE circuit_tests)
 add_test(NAME MemoryInspectorTest COMMAND MemoryInspectorTest)
 set_tests_properties(MemoryInspectorTest PROPERTIES LABELS "memory;visualizer" TIMEOUT 30)
-target_link_libraries(SimulationTestRunner PRIVATE circuit_tests)
 add_test(NAME DocumentationDiagramsTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/DocumentationDiagramsTest.py)
 set_tests_properties(DocumentationDiagramsTest PROPERTIES LABELS "documentation;diagrams" TIMEOUT 30)
 add_test(NAME RV32IBenchmarkDocumentationTest COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IBenchmarkDocumentationTest.py $<TARGET_FILE:rv32i_experiment>)
+    ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IBenchmarkDocumentationTest.py $<TARGET_FILE:circuitsim>)
 set_tests_properties(RV32IBenchmarkDocumentationTest PROPERTIES LABELS "documentation;rv32i;benchmark" TIMEOUT 30)
 add_executable(RegisterFFIntegrationTest cpp/RegisterFFIntegrationTest.cpp)
 target_link_libraries(RegisterFFIntegrationTest PRIVATE circuit_tests)
@@ -257,8 +249,6 @@ add_executable(MemoryEndpointBenchmark cpp/MemoryEndpointBenchmark.cpp)
 target_link_libraries(MemoryEndpointBenchmark PRIVATE circuit_tests)
 add_executable(FFMemoryBenchmark cpp/FFMemoryBenchmark.cpp)
 target_link_libraries(FFMemoryBenchmark PRIVATE circuit_tests)
-add_executable(CachePerformanceBenchmark cpp/CachePerformanceBenchmark.cpp)
-target_link_libraries(CachePerformanceBenchmark PRIVATE circuit_tests)
 add_executable(SRAMBenchmark cpp/SRAMBenchmark.cpp)
 target_link_libraries(SRAMBenchmark PRIVATE circuit_tests)
 
@@ -488,7 +478,7 @@ set_tests_properties(
 )
 
 add_test(NAME CaseDefinitionsTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/CaseDefinitionsTest.py
-    $<TARGET_FILE:SimulationTestRunner>)
+    $<TARGET_FILE:circuitsim>)
 set_tests_properties(CaseDefinitionsTest PROPERTIES LABELS "framework")
 
 # All Python checks must import this build's backend, including tests that
@@ -519,7 +509,7 @@ add_test(NAME MachineStateResume_pong-short-compact_Test COMMAND MachineStatePro
 add_executable(GameSessionProbe cpp/GameSessionProbe.cpp)
 target_link_libraries(GameSessionProbe PRIVATE circuit_tests)
 add_test(NAME GameReplayScenarioTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/GameReplayScenarioTest.py
-    --probe $<TARGET_FILE:MachineStateProbe> --runner $<TARGET_FILE:SimulationTestRunner> --session $<TARGET_FILE:GameSessionProbe>)
+    --probe $<TARGET_FILE:MachineStateProbe> --runner $<TARGET_FILE:circuitsim> --session $<TARGET_FILE:GameSessionProbe>)
 set_tests_properties(GameReplayScenarioTest PROPERTIES LABELS "engine;rv32im;games;visualizer" TIMEOUT 900)
 # The published long-game saves still open in this build (one per set).
 add_test(NAME PublishedSavesTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/PublishedSavesTest.py

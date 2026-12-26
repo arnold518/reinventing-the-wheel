@@ -46,8 +46,8 @@ cmake --build --preset release
 ctest --preset release -j"$(nproc)"
 
 # One scenario
-~/build/reinventing-the-wheel/release/tests/SimulationTestRunner FullAdderTest
-~/build/reinventing-the-wheel/release/tests/SimulationTestRunner --list
+~/build/reinventing-the-wheel/release/circuitsim check FullAdderTest
+~/build/reinventing-the-wheel/release/circuitsim list
 ```
 
 - Every build lives in `~/build/reinventing-the-wheel/<preset>` (`release`, `debug`, `wasm`), outside the project, and can be deleted and rebuilt. Never build inside the project.

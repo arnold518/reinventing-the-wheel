@@ -29,7 +29,7 @@ struct ExperimentClock {
 };
 
 // The clock the safe-clock analysis certifies for each core with zero-wait
-// FF memory (`rv32i_experiment --period auto`), per timing profile, in that
+// FF memory (`circuitsim measure rv32i --period auto`), per timing profile, in that
 // profile's ticks. Stored so that fixtures need not run the analysis;
 // RV32IProfileSweepTest checks every entry against the analysis.
 struct CertifiedCorePeriod { std::string_view profile, core; SimulationTime period; };

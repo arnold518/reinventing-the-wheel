@@ -2,7 +2,7 @@
 restored by GameReplayScenarioTest (CIRCUITSIM_REPLAY_SAVE) and run for a
 window with history, every check of the checked runner continuing.
 
-    GameReplayScenarioTest.py --probe MachineStateProbe --runner SimulationTestRunner
+    GameReplayScenarioTest.py --probe MachineStateProbe --runner circuitsim
 """
 import argparse, os, subprocess, sys, tempfile
 from pathlib import Path
@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as directory:
     subprocess.run([a.probe, 'pong-short', '--save', '300', '--compare', '400', '--out', directory], env=env, check=True,
                    stdout=subprocess.DEVNULL)
     save = Path(directory) / 'save-300.bin'
-    result = subprocess.run([a.runner, 'GameReplayScenarioTest'], capture_output=True, text=True,
+    result = subprocess.run([a.runner, 'check', 'GameReplayScenarioTest'], capture_output=True, text=True,
                             env=dict(env, CIRCUITSIM_REPLAY_SAVE=str(save), CIRCUITSIM_REPLAY_FIXTURE='pong-short',
                                      CIRCUITSIM_REPLAY_CYCLES='200'))
     sys.stdout.write(result.stdout); sys.stderr.write(result.stderr)
@@ -31,6 +31,6 @@ with tempfile.TemporaryDirectory() as directory:
         sys.stdout.write(trimmed.stdout); sys.stderr.write(trimmed.stderr)
         assert trimmed.returncode == 0 and 'PASS pong-short' in trimmed.stdout, trimmed.returncode
     # Without a save the scenario refuses to run instead of playing a whole game.
-    refused = subprocess.run([a.runner, 'GameReplayScenarioTest'], capture_output=True, text=True, env=env)
+    refused = subprocess.run([a.runner, 'check', 'GameReplayScenarioTest'], capture_output=True, text=True, env=env)
     assert refused.returncode != 0 and 'opens from a long recording' in refused.stdout + refused.stderr
 print('PASS game-replay restored a save and ran 200 cycles with history')

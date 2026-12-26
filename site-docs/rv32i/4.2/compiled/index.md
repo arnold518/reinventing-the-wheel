@@ -80,7 +80,7 @@ The script fetches only the pinned revision, compiles the selected source direct
 Start with a bounded prefix, not an unbounded whole-suite run:
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced \
   --elf runs/rv32i-embench/artifacts/crc32/crc32.elf \
   --fidelity behavioral --period 4000 --max-cycles 4096 \
   --max-events 10000000 --allocation-limit-mib 512 --allow-incomplete

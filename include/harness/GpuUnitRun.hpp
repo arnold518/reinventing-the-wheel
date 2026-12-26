@@ -50,7 +50,7 @@ SmRun runOnSm(Rig& rig, size_t SP, size_t N, size_t W, const gpu::Program& progr
 
 // One launch on a sub-partition or an SM against a test memory that answers
 // each request `latency` cycles after taking it (a line fill on an SM with
-// its 8 words in order), for `gpu_experiment` (campaign 3). `memory` holds
+// its 8 words in order), for `circuitsim measure gpu` (campaign 3). `memory` holds
 // the result; the cycles leave out resets and constant writes.
 struct UnitRun {
     uint64_t cycles = 0, dispatches = 0, requests = 0, fills = 0, hits = 0, misses = 0;

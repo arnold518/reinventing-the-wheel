@@ -92,7 +92,7 @@ Two more requirements came with it:
 | Safe clock | `src/analysis/SafeClockTiming.cpp` | Proves a clock period: setup, hold, pulse width |
 | Handshake states | `src/analysis/MemoryTimingState.*` | Lists every reachable state of a memory handshake, so the clock proof can go through them one by one |
 | Clock-edge rule | `NativeSequence` in `src/modules/memory/MemoryEndpointEngine.cpp` | Timed memories speak to the core only at clock edges |
-| Experiment runner | `tools/rv32i-performance/RV32IExperimentRunner.cpp` (`rv32i_experiment`) | `--safe-clock`, `--period auto`, `setup_violations`, `--check-handshake-states` |
+| Experiment runner | `src/cli/MeasureRV32I.cpp` (`circuitsim measure rv32i`) | `--safe-clock`, `--period auto`, `setup_violations`, `--check-handshake-states` |
 | Measurement tool | `tools/timing/DelayEstimateExperiment.cpp` (`delay_estimate_experiment`) | Compares proven delays with what the simulator really shows |
 | Tests | `tests/cpp/*Timing*`, `SettlingBoundTest`, `DelayRuleTest`, `PartDelayTables*` | See [section 12](#12-tests) |
 
@@ -646,7 +646,7 @@ rest.
 ### 10.5 Checking the state list against reality
 
 An enumeration can be wrong by leaving a state out. So the list is checked
-against simulation: `rv32i_experiment --fidelity reference
+against simulation: `circuitsim measure rv32i --fidelity reference
 --check-handshake-states` runs the gate-level advanced core and fails if, in
 any cycle, a memory port is in a state that is not in its list.
 
@@ -826,10 +826,10 @@ cmake --build --preset release -j"$(nproc)"   # compile the new tables
 ~/build/reinventing-the-wheel/release/tests/SettlingBoundTest --verbose --budget=500000 rv32i.alu
 
 # Clocks
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --safe-clock
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --memory sram --safe-clock
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --memory dram --program 20 --period auto
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --memory sram --program 20 --period auto \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --safe-clock
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --memory sram --safe-clock
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --memory dram --program 20 --period auto
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --memory sram --program 20 --period auto \
     --fidelity reference --check-handshake-states
 ```
 

@@ -15,7 +15,7 @@ name must appear in `tests/CMakeLists.txt` under `SIMULATION_TESTS`.
 
 ```sh
 rg -n 'MyContract|MyTest' src/cases include/cases tests/cpp/suite tests/CMakeLists.txt
-~/build/reinventing-the-wheel/release/tests/SimulationTestRunner --list
+~/build/reinventing-the-wheel/release/circuitsim list
 ```
 
 Use `ComponentScenarioTest` for named, repeatable input and expected-output
@@ -33,7 +33,7 @@ figures). Use the isolated build so the live Python extension is not overwritten
 ```sh
 cmake --preset release
 cmake --build --preset release -j"$(nproc)"
-~/build/reinventing-the-wheel/release/tests/SimulationTestRunner MyTest
+~/build/reinventing-the-wheel/release/circuitsim check MyTest
 ctest --preset release -R '^MyTest$' --output-on-failure -j1
 ctest --preset release -j"$(nproc)" --output-on-failure
 ```
@@ -126,7 +126,7 @@ history passed 3 GB natively, beyond a browser tab) and every whole computer
 refuses Gate (its RAM is beyond the structural storage limit); `computer-system-structure` is the
 program-free machine for switching profiles.
 
-`system_experiment --guest NAME [--machine M] [--memory ...] [--fidelity ...]
+`circuitsim measure system --guest NAME [--machine M] [--memory ...] [--fidelity ...]
 [--period P] [--recording NEW.json]` runs one short fixture on any machine,
 timing profile (`CIRCUITSIM_TIMING_PROFILE`) and period.
 `tools/system/run-experiments.py` runs a set of them serially (`--machines
@@ -352,7 +352,7 @@ cancelled-divide case needs.
 The unit tests are in the registry's headless set. `DotProductUnitTest` is
 the longest (about 30 minutes; its gate-level sweep at K = 4), then
 `FloatAdderTest` (3 minutes); the others take seconds to a minute and less
-than 300 MB. `float_experiment` (`tools/float/FloatExperiment.cpp`) runs
+than 300 MB. `circuitsim measure float` (`src/cli/MeasureFloat.cpp`) runs
 § 7.9's campaign: `--cost`, `--accuracy MNIST_DIR`, `--numerics` and
 `--program NAME --core soft|hard`.
 
@@ -444,7 +444,7 @@ tests with the labels `simulation` and `gpu`:
 | `GpuSmMemoryTest` | Memory 100 cycles away: `saxpy` and `conv3x3_relu` on the sub-partition alone and on the SM, `block_sum` on the SM; prints cycles, memory requests, fills and L1 hits; label `slow`, about 50 min |
 | `GpuLatencyHidingTest` | Latency hiding on (8, 8, 4, 32) with 1, 4 and 16 tags: 64 threads of `saxpy`, `conv3x3_relu` and `collatz_steps` in blocks of 1, 2, 4 and 8 warps against a memory with a fixed latency; prints cycles; GPU memory checked against the reference in every run; label `slow`, about 2 h |
 
-`gpu_experiment` (`tools/gpu/GpuExperiment.cpp`) runs campaign 3's GPU measurements (whole kernels on the GPU, load latency, warps against memory latency, the tensor unit against FP32 lanes, and per-unit clock certificates);
+`circuitsim measure gpu` (`src/cli/MeasureGpu.cpp`) runs campaign 3's GPU measurements (whole kernels on the GPU, load latency, warps against memory latency, the tensor unit against FP32 lanes, and per-unit clock certificates);
 `tools/gpu/run-campaign3.py` runs them one at a time with a memory guard and tabulates § 8.8.
 
 `GPU_CORE_FILTER=W:kernel` (for example `8:collatz_steps`) runs one kernel

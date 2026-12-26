@@ -14,7 +14,7 @@ BINARY = sys.argv.pop(1)
 
 def run(topology, memory="dram", *workload):
     env = dict(os.environ, CIRCUITSIM_TIMING_PROFILE="embedded")
-    p = subprocess.run([BINARY, "--core", "advanced", *(workload or ("--program", "20")), "--memory", memory,
+    p = subprocess.run([BINARY, "measure", "rv32i", "--core", "advanced", *(workload or ("--program", "20")), "--memory", memory,
                         "--topology", topology, "--period", "4104", "--allocation-limit-mib", "2048"],
                        capture_output=True, text=True, timeout=300, env=env)
     if p.returncode:
@@ -47,7 +47,7 @@ class Topologies(unittest.TestCase):
         for topology in ("A", "B"):
             for workload in (("--program", "19"), ("--workload", "load-use", "--size", "340", "--iterations", "1")):
                 with self.subTest(topology=topology, workload=workload):
-                    p = subprocess.run([BINARY, "--core", "advanced", *workload, "--memory", "dram",
+                    p = subprocess.run([BINARY, "measure", "rv32i", "--core", "advanced", *workload, "--memory", "dram",
                                         "--topology", topology, "--period", "4104", "--allocation-limit-mib", "2048"],
                                        capture_output=True, text=True, timeout=300, env=env)
                     self.assertNotEqual(p.returncode, 0)

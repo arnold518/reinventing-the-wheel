@@ -22,7 +22,6 @@ case, and refuses a run with a missing or failed case.
 """
 import argparse
 import hashlib
-import itertools
 import json
 import os
 from pathlib import Path
@@ -34,6 +33,8 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from cases import combinations, fill, fill_list  # noqa: E402
 EXPERIMENTS = ROOT / "experiments"
 RUNS = ROOT / "runs"
 BUILD = Path.home() / "build/reinventing-the-wheel/release"
@@ -43,33 +44,15 @@ HOST_FIELDS = re.compile(r"(host|wall|run|execution|elapsed|cpu|user|system)_?se
 
 # ---- definitions ------------------------------------------------------------
 
-def fill(value, fields):
-    """`{name}` in a string; a string that is one field alone may become a list."""
-    alone = re.fullmatch(r"\{(\w+)\}", value)
-    if alone:
-        return fields[alone[1]]
-    return re.sub(r"\{(\w+)\}", lambda m: str(fields[m[1]]), value)
-
-
 def cases_of(name):
     """Every case of an experiment, with its combinations written out."""
     definition = json.loads((EXPERIMENTS / name / "experiment.json").read_text())
     sets, cases = definition.get("sets", {}), []
     for group in definition["cases"]:
-        choices = []
-        for key, values in group.get("for", {}).items():
-            values = sets[values] if isinstance(values, str) else values
-            choices.append([v if isinstance(v, dict) else {key: v} for v in values])
-        for combination in itertools.product(*choices):
-            fields = dict(group.get("fields", {}))
-            for part in combination:
-                fields.update(part)
-            arguments = []
-            for argument in group["args"]:
-                filled = fill(argument, fields)
-                arguments += [str(a) for a in filled] if isinstance(filled, list) else [str(filled)]
+        for chosen in combinations(group.get("for", {}), sets):
+            fields = {**group.get("fields", {}), **chosen}
             cases.append({
-                "name": fill(group["name"], fields), "program": group["program"], "args": arguments,
+                "name": fill(group["name"], fields), "program": group["program"], "args": fill_list(group["args"], fields),
                 "env": {k: str(fill(v, fields)) for k, v in group.get("env", {}).items()},
                 "fields": {k: v for k, v in fields.items() if not isinstance(v, list)},
                 "output": group.get("output", "json"),

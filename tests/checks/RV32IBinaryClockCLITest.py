@@ -8,7 +8,7 @@ BINARY = sys.argv.pop(1)
 
 
 def invoke(*args, status=0):
-    result = subprocess.run([BINARY, *map(str, args), "--allocation-limit-mib", "512"],
+    result = subprocess.run([BINARY, "measure", "rv32i", *map(str, args), "--allocation-limit-mib", "512"],
                             capture_output=True, text=True, timeout=60)
     if result.returncode != status:
         raise AssertionError(f"{args}: {result.returncode}\n{result.stderr}\n{result.stdout}")

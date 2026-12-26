@@ -504,7 +504,7 @@ if(EMSCRIPTEN)
         -sSTACK_SIZE=8388608 -sDISABLE_EXCEPTION_CATCHING=0
         -sEXIT_RUNTIME=1 -sFILESYSTEM=0)
     set_target_properties(circuitsim_recorded_guest PROPERTIES SUFFIX ".js")
-    add_executable(circuitsim_verification EXCLUDE_FROM_ALL tests/cpp/SimulationTestRunner.cpp)
+    add_executable(circuitsim_verification EXCLUDE_FROM_ALL src/cli/main.cpp)
     target_link_libraries(circuitsim_verification PRIVATE circuit_tests)
     target_compile_options(circuitsim_verification PRIVATE -fexceptions)
     target_link_options(circuitsim_verification PRIVATE
@@ -591,21 +591,19 @@ add_executable(
 target_link_libraries(rv32i_benchmark_elf PRIVATE circuit_cases)
 
 if(NOT EMSCRIPTEN)
-    add_executable(rv32i_experiment tools/rv32i-performance/RV32IExperimentRunner.cpp)
-    target_link_libraries(rv32i_experiment PRIVATE circuit_cases)
+    # The command-line program: every case (`check`) and every measurement
+    # (`measure`). Its float and GPU measurements repeat the guests' arithmetic on
+    # the host, so it must round once per operation, without fusing.
+    add_executable(circuitsim src/cli/main.cpp src/cli/MeasureRV32I.cpp src/cli/MeasureSystem.cpp
+        src/cli/MeasureAccelerator.cpp src/cli/MeasureFloat.cpp src/cli/MeasureGpu.cpp src/cli/MeasureCaches.cpp)
+    target_link_libraries(circuitsim PRIVATE circuit_tests)
+    target_include_directories(circuitsim PRIVATE ${PROJECT_SOURCE_DIR}/tools/accelerator/guest)
+    target_compile_definitions(circuitsim PRIVATE GPU_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/gpu")
+    set_source_files_properties(src/cli/MeasureFloat.cpp src/cli/MeasureGpu.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
     add_executable(part_delay_tables tools/timing/PartDelayTables.cpp)
     target_link_libraries(part_delay_tables PRIVATE circuit_cases)
     add_executable(system_header tools/system/SystemHeader.cpp)
     target_link_libraries(system_header PRIVATE circuit_cases)
-    add_executable(system_experiment tools/system/SystemExperiment.cpp)
-    target_link_libraries(system_experiment PRIVATE circuit_cases)
-    add_executable(accelerator_experiment tools/accelerator/AcceleratorExperiment.cpp)
-    target_link_libraries(accelerator_experiment PRIVATE circuit_cases)
-    # Campaign 2 (§ 7): host float arithmetic must be IEEE single precision,
-    # one rounding per operation.
-    add_executable(float_experiment tools/float/FloatExperiment.cpp)
-    target_link_libraries(float_experiment PRIVATE circuit_cases)
-    target_compile_options(float_experiment PRIVATE -ffp-contract=off)
     # Part III sizing (P1, P7): the simulation cost of one part.
     add_executable(gpu_cost_probe tools/gpu/SimulationCostProbe.cpp)
     target_link_libraries(gpu_cost_probe PRIVATE circuit_cases)
@@ -613,13 +611,6 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(gpu_lanes_probe PRIVATE circuit_cases)
     add_executable(gpu_translate tools/gpu/GpuTranslate.cpp)
     target_link_libraries(gpu_translate PRIVATE circuit_cases)
-    # Campaign 3: the GPU's measurements, on the CPU programs' own data
-    # (float_kernels.h computes them as the guests do, without fusing).
-    add_executable(gpu_experiment tools/gpu/GpuExperiment.cpp)
-    target_link_libraries(gpu_experiment PRIVATE circuit_cases)
-    target_include_directories(gpu_experiment PRIVATE ${PROJECT_SOURCE_DIR}/tools/accelerator/guest)
-    target_compile_definitions(gpu_experiment PRIVATE GPU_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/gpu")
-    target_compile_options(gpu_experiment PRIVATE -ffp-contract=off)
     add_executable(documentation_timing_data tools/timing/DocumentationTimingData.cpp)
     target_link_libraries(documentation_timing_data PRIVATE circuit_cases)
     add_executable(documentation_part_facts tools/timing/DocumentationPartFacts.cpp)

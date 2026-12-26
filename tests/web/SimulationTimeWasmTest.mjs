@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const [js,wasm,probe,verifier]=process.argv.slice(2);
 for(const test of ['SimulationTimeTest','SimulationTimePlaybackTest']){
-  const output=execFileSync(process.execPath,[verifier,test],{encoding:'utf8',timeout:180000,maxBuffer:16*1024*1024});
+  const output=execFileSync(process.execPath,[verifier,'check',test],{encoding:'utf8',timeout:180000,maxBuffer:16*1024*1024});
   process.stdout.write(output);
 }
 const module=await (await import(pathToFileURL(resolve(js)))).default({wasmBinary:await readFile(wasm)});

@@ -63,7 +63,7 @@ write. Equivalence compares fidelities of the **same** core, not bus traffic
 between different microarchitectures.
 
 ```sh
-cmake --build --preset release --target rv32i_experiment SimulationTestRunner -j1
+cmake --build --preset release --target circuitsim -j1
 ctest --preset release -R '^(RV32IDifferentialTest|RV32IProfileToggleSweepTest)$' \
   --output-on-failure -j1
 ```

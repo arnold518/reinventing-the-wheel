@@ -40,7 +40,7 @@ The runner checks the generator's expected result in addition to retirement-by-r
 With zero-wait FF memory this measures instruction scheduling and port activity, not a cache miss rate. Reuse the same image for a future memory hierarchy, while recording that new target configuration.
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload stream \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --workload stream \
   --iterations 2 --size 16 --seed 1  \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

@@ -11,7 +11,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = {"harness", "workloads", "runtime", "cases", "visualizer"}
-FRONT = {"bindings", "wasm", "main.cpp"}   # programs on top of the cases
+FRONT = {"bindings", "cli", "wasm", "main.cpp"}   # programs on top of the cases
 SUFFIXES = {".hpp", ".cpp", ".tpp", ".inc"}
 
 
@@ -30,7 +30,7 @@ def main():
             if file.suffix not in SUFFIXES or ".generated." in file.name:
                 continue
             relative = file.relative_to(ROOT / top).as_posix()
-            own = 1 if relative.split("/")[0] in FRONT else layer(relative)
+            own = 2 if relative.startswith("cli/") else 1 if relative.split("/")[0] in FRONT else layer(relative)
             for name in re.findall(r'^#include "([^"]+)"', file.read_text(), re.M):
                 if name.startswith("tests/") or layer(name) > own:
                     problems.append(f"{top}/{relative} includes {name}")

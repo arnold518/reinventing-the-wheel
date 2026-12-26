@@ -69,6 +69,7 @@ harness = r'''
 #include "cases/CaseRegistry.hpp"
 #include "harness/ComponentTestModel.hpp"
 #include "workloads/RV32IProgramCases.hpp"
+#include "rv32i/RV32IInstructionOracle.hpp"
 #include <iostream>
 #include <map>
 #include <stdexcept>

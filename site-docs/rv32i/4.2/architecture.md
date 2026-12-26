@@ -16,7 +16,7 @@ These are host-side software interfaces, not selectable structural/behavioral ci
 | `prepareRV32IWorkload` | Workload request | Image blocks, expected outputs, completion rule, region markers and image fingerprint |
 | `RV32IExperimentConfig` | Core, fidelity, predictor, memory, clock, budgets and case | Complete configuration for one fresh run |
 | `runRV32IExperiment` | Configuration | Verified execution and domain-specific measurements |
-| `rv32i_experiment` | CLI arguments | One JSON report, with common `benchmark_run` envelope |
+| `circuitsim measure rv32i` | CLI arguments | One JSON report, with common `benchmark_run` envelope |
 | `experiment.py` | Case/target matrix and repetition settings | RV32I campaign, preflight, clocks, raw runs and summaries |
 | `tools/benchmarks/run.py` | Domain and campaign options | Common RV32I/memory entry point and portable record stream |
 

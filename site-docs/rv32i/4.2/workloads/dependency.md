@@ -40,7 +40,7 @@ The runner checks the generator's expected result in addition to retirement-by-r
 Vary only distance and target. A larger distance gives the producer more cycles before its next consumer, while body work stays fixed.
 
 ```sh
-~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload dependency \
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --workload dependency \
   --iterations 2 --size 16 --seed 1 --distance 4 \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096
