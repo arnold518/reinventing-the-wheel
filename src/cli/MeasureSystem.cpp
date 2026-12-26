@@ -4,12 +4,14 @@
 //   circuitsim measure system --guest NAME [--machine NAME] [--memory ff|sram|dram|cached-ff|cached-sram|cached-dram]
 //                     [--fidelity compact|logic|visual] [--period TICKS]
 //                     [--recording NEW.json] [--max-cycles N]
+//                     [--save FILE [--save-every SECONDS]]
 //
 // The timing profile is CIRCUITSIM_TIMING_PROFILE (unit by default). The
 // period defaults to 1000 ticks; the fixture's input events keep their cycle
 // and move to one tick after the falling edge of the new period. --recording
 // writes the visualizer's presentation-checkpoint recording.
 #include "Commands.hpp"
+#include "SaveFile.hpp"
 #include "runtime/RecordedGuestFixtures.hpp"
 #include "system/MemorySubsystem.hpp"
 #include "visualizer/VisualizerSession.hpp"
@@ -37,7 +39,7 @@ int measureSystem(int argc, char** argv) {
             if (i + 1 >= argc) throw std::invalid_argument(std::string("Missing value for ") + argv[i]);
             a[argv[i]] = argv[i + 1];
         }
-        if (!a.contains("--guest")) throw std::invalid_argument("Usage: circuitsim measure system --guest NAME [--machine NAME] [--memory ff|sram|dram|cached-ff|cached-sram|cached-dram] [--fidelity compact|logic|visual] [--period TICKS] [--recording NEW.json] [--max-cycles N]");
+        if (!a.contains("--guest")) throw std::invalid_argument("Usage: circuitsim measure system --guest NAME [--machine NAME] [--memory ff|sram|dram|cached-ff|cached-sram|cached-dram] [--fidelity compact|logic|visual] [--period TICKS] [--recording NEW.json] [--max-cycles N] [--save FILE [--save-every SECONDS]]");
         auto f = circuit::runtime::recordedGuestFixture(a.at("--guest"));
         auto& o = f.options;
         if (!a.at("--machine").empty()) o.system = a.at("--machine");
@@ -72,6 +74,14 @@ int measureSystem(int argc, char** argv) {
                 checkpoints.push_back(std::move(checkpoint));
             };
         }
+        const auto save = SaveFile::fromOptions(a["--save"], a["--save-every"]);
+        if (save) {
+            if (record) throw std::invalid_argument("--recording keeps its checkpoints in memory and cannot be saved");
+            using Content = circuit::runtime::RecordedGuestOptions::SaveContent;
+            o.resume = save->existing();
+            o.save_at = [&](uint64_t, uint64_t) { return save->due() ? Content::WithResults : Content::None; };
+            o.on_save = [&](uint64_t cycle, SimulationTime, Content, std::vector<uint8_t> bytes) { save->write(cycle, bytes); };
+        }
         const auto result = circuit::runtime::runRecordedGuest(f.elf, f.input, o);
         auto json = circuit::runtime::recordedGuestJson(result);
         json.insert(1, "\"guest\":\"" + f.name + "\",\"system\":\"" + o.system + "\",\"memory\":\"" + memory + "\",\"fidelity\":\"" +
@@ -97,6 +107,8 @@ int measureSystem(int argc, char** argv) {
         }
         std::cout << json << '\n';
         return 0;
+    } catch (const SaveFile::Stopped&) {
+        return SaveFile::STOPPED;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

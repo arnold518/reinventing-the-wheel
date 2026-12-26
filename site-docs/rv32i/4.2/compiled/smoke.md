@@ -41,4 +41,4 @@ The source-level self-check and the runner's oracle checks are separate evidence
 
 ## Source and tests
 
-`RV32IElfLoaderTest` checks loader acceptance/rejection. `RV32IExternalValidationSmokeTest` exercises this image through its self-check path. `BenchmarkCampaignCLITest` checks an ELF-directory campaign and common artifacts. See [test details](../verification/workloads.md).
+`RV32IElfLoaderTest` checks loader acceptance/rejection. `RV32IExternalValidationSmokeTest` exercises this image through its self-check path. `ExperimentRunnerTest` checks how the experiment runner records and resumes cases. See [test details](../verification/workloads.md).

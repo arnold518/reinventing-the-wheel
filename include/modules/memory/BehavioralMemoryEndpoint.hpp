@@ -18,7 +18,7 @@ public:
     std::map<std::string, uint64_t> commandCounts() const;
     void evaluate(SimulationTime, Simulator&) override;
     // Saving a machine: the handshake, response buffer, access sequence and
-    // the device model with its storage. Only audited technologies (FF).
+    // the device model with its storage, for every technology.
     StateSupport stateSupport() const override;
     void saveOwnState(circuit::state::Writer&) const override;
     void restoreOwnState(circuit::state::Reader&) override;

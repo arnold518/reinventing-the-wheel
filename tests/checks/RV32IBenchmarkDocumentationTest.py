@@ -74,9 +74,8 @@ class BenchmarkDocumentation(unittest.TestCase):
         self.assertIn("libc/libm", index)
         self.assertIn("--allow-incomplete", index)
         middle = read(CHAPTER / "compiled/middle-equivalence.md")
-        self.assertIn("--preset compiled-middle", middle)
+        self.assertIn("4.2-reduced-embench", middle)
         self.assertIn("not full Embench", middle)
-        self.assertIn("RV32IMiddleBenchmarkTest", middle)
         for name in ("crc32", "nettle-sha256", "sglib-combined"):
             self.assertIn(name, middle)
         self.assertEqual(re.findall(r"^## (.+)$", middle, re.M), [
@@ -118,7 +117,7 @@ class BenchmarkDocumentation(unittest.TestCase):
                     continue  # pinned upstream paths, linked explicitly on the compiled pages
                 self.assertTrue((ROOT / source).exists(), f"{page.relative_to(DOCS)}: {source}")
         text = "\n".join(read(p) for p in (CHAPTER / "verification").glob("*.md"))
-        for suite in ("BenchmarkModelTest", "BenchmarkCampaignCLITest", "RV32IBenchmarkTest",
+        for suite in ("BenchmarkModelTest", "ExperimentRunnerTest", "RV32IBenchmarkTest",
                       "RV32IBenchmarkCLITest", "RV32IExperimentTest", "RV32IExperimentCLITest",
                       "RV32IDifferentialTest", "RV32IProfileToggleSweepTest", "RV32IBinaryClockCLITest",
                       "SafeClockTimingTest", "MemoryStateTimingTest", "MemoryFeedbackTimingTest",

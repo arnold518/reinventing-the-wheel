@@ -1,6 +1,7 @@
 #pragma once
 
 #include "simulator/SimulationTime.hpp"
+#include "simulator/StateArchive.hpp"
 
 #include "basic/LogicValueHelpers.hpp"
 #include "components/BasicComponent.hpp"
@@ -20,6 +21,13 @@ class FFMemoryBehavioral : public BasicComponent, public MemoryDeviceStorage {
 public:
     inline static const std::string TypeName = std::string("FFMemory") + std::to_string(DataWidth);
     const char* getTypeName() const override { return TypeName.c_str(); }
+    StateSupport stateSupport() const override { return StateSupport::Saved; }
+    void saveOwnState(circuit::state::Writer& out) const override {
+        storage_.saveState(out); out.boolean(started_); out.logic(previous_clk_);
+    }
+    void restoreOwnState(circuit::state::Reader& in) override {
+        storage_.restoreState(in); started_ = in.boolean(); previous_clk_ = in.logic();
+    }
     FFMemoryBehavioral(std::string name, MemoryConfig config = MemoryConfig{
                         .initial_value = LogicValue::UNKNOWN})
         : BasicComponent(std::move(name), config.read_delay_ticks,

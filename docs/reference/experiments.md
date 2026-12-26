@@ -23,7 +23,7 @@ python3 tools/experiments/run.py publish 6.6-matrix-unit # into experiments/
 | `experiments/NAME/results.jsonl` | One record per case, from one complete run | yes |
 | `runs/NAME/DATE-REVISION/run.json` | Revision, changed files, program hashes, host, all cases | no |
 | `runs/NAME/DATE-REVISION/bin/` | Copies of the programs that were run | no |
-| `runs/NAME/DATE-REVISION/cases/CASE/` | `result.json` (the record) and `log.txt` | no |
+| `runs/NAME/DATE-REVISION/cases/CASE/` | `result.json` (the record), `log.txt`, and `save.bin` while a long case is stopped | no |
 
 Programs come from the `release` build. Commit and build before starting a run,
 so that `revision` names the code that was measured.
@@ -41,6 +41,7 @@ so that `revision` names the code that was measured.
 | `cases[].output` | `json` (default), `json-lines`, or `text` |
 | `cases[].expect` | Values the result must have, by path (`safe_clock.status`) |
 | `cases[].seconds`, `memory_mb` | Estimates for scheduling, not limits |
+| `cases[].saves` | `true`, or the field values of the cases for which it holds: the program takes `--save FILE` and continues from that file |
 | `agree` | `across`: a field; `on`: result paths. Cases that differ only in that field must report equal values |
 | `drop` | Result keys too large to keep |
 
@@ -55,8 +56,12 @@ meets `expect`. The programs do the real checking: each run is compared with
 its instruction oracle, reference simulator or host result.
 
 - A record is written to a temporary file and renamed, so a stopped run never
-  looks finished. `resume` keeps finished cases and refuses changed programs; a
-  case that was stopped halfway starts again from its beginning.
+  looks finished. `resume` keeps finished cases and refuses changed programs.
+- Ctrl-C or SIGTERM stops a run. A case with `saves` writes its machine every
+  five minutes and once more when it is stopped ([machine state saves](machine-state-saves.md)),
+  and `resume` continues it there with the same cycles, events and outputs.
+  Other cases start again from their beginning. `wall_seconds` counts the last
+  part only; the program's own `run_seconds` counts all parts.
 - Cases run in parallel, longest first, within `--jobs` and the free memory.
   Simulated cycles do not depend on host load; host seconds do, so do not
   publish them as a speed measurement.

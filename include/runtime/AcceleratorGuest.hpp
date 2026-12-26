@@ -39,6 +39,14 @@ struct AcceleratorRunOptions {
     std::function<void(uint64_t cycles, uint64_t instructions)> progress;   // once when running starts, then every 4,096 cycles
     // Timeline marks: reset released, each console line, the halt.
     std::function<void(SimulationTime, const std::string& label, const std::string& detail)> on_event;
+    // Saves (circuit::state::saveMachine plus this runner's counts), taken at
+    // the top of a cycle. `save_at` is asked at every cycle after the first;
+    // `on_save` may throw to end the run there.
+    std::function<bool(uint64_t cycle)> save_at;
+    std::function<void(uint64_t cycle, std::vector<uint8_t> save)> on_save;
+    // Continue from a save of the same program and options, into a freshly
+    // built machine: the rest of the run is the uninterrupted one.
+    std::shared_ptr<const std::vector<uint8_t>> resume;
 };
 
 struct AcceleratorRunResult {
@@ -49,6 +57,7 @@ struct AcceleratorRunResult {
     std::string console;
     std::vector<uint8_t> report;     // 4 KiB from 0x3f000
     SimulationTime end_time = 0;
+    uint64_t resumed_cycle = 0;
     uint32_t word(size_t index) const;
 };
 

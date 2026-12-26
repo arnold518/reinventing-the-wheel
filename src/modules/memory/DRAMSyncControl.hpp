@@ -1,6 +1,7 @@
 #pragma once
 
 #include "simulator/SimulationTime.hpp"
+#include "simulator/StateArchive.hpp"
 #include <array>
 #include "modules/memory/DigitalMemory.hpp"
 #include "components/TimingProfile.hpp"
@@ -163,6 +164,29 @@ public:
         return (!open && !running(Activate) && !(running(Refresh) && !reached(refresh_close_ + 1, t))) || (running(Precharge) && reached(1, t));
     }
     bool writing(SimulationTime t) const { return running(Write) && reached(0, t) && !reached(1, t); }
+
+    // Saving a machine: every state bit and register. The step times follow
+    // from the configuration and the timing profile.
+    void saveState(circuit::state::Writer& out) const {
+        for (bool flag : {busy, error, valid, open, releasing, done_q_, fresh_, delayed_start_, burst_}) out.boolean(flag);
+        out.u32(command); out.u32(row); out.u32(column);
+        out.u64(refresh_row); out.u64(burst_left_);
+        for (auto count : accepted) out.u64(count);
+        out.logic(data); out.logic(mask);
+        out.time(started_);
+    }
+    void restoreState(circuit::state::Reader& in) {
+        for (bool* flag : {&busy, &error, &valid, &open, &releasing, &done_q_, &fresh_, &delayed_start_, &burst_}) *flag = in.boolean();
+        command = in.u32(); row = in.u32(); column = in.u32();
+        if (command > Refresh) in.fail("an invalid DRAM command");
+        refresh_row = in.u64(); burst_left_ = in.u64();
+        if (row >= rows_ || refresh_row >= rows_ || column >= words_per_row_) in.fail("a DRAM address outside the device");
+        for (auto& count : accepted) count = in.u64();
+        const auto data_size = data.size(), mask_size = mask.size();
+        data = in.logicList(); mask = in.logicList();
+        in.expectSize(data, data_size, "the DRAM write data"); in.expectSize(mask, mask_size, "the DRAM write mask");
+        started_ = in.time();
+    }
 
     bool busy = false, error = false, valid = false, open = false, releasing = false;
     unsigned command = None;

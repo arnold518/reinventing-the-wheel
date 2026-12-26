@@ -451,7 +451,14 @@ class ROMDeviceModel final : public DeviceModel {
         return ce_ == L && oe_ == L && known(address_) && number(address_) < config_.depth_words
             ? storage.readLogic(number(address_) * (width_ / 8), width_ / 8) : Bits(width_, X);
     }
+    void saveOwnState(circuit::state::Writer& out) const override {
+        out.logic(address_); out.logic(ce_); out.logic(oe_); out.boolean(seen_);
+    }
+    void restoreOwnState(circuit::state::Reader& in) override {
+        address_ = in.logicList(); ce_ = in.logic(); oe_ = in.logic(); seen_ = in.boolean();
+    }
 public:
+    bool savesState() const override { return true; }
     ROMDeviceModel(size_t w, EndpointConfig c) : DeviceModel(w, c, L), access_time_(staticAccessTime(w, Technology::ROM, c)) {
         std::vector<uint8_t> image;
         for (size_t i = 0; i < c.image_hex.size(); i += 2) image.push_back(std::stoul(c.image_hex.substr(i, 2), nullptr, 16));
@@ -480,7 +487,24 @@ class DRAMDeviceModel final : public DeviceModel {
     Bits buffer_;
     std::map<size_t, SimulationTime> closed_;
     bool wl_ = false, sense_ = false, write_ = false;
+    void saveOwnState(circuit::state::Writer& out) const override {
+        control_.saveState(out);
+        out.logic(buffer_);
+        out.size(closed_.size());
+        for (const auto& [row, time] : closed_) { out.u64(row); out.time(time); }
+        for (bool flag : {wl_, sense_, write_}) out.boolean(flag);
+    }
+    void restoreOwnState(circuit::state::Reader& in) override {
+        control_.restoreState(in);
+        const auto buffer_size = buffer_.size();
+        buffer_ = in.logicList();
+        in.expectSize(buffer_, buffer_size, "the DRAM row buffer");
+        closed_.clear();
+        for (size_t i = 0, n = in.size(); i < n; ++i) { const auto row = in.u64(); closed_[row] = in.time(); }
+        for (bool* flag : {&wl_, &sense_, &write_}) *flag = in.boolean();
+    }
 public:
+    bool savesState() const override { return true; }
     DRAMDeviceModel(size_t w, EndpointConfig c)
         : DeviceModel(w, c, X), control_(w, c.depth_words / c.words_per_row, c.words_per_row, c.block_words), buffer_(w * c.words_per_row, X) {
         outputs["ROW_OPEN"] = {L};
@@ -518,7 +542,14 @@ public:
 class NORFlashDeviceModel final : public DeviceModel {
     memory_detail::NORSyncControl control_;
     bool program_ = false, erase_ = false;
+    void saveOwnState(circuit::state::Writer& out) const override {
+        control_.saveState(out); out.boolean(program_); out.boolean(erase_);
+    }
+    void restoreOwnState(circuit::state::Reader& in) override {
+        control_.restoreState(in); program_ = in.boolean(); erase_ = in.boolean();
+    }
 public:
+    bool savesState() const override { return true; }
     NORFlashDeviceModel(size_t w, EndpointConfig c)
         : DeviceModel(w, c, H), control_(w, c.depth_words, c.depth_words / c.words_per_row, c.program_ticks, c.erase_ticks) {
         outputs["WRITE_ENABLED"] = {L};

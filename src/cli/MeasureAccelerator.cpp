@@ -9,6 +9,7 @@
 //       (compact) and prints the run as JSON: cycles, instructions, the
 //       program's timed sections, its status, host seconds and events.
 #include "Commands.hpp"
+#include "SaveFile.hpp"
 #include "runtime/AcceleratorGuest.hpp"
 #include "analysis/CircuitTimingAnalyzer.hpp"
 #include "components/BasicComponent.hpp"
@@ -102,6 +103,12 @@ int program(std::map<std::string, std::string>& a) {
                   << cycles << " cycles, " << instructions << " instructions\n";
     };
     const auto name = a["--program"];
+    const auto save = SaveFile::fromOptions(a["--save"], a["--save-every"]);
+    if (save) {
+        o.resume = save->existing();
+        o.save_at = [&](uint64_t) { return save->due(); };
+        o.on_save = [&](uint64_t cycle, std::vector<uint8_t> bytes) { save->write(cycle, bytes); };
+    }
     const auto r = runtime::runAcceleratorGuest(runtime::acceleratorFixture(name), o);
     std::cout << "{\"program\": \"" << name << "\", \"matrix\": " << o.matrix << ", \"memory\": \"" << o.memory
               << "\", \"array_multiplier\": " << (o.array_multiplier ? "true" : "false")
@@ -131,7 +138,9 @@ int measureAccelerator(int argc, char** argv) {
         }
         if (a.contains("--parts")) return parts();
         if (a.contains("--program")) return program(a);
-        throw std::invalid_argument("Usage: circuitsim measure accelerator --parts | --program NAME [--matrix N] [--memory M] [--period T] [--iterative-multiplier] [--single-bus] [--stall-cycles C] [--dram-retention TICKS]");
+        throw std::invalid_argument("Usage: circuitsim measure accelerator --parts | --program NAME [--matrix N] [--memory M] [--period T] [--iterative-multiplier] [--single-bus] [--stall-cycles C] [--dram-retention TICKS] [--save FILE [--save-every SECONDS]]");
+    } catch (const SaveFile::Stopped&) {
+        return SaveFile::STOPPED;
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

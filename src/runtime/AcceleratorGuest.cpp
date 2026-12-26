@@ -10,10 +10,13 @@
 #include "components/selection/FidelityPresets.hpp"
 #include "rv32i/RV32IElfImage.hpp"
 #include "simulator/Event.hpp"
+#include "simulator/MachineState.hpp"
+#include "components/TimingProfile.hpp"
 #include "simulator/Simulator.hpp"
 #include "simulator/SimulationTest.hpp"
 #include "basic/PinBase.hpp"
 #include "basic/WireBase.hpp"
+#include <bit>
 #include <chrono>
 #include <map>
 #include <stdexcept>
@@ -56,6 +59,17 @@ void dumpHandshakes(const std::shared_ptr<Component>& c, const std::string& path
     }
     if (depth == 0) return;
     for (const auto& child : c->getChildren()) dumpHandshakes(child, path + "/" + child->getName(), depth - 1, out);
+}
+constexpr uint32_t RunTag = 0x31524341, RunEndTag = 0x45524341;   // "ACR1", "ACRE"
+// What a save must be continued with: the program, the machine and its clock.
+std::string runIdentity(const std::vector<uint8_t>& elf, const AcceleratorRunOptions& o) {
+    uint64_t hash = 1469598103934665603ull;
+    const auto mix = [&](const auto& bytes) { for (auto b : bytes) hash = (hash ^ uint8_t(b)) * 1099511628211ull; };
+    mix(elf);
+    mix(acceleratorMachineDescription(o));
+    std::string text = std::to_string(hash) + "/" + timing::activeTimingProfile().name + "/" + (o.profile ? o.profile->name() : o.fidelity);
+    for (auto t : {o.period, o.start_time, o.reset_release, o.origin}) text += "/" + std::to_string(t);
+    return text;
 }
 }
 
@@ -108,8 +122,9 @@ AcceleratorRunResult runAcceleratorGuest(const std::vector<uint8_t>& elf, const 
     machine->setMemoryHistoryRecordingEnabled(false);
     Simulator sim;
     sim.setHistoryRecordingEnabled(false);
+    const double build_seconds = std::chrono::duration<double>(Clock::now() - start).count();
     auto result = runAcceleratorGuestOn(machine, sim, elf, o);
-    result.setup_seconds += std::chrono::duration<double>(Clock::now() - start).count() - result.run_seconds - result.setup_seconds;
+    result.setup_seconds += build_seconds;
     return result;
 }
 
@@ -119,7 +134,9 @@ AcceleratorRunResult runAcceleratorGuestOn(const std::shared_ptr<system::Compute
     auto elf = rv32i::RV32IElfImage::fromBytes(elf_bytes);
     elf.requireFitsMemory(0x40000);
     demand(elf.entryPoint() == 0, "Guest entry must be zero");
-    machine->loadElf(elf);
+    demand(!o.save_at == !o.on_save, "save_at and on_save go together");
+    // A resumed run takes memory, queue, pins and wires from the save.
+    if (!o.resume) machine->loadElf(elf);
     ComponentBuilder b(machine);
     std::map<std::string, std::shared_ptr<WireBase>> inputs;
     for (const auto& [n, p] : machine->getAllInputPins()) inputs[n] = b.addNewWireDynamic("HOST_" + n, p->getWidth(), nullptr, {p});
@@ -136,12 +153,14 @@ AcceleratorRunResult runAcceleratorGuestOn(const std::shared_ptr<system::Compute
     };
     auto note = [&](SimulationTime t, const std::string& label, const std::string& detail) { if (o.on_event) o.on_event(t, label, detail); };
     BasicComponent::resetSetupViolations();
-    SimulationTest::scheduleInitialEventsForTree(machine, sim, o.start_time);
-    for (const auto& [n, p] : inputs) drive(o.start_time, n, n == "RST" || n == "ENABLE" || n == "TX_READY");
-    drive(o.reset_release, "RST", 0);
-    for (SimulationTime e = o.start_time + o.period / 2; e < o.reset_release; e += o.period) {
-        drive(e, "CLK", 1);
-        drive(e + o.period / 2, "CLK", 0);
+    if (!o.resume) {
+        SimulationTest::scheduleInitialEventsForTree(machine, sim, o.start_time);
+        for (const auto& [n, p] : inputs) drive(o.start_time, n, n == "RST" || n == "ENABLE" || n == "TX_READY");
+        drive(o.reset_release, "RST", 0);
+        for (SimulationTime e = o.start_time + o.period / 2; e < o.reset_release; e += o.period) {
+            drive(e, "CLK", 1);
+            drive(e + o.period / 2, "CLK", 0);
+        }
     }
     AcceleratorRunResult result;
     result.setup_seconds = std::chrono::duration<double>(Clock::now() - setup_start).count();
@@ -150,7 +169,44 @@ AcceleratorRunResult runAcceleratorGuestOn(const std::shared_ptr<system::Compute
     bool released = false;
     std::string line;
     uint64_t last_commit = 0;
-    for (uint64_t cycle = 0;; ++cycle) {
+    // Seconds of run time, including the run before a resumed save.
+    double seconds_before = 0;
+    const auto elapsed = [&] { return seconds_before + std::chrono::duration<double>(Clock::now() - run_start).count(); };
+    const std::string identity = o.resume || o.on_save ? runIdentity(elf_bytes, o) : "";
+    const auto save_run = [&](uint64_t cycle) {
+        state::Writer w;
+        w.tag(RunTag);
+        w.text(identity);
+        w.u64(cycle);
+        state::saveMachine(machine, sim, w);
+        w.boolean(released);
+        w.text(line);
+        w.text(result.console);
+        w.u64(last_commit);
+        w.u64(result.instructions);
+        w.u64(BasicComponent::setupViolations());
+        w.u64(std::bit_cast<uint64_t>(elapsed()));
+        w.tag(RunEndTag);
+        o.on_save(cycle, w.take());
+    };
+    if (o.resume) {
+        state::Reader r(*o.resume);
+        r.tag(RunTag, "accelerator run");
+        if (r.text() != identity) r.fail("a run of another program or machine");
+        result.resumed_cycle = r.u64();
+        state::restoreMachine(machine, sim, r);
+        released = r.boolean();
+        line = r.text();
+        result.console = r.text();
+        last_commit = r.u64();
+        result.instructions = r.u64();
+        BasicComponent::setSetupViolations(r.u64());
+        seconds_before = std::bit_cast<double>(r.u64());
+        r.tag(RunEndTag, "run end");
+        if (!r.done()) r.fail("bytes after the end");
+    }
+    for (uint64_t cycle = result.resumed_cycle;; ++cycle) {
+        if (o.save_at && cycle > result.resumed_cycle && o.save_at(cycle)) save_run(cycle);
         demand(cycle < o.max_cycles, "Accelerator guest did not halt within " + std::to_string(o.max_cycles) + " cycles");
         if (o.stall_cycles && cycle - last_commit > o.stall_cycles) {
             std::string pins;
@@ -193,7 +249,7 @@ AcceleratorRunResult runAcceleratorGuestOn(const std::shared_ptr<system::Compute
         }
         if (o.progress && cycle && cycle % 4096 == 0) o.progress(cycle, result.instructions);
     }
-    result.run_seconds = std::chrono::duration<double>(Clock::now() - run_start).count();
+    result.run_seconds = elapsed();
     result.setup_violations = BasicComponent::setupViolations();
     result.events = sim.getPerformanceCounters().processed_events;
     result.report = machine->ramStorage().readBytes(0x3f000, 0x1000);

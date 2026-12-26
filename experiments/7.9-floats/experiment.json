@@ -23,7 +23,8 @@
    "args": ["measure", "float", "--program", "{program}", "--core", "{core}"],
    "for": {"program": ["fdivsqrt", "fmlp"], "core": ["soft", "hard"]},
    "env": {"CIRCUITSIM_TIMING_PROFILE": "unit"},
-   "expect": {"halted": true, "status": 0, "setup_violations": 0},
+   "expect": {"results_match_host": true, "setup_violations": 0},
+   "saves": {"core": "soft"},
    "seconds": 30000,
    "memory_mb": 1600},
   {"name": "fmatmul-{core}",
@@ -31,7 +32,8 @@
    "args": ["measure", "float", "--program", "fmatmul", "--core", "{core}"],
    "for": {"core": ["soft", "hard"]},
    "env": {"CIRCUITSIM_TIMING_PROFILE": "unit"},
-   "expect": {"halted": true, "status": 0, "setup_violations": 0},
+   "expect": {"results_match_host": true, "setup_violations": 0},
+   "saves": {"core": "soft"},
    "seconds": 200000,
    "memory_mb": 1600}
  ]

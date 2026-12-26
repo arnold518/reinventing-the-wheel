@@ -54,15 +54,17 @@ Every evaluated part type answers `BasicComponent::stateSupport()`:
   `ClockedStateBitBehavioral`, `FlipFlopCellBehavioral`,
   `RegisterFileBehavioral`, `GateListPartBehavioral` for counters, FIFOs,
   device front ends, register ports and bus routers, `RequestKnownBits`, and
-  `BehavioralMemoryEndpoint` for flip-flop memory).
+  `BehavioralMemoryEndpoint` for every technology, the compact flip-flop
+  memory `FFMemoryBehavioral`, and the compact systolic array).
 - `Unknown` (the default): saving a tree that contains it fails and names its
   type. This keeps a member nobody declared from silently changing a resumed
   run.
 
 The compact RV32IM core (`RV32IMCoreBehavioral`, a gate-list model of the
 five-stage core with characterized registers) saves like the other
-gate-list parts. Not yet declared, so not saveable: SRAM, DRAM, ROM and
-NOR-flash endpoints, and all structural memory cells. The Visual and the
+gate-list parts. Not yet declared, so not saveable: structural memory cells,
+and the compact stage and pipeline parts of the RV32I cores, which the RV32IMF
+core also uses. The Visual and the
 Compact game machines are fully declared.
 
 Parts that keep a history only for viewing (the register file, memory
@@ -76,11 +78,26 @@ time with every wire's restored value.
   uninterrupted run saves at cycles N and M; a second run restores the save
   at N into a freshly built machine and saves at M. The two saves at M must be
   equal byte for byte, and the frames after N must be equal.
+- `MeasurementResume_endpoints_Test`, `MeasurementResume_machines_Test`
+  (`tests/cpp/MeasurementResumeTest.cpp`): the same comparison for a memory
+  endpoint of each technology, saved at 31 points of a run of requests, and for
+  accelerator machines on flip-flop, SRAM and DRAM main memory.
+- `ExperimentRunnerTest`: a real matrix-unit run, stopped by SIGTERM and
+  resumed, gives the uninterrupted run's result.
 - A resumed run keeps every check of the checked runner: each instruction,
   data access, device read and frame against the independent models.
 - A save is valid only for the runner build, timing profile, clock period,
   fidelity preset, program and input that made it; the identity hash and the
   structure hash refuse anything else.
+
+## Long measurements
+
+`circuitsim measure system|accelerator|float --save FILE` writes the save every
+300 seconds (`--save-every`) and on SIGTERM or Ctrl-C, then exits with status
+75; started again with the same options it continues from the file
+(`src/cli/SaveFile.cpp`). The file is written under a temporary name, synced and
+renamed. `measure float` saves with `--core soft` only; `measure rv32i`, `gpu`
+and `caches` do not save, and a `--recording` run cannot.
 
 ## Size
 

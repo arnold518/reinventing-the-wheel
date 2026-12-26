@@ -250,6 +250,7 @@ class RequantizerBehavioral final : public BasicComponent {
 public:
     explicit RequantizerBehavioral(std::string name) : BasicComponent(std::move(name), 1, requantizerPins) {}
     const char* getTypeName() const override { return Requantizer::TypeName; }
+    StateSupport stateSupport() const override { return StateSupport::Stateless; }
     void evaluate(SimulationTime time, Simulator& sim) override {
         const auto acc = readWord(*this, "ACC", true), scale = readWord(*this, "SCALE", false), shift = readWord(*this, "SHIFT", false);
         const auto relu = getInputValue("RELU");

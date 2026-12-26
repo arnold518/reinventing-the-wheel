@@ -34,7 +34,7 @@ The detailed pages identify test inputs, checks, and limitations. The source tes
 
 ```sh
 ctest --preset release --output-on-failure -j1 \
-  -R '^(BenchmarkModelTest|BenchmarkCampaignCLITest|RV32IBenchmarkTest|RV32IBenchmarkCLITest|RV32IExperimentTest|RV32IExperimentCLITest|RV32IDifferentialTest|RV32IBinaryClockCLITest)$'
+  -R '^(BenchmarkModelTest|ExperimentRunnerTest|RV32IBenchmarkTest|RV32IBenchmarkCLITest|RV32IExperimentTest|RV32IExperimentCLITest|RV32IDifferentialTest|RV32IBinaryClockCLITest)$'
 ```
 
 Run serially on a memory-constrained host. These include small structural/reference checks but not a full compiled benchmark suite. See each reference for the separate documentation, loader, profile, and timing-unit tests.

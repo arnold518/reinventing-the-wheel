@@ -1,6 +1,7 @@
 #pragma once
 
 #include "simulator/SimulationTime.hpp"
+#include "simulator/StateArchive.hpp"
 #include "modules/memory/DigitalMemory.hpp"
 #include "components/TimingProfile.hpp"
 #include "modules/basic/DFlipFlopTiming.hpp"
@@ -84,6 +85,23 @@ public:
     }
     bool programPulse(SimulationTime t) const { return running(Program) && reached(0, t) && !reached(1, t); }
     bool erasePulse(SimulationTime t) const { return running(Erase) && reached(0, t) && !reached(1, t); }
+
+    // Saving a machine: every state bit and register.
+    void saveState(circuit::state::Writer& out) const {
+        for (bool flag : {busy, error, valid, wel, releasing, done_q_, fresh_, delayed_start_}) out.boolean(flag);
+        out.u32(command); out.u32(address);
+        out.logic(data); out.logic(mask);
+        out.time(started_);
+    }
+    void restoreState(circuit::state::Reader& in) {
+        for (bool* flag : {&busy, &error, &valid, &wel, &releasing, &done_q_, &fresh_, &delayed_start_}) *flag = in.boolean();
+        command = in.u32(); address = in.u32();
+        if (command > Erase) in.fail("an invalid flash command");
+        const auto data_size = data.size(), mask_size = mask.size();
+        data = in.logicList(); mask = in.logicList();
+        in.expectSize(data, data_size, "the flash write data"); in.expectSize(mask, mask_size, "the flash write mask");
+        started_ = in.time();
+    }
 
     bool busy = false, error = false, valid = false, wel = false, releasing = false;
     unsigned command = None;

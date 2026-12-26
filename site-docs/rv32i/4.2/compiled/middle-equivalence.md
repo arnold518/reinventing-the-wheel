@@ -89,9 +89,4 @@ The experiment has **three programs × three targets × two fidelities = 18 case
 - `experiments/4.2-reduced-embench/experiment.json`: the cases and what must agree.
 - `tests/checks/ExperimentRunnerTest.py`: the runner and every definition.
 
-```sh
-python3 tests/checks/RV32IMiddleBenchmarkTest.py --build-dir ~/build/reinventing-the-wheel/release \
-  --artifacts runs/rv32i-embench-middle/artifacts
-```
-
-Without `--artifacts`, `RV32IMiddleBenchmarkTest` runs the bounded configuration tests and explicitly skips the real-ELF preflight. Full structural comparisons are an explicit campaign, not a hidden addition to every CTest run.
+The structural comparison is an experiment that is started explicitly; no CTest run contains it.

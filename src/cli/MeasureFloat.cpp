@@ -25,6 +25,7 @@
 //          default bus and multiplier; the results checked against the
 //          host running the same kernels.
 #include "Commands.hpp"
+#include "SaveFile.hpp"
 #include "fp/FloatReference.hpp"
 #include "modules/float/FloatUnits.hpp"
 #include "modules/accelerator/MatrixParts.hpp"
@@ -394,12 +395,19 @@ std::vector<uint32_t> hostResults(const std::string& name) {
     return r;
 }
 
-int program(const std::string& name, const std::string& core) {
+int program(const std::string& name, const std::string& core, SaveFile* save) {
     runtime::AcceleratorRunOptions o;
     o.matrix = 0;
     o.memory = "sram";
     o.float_core = core == "hard";
     if (core != "soft" && core != "hard") throw std::invalid_argument("--core soft|hard");
+    if (save) {
+        // The compact RV32IMF core is built from stage parts that do not declare their state.
+        if (o.float_core) throw std::invalid_argument("--save works with --core soft only");
+        o.resume = save->existing();
+        o.save_at = [&](uint64_t) { return save->due(); };
+        o.on_save = [&](uint64_t cycle, std::vector<uint8_t> bytes) { save->write(cycle, bytes); };
+    }
     const auto r = runtime::runAcceleratorGuest(runtime::acceleratorFixture(name + "-" + core), o);
     const auto expected = hostResults(name);
     bool same = r.halted && !r.trapped;
@@ -427,9 +435,12 @@ int measureFloat(int argc, char** argv) {
         if (a.contains("--accuracy")) return accuracy(a["--accuracy"], a.contains("--images") ? std::stoul(a["--images"]) : 10000,
                                                       a.contains("--bench") ? std::stoul(a["--bench"]) : 16);
         if (a.contains("--numerics")) return numerics(a.contains("--trials") ? std::stoul(a["--trials"]) : 2000);
-        if (a.contains("--program")) return program(a["--program"], a.contains("--core") ? a["--core"] : "soft");
+        if (a.contains("--program")) return program(a["--program"], a.contains("--core") ? a["--core"] : "soft",
+                                                        SaveFile::fromOptions(a["--save"], a["--save-every"]).get());
         throw std::invalid_argument("Usage: circuitsim measure float --cost | --accuracy MNIST_DIR [--images N] [--bench K] | --numerics [--trials N] | "
-                                    "--program NAME --core soft|hard");
+                                    "--program NAME --core soft|hard [--save FILE [--save-every SECONDS]]");
+    } catch (const SaveFile::Stopped&) {
+        return SaveFile::STOPPED;
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

@@ -594,7 +594,7 @@ if(NOT EMSCRIPTEN)
     # The command-line program: every case (`check`) and every measurement
     # (`measure`). Its float and GPU measurements repeat the guests' arithmetic on
     # the host, so it must round once per operation, without fusing.
-    add_executable(circuitsim src/cli/main.cpp src/cli/MeasureRV32I.cpp src/cli/MeasureSystem.cpp
+    add_executable(circuitsim src/cli/main.cpp src/cli/SaveFile.cpp src/cli/MeasureRV32I.cpp src/cli/MeasureSystem.cpp
         src/cli/MeasureAccelerator.cpp src/cli/MeasureFloat.cpp src/cli/MeasureGpu.cpp src/cli/MeasureCaches.cpp)
     target_link_libraries(circuitsim PRIVATE circuit_tests)
     target_include_directories(circuitsim PRIVATE ${PROJECT_SOURCE_DIR}/tools/accelerator/guest)

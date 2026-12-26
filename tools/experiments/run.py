@@ -16,6 +16,10 @@ runs/NAME/DATE-REVISION/ (not in Git):
     bin/                      the programs that were run
     cases/CASE/result.json    one record, written when the case has finished
     cases/CASE/log.txt        its messages, and its whole output if it failed
+    cases/CASE/save.bin       where a long case that was stopped continues
+
+Ctrl-C or SIGTERM stops a run: cases that can save do so, the others start
+again from their beginning when the run is resumed.
 
 `publish` copies the records into experiments/NAME/results.jsonl, one line per
 case, and refuses a run with a missing or failed case, or with cases that
@@ -28,6 +32,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -40,10 +45,16 @@ EXPERIMENTS = ROOT / "experiments"
 RUNS = ROOT / "runs"
 BUILD = Path.home() / "build/reinventing-the-wheel/release"
 # Differ between runs of the same program; everything else must repeat.
-HOST_FIELDS = re.compile(r"(host|wall|run|execution|elapsed|cpu|user|system)_?seconds|seconds|max_?rss.*|peak_?rss.*|.*per_host_second|allocation.*", re.I)
+STOPPED = 75   # exit status of a program that saved and stopped (src/cli/SaveFile.hpp)
+HOST_FIELDS = re.compile(r"(host|wall|run|setup|execution|elapsed|cpu|user|system)_?seconds|seconds|max_?rss.*|peak_?rss.*|.*per_host_second|allocation.*", re.I)
 
 
 # ---- definitions ------------------------------------------------------------
+
+def can_save(rule, fields):
+    """`saves`: true, or the field values of the cases that can save."""
+    return all(fields.get(k) == v for k, v in rule.items()) if isinstance(rule, dict) else rule
+
 
 def cases_of(name):
     """Every case of an experiment, with its combinations written out."""
@@ -58,7 +69,7 @@ def cases_of(name):
                 "fields": {k: v for k, v in fields.items() if not isinstance(v, list)},
                 "output": group.get("output", "json"),
                 "expect": {**definition.get("expect", {}), **group.get("expect", {})},
-                "drop": definition.get("drop", []), "seconds": group.get("seconds", 60),
+                "drop": definition.get("drop", []), "saves": can_save(group.get("saves", False), fields), "seconds": group.get("seconds", 60),
                 "memory_mb": group.get("memory_mb", 1000)})
     names = [c["name"] for c in cases]
     if len(set(names)) != len(names):
@@ -140,28 +151,55 @@ def value_at(result, path):
     return result
 
 
+children, stopping = set(), threading.Event()
+
+
+def stop(*_):
+    """Ask every running program to save and stop, and start no more."""
+    stopping.set()
+    for child in list(children):
+        child.terminate()
+
+
+class Interrupted(Exception):
+    pass
+
+
 def run_case(directory, run, case):
     folder = directory / "cases" / case["name"]
     folder.mkdir(parents=True, exist_ok=True)
     program = directory / "bin" / Path(case["program"]).name
     if digest(program) != run["programs"][case["program"]]:
         raise SystemExit(f"{program} is not the program this run started with")
+    saved = folder / "save.bin"
+    options = ["--save", str(saved)] if case.get("saves") else []
     started = time.monotonic()
-    with open(folder / "log.txt", "w") as log:
-        done = subprocess.run([str(program), *case["args"]], cwd=ROOT, stdout=subprocess.PIPE, stderr=log,
-                              text=True, errors="replace", env={**os.environ, **case["env"]})
+    with open(folder / "log.txt", "a" if saved.is_file() else "w") as log:
+        # In its own session: a Ctrl-C reaches it once, through stop().
+        done = subprocess.Popen([str(program), *case["args"], *options], cwd=ROOT, stdout=subprocess.PIPE, stderr=log,
+                                text=True, errors="replace", env={**os.environ, **case["env"]}, start_new_session=True)
+        children.add(done)
+        if stopping.is_set():
+            done.terminate()
+        output = done.communicate()[0]
+        children.discard(done)
     seconds = time.monotonic() - started
+    if done.returncode == STOPPED or (stopping.is_set() and done.returncode < 0):
+        raise Interrupted
+    # A program that was killed can still continue; one that ended is done.
+    if done.returncode >= 0:
+        saved.unlink(missing_ok=True)
     problems, result = [], None
     if done.returncode:
         problems.append(f"exit code {done.returncode}")
     try:
         result = {"text": str.splitlines, "json": last_json,
-                  "json-lines": lambda text: [json.loads(line) for line in text.splitlines()]}[case["output"]](done.stdout)
+                  "json-lines": lambda text: [json.loads(line) for line in text.splitlines()]}[case["output"]](output)
     except (ValueError, IndexError):
         problems.append("the program printed no JSON")
     if problems or case["output"] == "text":
         with open(folder / "log.txt", "a") as log:
-            log.write(done.stdout)
+            log.write(output)
     if isinstance(result, dict):
         for path, wanted in case["expect"].items():
             if value_at(result, path) != wanted:
@@ -198,7 +236,7 @@ def execute(directories, jobs, reserve_mb, only, retry):
             if (record is None or (retry and record["status"] == "failed")) and (not only or re.search(only, case["name"])):
                 waiting.append((directory, run, case))
     waiting.sort(key=lambda w: -w[2]["seconds"])
-    total, finished, failed = len(waiting), 0, []
+    total, finished, failed, interrupted = len(waiting), 0, [], []
     running, lock = {}, threading.Condition()
 
     def worker(directory, run, case):
@@ -208,6 +246,12 @@ def execute(directories, jobs, reserve_mb, only, retry):
             record = run_case(directory, run, case)
             note = "" if record["status"] == "passed" else " FAILED: " + "; ".join(record["problems"])
             seconds = record["wall_seconds"]
+        except Interrupted:
+            with lock:
+                interrupted.append(case["name"])
+                del running[key]
+                lock.notify()
+            return
         except (Exception, SystemExit) as error:
             note, seconds = f" FAILED: {error}", 0
         with lock:
@@ -220,6 +264,10 @@ def execute(directories, jobs, reserve_mb, only, retry):
 
     with lock:
         while waiting or running:
+            if stopping.is_set():
+                waiting.clear()
+                lock.wait(timeout=1)
+                continue
             # Memory that running cases may still claim is not free.
             free = available_mb() - reserve_mb
             chosen = next((w for w in waiting if len(running) < jobs
@@ -230,6 +278,9 @@ def execute(directories, jobs, reserve_mb, only, retry):
             waiting.remove(chosen)
             running[(chosen[1]["experiment"], chosen[2]["name"])] = chosen[2]["memory_mb"]
             threading.Thread(target=worker, args=chosen).start()
+    if stopping.is_set():
+        print(f"stopped: {finished} of {total} cases finished, {len(interrupted)} stopped halfway; continue with resume")
+        return STOPPED
     print(f"{total - len(failed)} of {total} cases passed; failed: {failed}")
     return 1 if failed else 0
 
@@ -340,6 +391,8 @@ def main():
         directories = [start(n, args.build) if args.command == "run" else newest(n) for n in names]
         if None in directories:
             raise SystemExit(f"{names[directories.index(None)]}: no run to resume")
+        signal.signal(signal.SIGTERM, stop)
+        signal.signal(signal.SIGINT, stop)
         return execute(directories, args.jobs, args.reserve_mb, args.only, args.retry)
     if args.command == "status":
         for name in names:

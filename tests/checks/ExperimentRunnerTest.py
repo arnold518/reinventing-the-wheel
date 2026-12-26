@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -94,6 +96,33 @@ class ExperimentRunnerTest(unittest.TestCase):
         (directory / "bin/tool").write_text(TOOL + "# changed\n")
         self.assertEqual(self.execute(directory), 1)
         self.assertIsNone(runner.record_of(directory, {"name": "a/1"}))
+
+
+    def test_stopped_run_continues_from_its_save(self):
+        """A real matrix-unit run, stopped by SIGTERM and resumed, ends as the uninterrupted one."""
+        case = {"name": "{which}", "program": "circuitsim", "for": {"which": ["whole", "stopped"]}, "saves": True, "memory_mb": 1,
+                "args": ["measure", "accelerator", "--program", "demo-n4", "--matrix", "4"], "expect": {"halted": True}}
+        (runner.EXPERIMENTS / "sample/experiment.json").write_text(json.dumps({"question": "?", "page": "none", "cases": [case]}))
+        self.addCleanup(runner.stopping.clear)
+        directory = runner.start("sample", BUILD)
+        self.assertEqual(self.execute(directory, only="whole"), 0)
+        log = directory / "cases/stopped/log.txt"
+        def stop_when_running():
+            while not log.is_file() or "cycles" not in log.read_text():
+                time.sleep(0.02)
+            runner.stop()
+        thread = threading.Thread(target=stop_when_running)
+        thread.start()
+        self.assertEqual(self.execute(directory), runner.STOPPED)
+        thread.join()
+        self.assertIsNone(runner.record_of(directory, {"name": "stopped"}))
+        self.assertTrue((directory / "cases/stopped/save.bin").is_file())
+        runner.stopping.clear()
+        self.assertEqual(self.execute(directory), 0)
+        self.assertIn("continuing from", log.read_text())
+        self.assertFalse((directory / "cases/stopped/save.bin").exists())
+        whole, stopped = (runner.without_host_fields(runner.record_of(directory, {"name": n})["result"]) for n in ("whole", "stopped"))
+        self.assertEqual(whole, stopped)
 
 
 class DefinitionsTest(unittest.TestCase):
