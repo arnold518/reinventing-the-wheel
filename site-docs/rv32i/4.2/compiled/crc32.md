@@ -14,7 +14,7 @@ Compute CRCs over a deterministic pseudo-random input stream.
 | Pinned source | `src/crc32/crc_32.c` |
 | Revision | Embench 1.0, commit `0466a18e4f6b47e19598d7c6ba72916d54b68f65` |
 | Build selection | `bash tools/rv32i-benchmarks/build-embench.sh crc32` |
-| Resulting image | `build/rv32i-embench/artifacts/crc32/crc32.elf` |
+| Resulting image | `runs/rv32i-embench/artifacts/crc32/crc32.elf` |
 | Completion | Upstream verifier, main return, then committed tohost verdict |
 
 These are the upstream fixed inputs and repetition rules, not the native generator's size/iterations options. A CRC32 artifact exists in the inspected checkout; historical execution evidence is not a current-core rerun. See [port limitations](index.md#embench-source-catalogue).

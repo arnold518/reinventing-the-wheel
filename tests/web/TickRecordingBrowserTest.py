@@ -10,7 +10,7 @@ query=os.environ.get('CIRCUITSIM_TICK_RECORDING_URL','?recording=../captures/tic
 record=json.loads(source.read_text());playlist=json.loads((source.parent/record['presentations']).read_text())
 parts=[json.loads((source.parent/part['file']).read_text()) for part in playlist['parts']]
 checkpoints=[c for part in parts for c in part['checkpoints']]
-screens=Path(os.environ.get('CIRCUITSIM_BROWSER_SCREENSHOTS','build/tick-recording-browser'));screens.mkdir(parents=True,exist_ok=True)
+screens=Path(os.environ.get('CIRCUITSIM_BROWSER_SCREENSHOTS','runs/tick-recording-browser'));screens.mkdir(parents=True,exist_ok=True)
 digest=lambda value:hashlib.sha256(json.dumps(value,separators=(',',':')).encode()).hexdigest()
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'),headless=True,

@@ -25,7 +25,7 @@ Run from the repository root; each output directory must be new:
 
 ```sh
 python3 tools/benchmarks/run.py rv32i \
-  --output build/experiments/docs-smoke --preset smoke --timeout 300 -- \
+  --output runs/docs-smoke --preset smoke --timeout 300 -- \
   --cores single,baseline,advanced --policies not-taken \
   --clock-mode binary-safe --reference-check \
   --allocation-limit-mib 512 --max-cycles 4096 --max-events 10000000 \
@@ -38,7 +38,7 @@ For each case the driver first runs the compact core with oracle checking. `--re
 
 ```sh
 python3 tools/benchmarks/run.py rv32i \
-  --output build/experiments/docs-core-gap --preset core-gap --timeout 300 -- \
+  --output runs/docs-core-gap --preset core-gap --timeout 300 -- \
   --clock-mode binary-safe --iterations 128 --size 16 --seed 1 \
   --allocation-limit-mib 512 --max-cycles 100000 --max-events 100000000 \
   --warmups 1 --repetitions 3
@@ -52,7 +52,7 @@ For external workloads, follow [the ELF contract and build-status notes](compile
 
 ```sh
 python3 tools/benchmarks/run.py memory \
-  --output build/experiments/docs-memory --timeout 300 \
+  --output runs/docs-memory --timeout 300 \
   --memory-binaries MemoryStorageBenchmark
 ```
 

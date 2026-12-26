@@ -7,9 +7,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-OUT = Path(sys.argv[1] if len(sys.argv)>1 else ROOT/'build/playability-audit-2026-10-19').resolve()
+OUT = Path(sys.argv[1] if len(sys.argv)>1 else ROOT/'runs/playability-audit-2026-10-19').resolve()
 SRC = Path(__file__).with_name('game-kernels.c')
-GCC = ROOT/'build/toolchains/xpack-riscv-none-elf-gcc-12.4.0-2/bin/riscv-none-elf-gcc'
+GCC = Path.home()/'build/reinventing-the-wheel/toolchains/xpack-riscv-none-elf-gcc-12.4.0-2/bin/riscv-none-elf-gcc'
 NM = GCC.with_name('riscv-none-elf-nm')
 PORT = ROOT/'tools/rv32i-benchmarks/embench'
 CASES = [

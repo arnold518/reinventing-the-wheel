@@ -19,7 +19,7 @@ import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / 'tests/fixtures/rv32f'
-DEFAULT_GCC = ROOT / 'build/toolchains/xpack-riscv-none-elf-gcc-12.4.0-2/bin/riscv-none-elf-gcc'
+DEFAULT_GCC = pathlib.Path.home() / 'build/reinventing-the-wheel/toolchains/xpack-riscv-none-elf-gcc-12.4.0-2/bin/riscv-none-elf-gcc'
 COMMON = ['-msmall-data-limit=0', '-mno-relax', '-O2', '-ffreestanding', '-nostdlib', '-nostartfiles',
           '-Wl,--no-relax', '-Wl,--build-id=none', '-T', str(FIXTURE / 'link.ld')]
 FLOAT = ['-march=rv32imf_zicsr', '-mabi=ilp32f', '-ffp-contract=fast', '-fno-math-errno']

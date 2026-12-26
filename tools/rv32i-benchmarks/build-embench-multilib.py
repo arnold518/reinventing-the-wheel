@@ -24,7 +24,7 @@ def cap_memory():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=Path, required=True)
-    parser.add_argument("--source", type=Path, default=ROOT / "build/rv32i-embench/source")
+    parser.add_argument("--source", type=Path, default=ROOT / "runs/rv32i-embench/source")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", choices=("full", "middle"), default="full")
     args = parser.parse_args()

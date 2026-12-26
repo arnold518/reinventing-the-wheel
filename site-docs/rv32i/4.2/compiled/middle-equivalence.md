@@ -73,11 +73,11 @@ Build explicitly from the existing pinned source checkout and verified multilib 
 
 ```sh
 python3 tools/rv32i-benchmarks/build-embench-multilib.py --profile middle \
-  --compiler build/toolchains/xpack-riscv-none-elf-gcc-12.4.0-2/bin/riscv-none-elf-gcc \
-  --output build/rv32i-embench-middle/artifacts
+  --compiler ~/build/reinventing-the-wheel/toolchains/xpack-riscv-none-elf-gcc-12.4.0-2/bin/riscv-none-elf-gcc \
+  --output runs/rv32i-embench-middle/artifacts
 
 python3 tools/benchmarks/run.py rv32i \
-  --preset compiled-middle --output build/experiments/middle-equivalence
+  --preset compiled-middle --output runs/middle-equivalence
 ```
 
 The preset verifies the suite identity, source revision, repetition/warmup settings, exact three-image inventory, successful build records and ELF hashes before starting. A full-suite directory, extra ELF, missing case, changed binary or failed build is rejected. `--compiled-dir` selects another build of this same suite. Whole-program selection is mandatory; workload and PC-window overrides are rejected.
@@ -90,8 +90,8 @@ For a smaller initial campaign, use the same general interface with just SHA-256
 
 ```sh
 python3 tools/benchmarks/run.py rv32i --timeout 1800 \
-  --output build/experiments/middle-sha-equivalence -- \
-  --elf build/rv32i-embench-middle/artifacts/nettle-sha256/embench-middle-nettle-sha256.elf \
+  --output runs/middle-sha-equivalence -- \
+  --elf runs/rv32i-embench-middle/artifacts/nettle-sha256/embench-middle-nettle-sha256.elf \
   --cores single,baseline,advanced --policies two-bit --reference-check \
   --clock-mode binary-safe --allocation-limit-mib 512 \
   --max-cycles 500000 --max-events 20000000000 --warmups 0 --repetitions 1
@@ -102,14 +102,14 @@ The standard output files contain both fidelity records and their manifests. Dir
 ## Source and tests
 
 - `tools/rv32i-benchmarks/embench-middle.json`: exact suite inventory and scaling contract.
-- `tools/rv32i-benchmarks/embench/middle.c`: reduced-work entry point; unchanged upstream sources remain under `build/`.
+- `tools/rv32i-benchmarks/embench/middle.c`: reduced-work entry point; unchanged upstream sources remain under `runs/`.
 - `tools/rv32i-benchmarks/build-embench-multilib.py`: serial, pinned full/middle builds and provenance.
 - `tools/benchmarks/run.py`: preset validation and delegation to the common campaign driver.
 - `tests/checks/RV32IMiddleBenchmarkTest.py`: valid/invalid manifests, checksums, accidental full-suite selection, preset flags and optional complete-ELF instruction preflight.
 
 ```sh
-python3 tests/checks/RV32IMiddleBenchmarkTest.py --build-dir build \
-  --artifacts build/rv32i-embench-middle/artifacts
+python3 tests/checks/RV32IMiddleBenchmarkTest.py --build-dir ~/build/reinventing-the-wheel/release \
+  --artifacts runs/rv32i-embench-middle/artifacts
 ```
 
 Without `--artifacts`, `RV32IMiddleBenchmarkTest` runs the bounded configuration tests and explicitly skips the real-ELF preflight. Full structural comparisons are an explicit campaign, not a hidden addition to every CTest run.

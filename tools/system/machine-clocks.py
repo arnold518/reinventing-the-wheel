@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Certify the chapter-5 machines' clocks and write the § 5.7 clock table data.
 
-    machine-clocks.py [--build build-accel]
+    machine-clocks.py [--build DIR]
 
 Runs tests/ComputerSystemTimingTest in the `unit` and `embedded` timing
 profiles (one at a time, each in a 3 GB memory-capped user scope) and writes
@@ -41,7 +41,7 @@ def run(build, profile):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--build', default='build-accel')
+    parser.add_argument('--build', default=pathlib.Path.home() / 'build/reinventing-the-wheel/release')
     a = parser.parse_args()
     unit, embedded = run(a.build, 'unit'), run(a.build, 'embedded')
     result = []

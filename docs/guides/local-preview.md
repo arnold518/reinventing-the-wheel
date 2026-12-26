@@ -1,59 +1,31 @@
 # Local documentation and visualizer preview
 
-The user service `reinventing-the-wheel-pages.service` serves the documentation
-and built WASM visualizer on port 8893 from this checkout. Its simulator source
-is selected by `extra.preview_simulator_dir` in `mkdocs.preview.yml`, currently
-`build-wasm-milestone/pages/simulator`; public recording assets come from
-`site-docs`. The preview copies that package and reads its verified example
-rows from the same directory. Rebuild it with
-`tools/build-pages.sh build-wasm-milestone` when its code changes. Keep the
-configuration's `watch` entry pointed at that directory too.
+The system service `mkdocs@reinventing-the-wheel` serves the documentation and
+the built WebAssembly visualizer on <http://localhost:8880> from this checkout
+(Caddy publishes MkDocs, which listens on `127.0.0.1:18880`). It is defined in
+`/srv/workspace/services`; see the README there for installing it. The
+simulator package is the one that `tools/build-pages.sh` builds in
+`~/build/reinventing-the-wheel/wasm/pages/simulator`, selected by
+`extra.preview_simulator_dir` in `mkdocs.preview.yml`; the public recording
+assets come from `site-docs`. The preview copies that package, reads its
+verified example rows from the same directory and reloads when it changes.
+Run `tools/build-pages.sh` again after a code change.
 
-## Build storage and memory
+## When the preview does not answer
 
-MkDocs creates a complete temporary site before it starts listening. Use a
-managed cache directory on the same disk filesystem as the checkout. Large
-immutable tick recordings then use the hardlinks supplied by
-`tools/mkdocs_recordings.py`. A RAM-backed `/run` build directory forces
-cross-filesystem copies and can exceed the preview's 768 MiB cap before the
-port opens. Keep the memory cap and swap disabled.
-
-Install this user-service drop-in as
-`~/.config/systemd/user/reinventing-the-wheel-pages.service.d/storage.conf`:
-
-```ini
-[Service]
-CacheDirectory=circuitsim-preview
-Environment=TMPDIR=%C/circuitsim-preview
-```
-
-`%C` expands to the user's cache root in a unit file. When testing with
-`systemd-run -p Environment=...`, pass the expanded absolute path: a transient
-DBus property does not expand this specifier, and Python otherwise falls back
-to its default temporary directory. Check the actual process environment and
-generated path as well as `systemctl show`.
-
-Reload the user manager and restart the service. Verify HTTP on `/`,
-`/simulator/`, `/system/`, and a game recording and its layout. When serving
-tick recordings, also fetch an actual tick chunk. `active` alone
-does not establish that MkDocs has finished building or bound its socket.
-
-If HTTP hangs while the service stays active, inspect its journal for a
-failed live rebuild. A missing simulator-example key usually means the
-selected package predates the pages: compare its `example-rows.json` with
-the current build before restarting. A strict build failure can leave the
-live server waiting indefinitely. After fixing it, restart the service to
-load changed hook modules and verify HTTP again.
-
-## Recovery without interrupting game capture
-
-If journals show a repeated build failure, stop the preview restart loop.
-Serve a preserved successful disk build temporarily, with current `assets`
-and `simulator` overlays, while validating the fix on a different loopback
-port under the same memory limit. Keep gameplay services and their frozen
-executors intact. Once the corrected strict build passes, stop the temporary
-listener and restart the normal 8893 service. Check HTTP responses and the
-restart counter after startup.
+- MkDocs builds the complete site before it starts listening, so the port
+  opens some time after the service becomes `active`. Check HTTP on `/`,
+  `/simulator/`, `/system/`, and a game recording and its layout.
+- If HTTP hangs while the service stays active, look in its journal
+  (`journalctl -u mkdocs@reinventing-the-wheel`) for a failed live rebuild. A
+  strict build failure can leave the server waiting indefinitely.
+- A missing simulator-example key usually means that the simulator package is
+  older than the pages: run `tools/build-pages.sh`.
+- Restart the service after changing a hook in `tools/mkdocs_*.py` or the
+  configuration.
+- Large tick recordings are hardlinked by `tools/mkdocs_recordings.py` when the
+  temporary site is on the same filesystem as the checkout, and copied
+  otherwise, which takes more space and time.
 
 The [October 26 recovery record](../records/2026-10-26-preview-memory-recovery.md)
-contains the measured failure and validation evidence.
+has the measured failure behind these checks, on the user service used then.

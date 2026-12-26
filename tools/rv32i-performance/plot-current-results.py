@@ -27,7 +27,7 @@ from matplotlib.patches import Rectangle
 
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPERIMENTS = ROOT / "build/experiments"
+EXPERIMENTS = ROOT / "runs"
 CURRENT = EXPERIMENTS / "20261014-nonembench-full"
 HISTORICAL = EXPERIMENTS / "20260927-full-embench"
 REPORT = ROOT / "site-docs/rv32i/experiments.md"

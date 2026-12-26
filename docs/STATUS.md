@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-24.
+Updated: 2026-12-26.
 
 This is the living project-wide view. Rewrite it when the implementation or
 work state changes. Keep dated decisions and validation results in
@@ -62,9 +62,8 @@ work state changes. Keep dated decisions and validation results in
   closed [visual refresh record](records/2026-10-21-visualizer-visual-refresh.md);
   the published site still has the old look until the next Pages build.
 - Development uses `alpha` directly in the main repository; no linked Git
-  worktrees remain. Older pending changes are saved in a verified stash and
-  backup, and former build/evidence directories are ordinary ignored archives.
-  Port 8893 serves the main documentation directory and current milestone
+  worktrees remain. Builds live in `~/build/reinventing-the-wheel/<preset>`
+  and raw results in the ignored `runs/`. Port 8880 serves the main documentation directory and current
   simulator package, with [shared package selection](records/2026-10-29-local-preview-recovery.md)
   for assets and example rows. The replacement ALU references now use `/alu/`; the
   original canvas now has current native recordings for all ten packaged
@@ -364,6 +363,11 @@ work state changes. Keep dated decisions and validation results in
 
 ## In progress
 
+- [Repository reorganization](records/2026-12-26-repository-reorganization-plan.md)
+  (open, 2026-12-26): approved; phases 0 and 1 in progress. One case definition for tests,
+  scenarios and experiments, one experiment runner and result format, and
+  builds outside the project. New
+  measurements should wait for its phase 4.
 - [Remeasurement after the changes since the experiments](records/2026-11-30-remeasurement-plan.md)
   (open, 2026-11-30): next, now that campaign 3 is done. Campaign 3 already
   reran § 6.6's four int8 CPU/16 × 16 runs and § 7.9's RV32IMF `fmatmul`
@@ -633,7 +637,9 @@ work state changes. Keep dated decisions and validation results in
   Focused CTests pass; the full suite, WASM and strict site build were not
   run. Bus/router sweeps are deferred with Device I/O.
 
-- [Engine performance investigation](records/2026-10-26-engine-performance.md):
+- [Engine performance investigation](records/2026-10-26-engine-performance.md)
+  (its tools, `tools/engine-performance`, were deleted on 2026-12-26 and remain
+  in Git at `45ea95d`):
   primitive gate input caches with immediate invalidation and headless value
   reuse pass a full isolated native rebuild, thirteen focused native checks,
   full-tick decoding and exact stored-delay comparison. Earlier private wire
@@ -684,9 +690,7 @@ work state changes. Keep dated decisions and validation results in
   implements phases 0–3 of the [adopted roadmap](records/2026-10-19-device-io-games-plan.md#rv32im-scripted-roadmap).
   The separate M pipeline and structural device contracts retain the existing
   RV32I families and recorded playback. Current scoped core/device/transport
-  checks pass; full milestone acceptance is tracked above. Builds and evidence
-  now use main `build-milestone` / `build-wasm-milestone`; older archives remain
-  ordinary ignored directories. There is
+  checks pass; full milestone acceptance is tracked above. There is
   no longer a Git worktree. No live viewer module was overwritten.
   See the [foundation contract](reference/computer-system.md).
 
@@ -778,7 +782,7 @@ work state changes. Keep dated decisions and validation results in
   combinations need separate checks before claiming their performance.
 - The delay record flags advanced/FF measurements at period 98, while the
   current certified period is 100. This audit found no completed
-  `build/experiments/` campaign at 98; identify the original measurements
+  campaign at 98; identify the original measurements
   before revising that published claim. Verify unchanged cycles before
   scaling modeled time.
 - The current broad FF panel completed 420/420 cases on `448e4e3`, while the

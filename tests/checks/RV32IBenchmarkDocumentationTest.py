@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "site-docs"
 CHAPTER = DOCS / "rv32i/4.2"
-BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else ROOT / "build/rv32i_experiment"
+BINARY = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else Path.home() / "build/reinventing-the-wheel/release/rv32i_experiment"
 EMBENCH = {
     "aha-mont64", "crc32", "cubic", "edn", "huffbench", "matmult-int",
     "minver", "nbody", "nettle-aes", "nettle-sha256", "nsichneu", "picojpeg",

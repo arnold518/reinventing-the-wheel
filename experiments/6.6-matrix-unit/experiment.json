@@ -1,0 +1,32 @@
+{
+ "question": "How much faster is the computer with the matrix unit, and what limits the unit?",
+ "page": "site-docs/accelerator/6.6.md",
+ "notes": "The DRAM runs use a real DRAM's 64 ms retention: this DRAM has no refresh, and the unit profile's 1 ms is shorter than the matrix program.",
+ "cases": [
+  {"name": "{program}-{memory}",
+   "program": "accelerator_experiment",
+   "args": ["--program", "{program}", "--matrix", "{matrix}", "--memory", "{memory}", "{options}"],
+   "for": {"r": [{"program": "matmul-cpu", "matrix": 0, "memory": "sram", "options": []}, {"program": "matmul-n4", "matrix": 4, "memory": "sram", "options": []}, {"program": "matmul-n8", "matrix": 8, "memory": "sram", "options": []}, {"program": "matmul-n16", "matrix": 16, "memory": "sram", "options": []}, {"program": "mlp-cpu", "matrix": 0, "memory": "sram", "options": []}, {"program": "mlp-n4", "matrix": 4, "memory": "sram", "options": []}, {"program": "mlp-n8", "matrix": 8, "memory": "sram", "options": []}, {"program": "mlp-n16", "matrix": 16, "memory": "sram", "options": []}, {"program": "cnn-cpu", "matrix": 0, "memory": "sram", "options": []}, {"program": "cnn-n4", "matrix": 4, "memory": "sram", "options": []}, {"program": "cnn-n8", "matrix": 8, "memory": "sram", "options": []}, {"program": "cnn-n16", "matrix": 16, "memory": "sram", "options": []}, {"program": "matmul-n16", "matrix": 16, "memory": "ff", "options": []}, {"program": "matmul-n16", "matrix": 16, "memory": "dram", "options": ["--dram-retention", "64000000000"]}, {"program": "mlp-n16", "matrix": 16, "memory": "ff", "options": []}, {"program": "mlp-n16", "matrix": 16, "memory": "dram", "options": ["--dram-retention", "64000000000"]}, {"program": "cnn-n16", "matrix": 16, "memory": "ff", "options": []}, {"program": "cnn-n16", "matrix": 16, "memory": "dram", "options": ["--dram-retention", "64000000000"]}]},
+   "env": {"CIRCUITSIM_TIMING_PROFILE": "unit"},
+   "expect": {"halted": true, "status": 0, "setup_violations": 0},
+   "seconds": 8000,
+   "memory_mb": 1600},
+  {"name": "{program}-{memory}-plain",
+   "program": "accelerator_experiment",
+   "args": ["--program", "{program}", "--matrix", "{matrix}", "--memory", "{memory}", "--iterative-multiplier", "--single-bus"],
+   "for": {"r": [{"program": "matmul-cpu", "matrix": 0}, {"program": "matmul-n16", "matrix": 16}]},
+   "fields": {"memory": "sram"},
+   "env": {"CIRCUITSIM_TIMING_PROFILE": "unit"},
+   "expect": {"halted": true, "status": 0, "setup_violations": 0},
+   "seconds": 13000,
+   "memory_mb": 1600},
+  {"name": "clock/{profile}",
+   "program": "tests/AcceleratorMachineTimingTest",
+   "args": [],
+   "for": {"profile": ["unit", "embedded"]},
+   "env": {"CIRCUITSIM_TIMING_PROFILE": "{profile}"},
+   "output": "text",
+   "seconds": 900,
+   "memory_mb": 4000}
+ ]
+}

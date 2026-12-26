@@ -47,13 +47,13 @@ jobs:
         shell: bash
         run: |
           source "${{ runner.tool_cache }}/emsdk/emsdk_env.sh"
-          tools/build-pages.sh
+          tools/build-pages.sh "$RUNNER_TEMP/wasm"
 
       - name: Test packaged site and WebAssembly
         run: >-
           python3 tools/run-web-tests.py --suite smoke
-          --wasm-dir build-wasm --browser-python python3
-          --output build/validation/pages-smoke
+          --wasm-dir "$RUNNER_TEMP/wasm" --browser-python python3
+          --output "$RUNNER_TEMP/pages-smoke"
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
@@ -61,7 +61,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: build-wasm/site
+          path: ${{ runner.temp }}/wasm/site
 
   deploy:
     environment:

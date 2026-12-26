@@ -41,7 +41,7 @@ The runner validates the executed architectural state with the instruction oracl
 Observe dependence stalls/forwarding and loop overhead. This is the older recurrence fixture, not the 64-operation distance sweep.
 
 ```sh
-build/rv32i_experiment --core advanced --workload dependent \
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload dependent \
   --iterations 2  \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

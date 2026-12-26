@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(CIRCUITSIM_BUILD_PYTHON "Build the native pybind11 visualizer backend" ON)
 option(CIRCUITSIM_BUILD_TESTS "Build the native CTest suite" ON)
-option(CIRCUITSIM_DEPLOY_PYTHON "Copy the native module to the frontend directories" ON)
+option(CIRCUITSIM_DEPLOY_PYTHON "Copy the native module to visualizer-v2/" ON)
 option(CIRCUITSIM_SPLIT_DELAY_TABLES "Compile generated delay tables in smaller units (requires Python)" OFF)
 
 if(EMSCRIPTEN)
@@ -17,8 +17,11 @@ endif()
 
 # --- Dependencies ---
 if(CIRCUITSIM_BUILD_PYTHON)
-    add_subdirectory(extern/pybind11)
     find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
+    # pybind11 searches for a Python of its own; the module must match the
+    # interpreter that runs the tests and the visualizer.
+    set(Python_EXECUTABLE "${Python3_EXECUTABLE}" CACHE FILEPATH "Python for pybind11" FORCE)
+    add_subdirectory(extern/pybind11)
 elseif(CIRCUITSIM_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 endif()
@@ -437,16 +440,12 @@ if(CIRCUITSIM_BUILD_PYTHON)
 
     # The include directories are inherited automatically from SimulatorLib.
 
-    # Keep both frontends on the same pin-identity and binding contract.
     if(CIRCUITSIM_DEPLOY_PYTHON)
     add_custom_command(TARGET circuit_backend POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy
             $<TARGET_FILE:circuit_backend>
             ${PROJECT_SOURCE_DIR}/visualizer-v2/$<TARGET_FILE_NAME:circuit_backend>
-        COMMAND ${CMAKE_COMMAND} -E copy
-            $<TARGET_FILE:circuit_backend>
-            ${PROJECT_SOURCE_DIR}/visualizer/$<TARGET_FILE_NAME:circuit_backend>
-        COMMENT "Copying circuit_backend module to both visualizer directories..."
+        COMMENT "Copying circuit_backend module to visualizer-v2..."
     )
     endif()
 endif()

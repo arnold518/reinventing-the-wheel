@@ -15,7 +15,7 @@ PAGES = ("building-blocks", "technologies/dram", "technologies/rom", "technologi
 def components_of(source):
     """Component sections (headings like `## 3.3.3.1. `DRAMCell``), each up to the next level-2 heading."""
     return [part for part in re.split(r"(?m)^## ", source)[1:] if re.match(r"[\d.]+ `", part)]
-PROBE = sys.argv.pop(1) if len(sys.argv) > 1 else str(ROOT / "build/tests/VisualizerSessionProbe")
+PROBE = sys.argv.pop(1) if len(sys.argv) > 1 else str(Path.home() / "build/reinventing-the-wheel/release/tests/VisualizerSessionProbe")
 COMPILER = sys.argv.pop(1) if len(sys.argv) > 1 else "c++"
 sys.path.insert(0, str(ROOT / "tools"))
 from mkdocs_examples import render_table

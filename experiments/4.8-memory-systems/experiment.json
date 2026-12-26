@@ -1,0 +1,48 @@
+{
+ "question": "What do shared memory, caches and cache behaviors cost or save the advanced core?",
+ "page": "site-docs/rv32i/experiments.md#memory-systems",
+ "notes": "One DRAM of 65,536 words; one warm-up iteration, then the measured window.",
+ "drop": ["manifest", "benchmark_run", "timing", "compiler", "workload_description"],
+ "sets": {
+  "programs": [
+   {"workload": "calls", "parameters": ["--workload", "calls", "--size", "16", "--iterations", "256"]},
+   {"workload": "sort", "parameters": ["--workload", "sort", "--size", "64", "--iterations", "4"]},
+   {"workload": "stream", "parameters": ["--workload", "stream", "--size", "1024", "--iterations", "4"]},
+   {"workload": "pointer-chase", "parameters": ["--workload", "pointer-chase", "--size", "512", "--iterations", "4"]}
+  ],
+  "behaviors": [
+   {"caches": "write-through", "settings": []},
+   {"caches": "write-buffer", "settings": ["--dl1", "write_buffer=2", "--l2", "write_buffer=2"]},
+   {"caches": "write-back", "settings": ["--dl1", "write_policy=back,write_miss=allocate", "--l2", "write_policy=back,write_miss=allocate"]},
+   {"caches": "write-back-4way", "settings": ["--il1", "sets=4,ways=4,replacement=plru", "--dl1", "write_policy=back,write_miss=allocate,sets=4,ways=4,replacement=plru", "--l2", "write_policy=back,write_miss=allocate,sets=32,ways=4,replacement=plru"]}
+  ],
+  "clocks": [
+   {"profile": "embedded", "period": 4104},
+   {"profile": "desktop", "period": 2858}
+  ]
+ },
+ "cases": [
+  {"name": "{workload}/{arrangement}/none/{profile}",
+   "program": "rv32i_experiment",
+   "env": {"CIRCUITSIM_TIMING_PROFILE": "{profile}"},
+   "args": ["--core", "advanced", "--memory", "dram", "--topology", "{arrangement}", "--period", "{period}", "{parameters}", "--measure-body", "--training-iterations", "1", "--max-cycles", "20000000", "--max-events", "40000000000"],
+   "for": {"w": "programs", "arrangement": ["A", "B"], "c": "clocks"},
+   "fields": {"caches": "none"},
+   "expect": {"completed": true, "verified": true, "setup_violations": 0},
+   "seconds": 600},
+  {"name": "{workload}/{arrangement}/{caches}/{profile}",
+   "program": "rv32i_experiment",
+   "env": {"CIRCUITSIM_TIMING_PROFILE": "{profile}"},
+   "args": ["--core", "advanced", "--memory", "dram", "--topology", "{arrangement}", "--period", "{period}", "--cache-controller", "behavioral", "{settings}", "{parameters}", "--measure-body", "--training-iterations", "1", "--max-cycles", "20000000", "--max-events", "40000000000"],
+   "for": {"w": "programs", "arrangement": ["C-ID", "D-0", "D-ID"], "b": "behaviors", "c": "clocks"},
+   "expect": {"completed": true, "verified": true, "setup_violations": 0},
+   "seconds": 600},
+  {"name": "clock/{arrangement}/{caches}/{profile}",
+   "program": "rv32i_experiment",
+   "env": {"CIRCUITSIM_TIMING_PROFILE": "{profile}"},
+   "args": ["--core", "advanced", "--memory", "dram", "--topology", "{arrangement}", "--period", "{period}", "--cache-controller", "behavioral", "{settings}", "--program", "20", "--safe-clock"],
+   "for": {"arrangement": ["C-ID", "D-0", "D-ID"], "b": "behaviors", "c": "clocks"},
+   "expect": {"safe_clock.status": "safe-under-contracts"},
+   "seconds": 300}
+ ]
+}

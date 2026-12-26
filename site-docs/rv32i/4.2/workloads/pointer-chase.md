@@ -40,7 +40,7 @@ The runner checks the generator's expected result in addition to retirement-by-r
 Compare with stream while acknowledging different instruction sequences. On current FF memory there is no modeled DRAM/cache locality penalty; the dependent-address chain is still real.
 
 ```sh
-build/rv32i_experiment --core advanced --workload pointer-chase \
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload pointer-chase \
   --iterations 2 --size 16 --seed 1  \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

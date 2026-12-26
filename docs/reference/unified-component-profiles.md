@@ -295,7 +295,7 @@ a parent should place children inside it (`_content_placer` in
 Regenerate layouts after topology, profile, or layout-algorithm changes:
 
 ```bash
-PYTHONPATH=build-cleanup:visualizer-v2 python3 tools/refresh-all-layouts.py
+PYTHONPATH=~/build/reinventing-the-wheel/release:visualizer-v2 python3 tools/refresh-all-layouts.py
 ```
 
 See the [layout guide](../guides/automatic-layout-refresh.md).

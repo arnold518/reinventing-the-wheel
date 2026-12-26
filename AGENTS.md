@@ -41,20 +41,22 @@ Build and test in parallel, with no memory cap. Measured 2026-12-24 (24 threads,
 needs up to 1.7 GB. On a host with less than about 2 GB per thread, lower `-j`.
 
 ```bash
-# Isolated build that does not overwrite the live visualizer module
-cmake -S . -B build-cleanup -DCMAKE_BUILD_TYPE=Release -DCIRCUITSIM_DEPLOY_PYTHON=OFF
-cmake --build build-cleanup -j"$(nproc)"
-ctest --test-dir build-cleanup -j"$(nproc)"
+cmake --preset release          # also: debug; the wasm preset is used by build-pages.sh
+cmake --build --preset release
+ctest --preset release -j"$(nproc)"
 
 # One scenario
-build-cleanup/tests/SimulationTestRunner FullAdderTest
-build-cleanup/tests/SimulationTestRunner --list
+~/build/reinventing-the-wheel/release/tests/SimulationTestRunner FullAdderTest
+~/build/reinventing-the-wheel/release/tests/SimulationTestRunner --list
 ```
 
-- The default `build/` directory also holds experiment results and validation evidence. Do not delete it as scratch.
-- Without `CIRCUITSIM_DEPLOY_PYTHON=OFF`, the build copies `circuit_backend*.so` into `visualizer-v2/` and `visualizer/`.
-- The published site (docs plus WebAssembly simulator) is built by `tools/build-pages.sh` into `build-wasm/site` (one compile job unless `CIRCUITSIM_BUILD_JOBS` is set); browser and parity checks run through `tools/run-web-tests.py` (inventory in `tests/web-tests.json`).
-- Pushing the `github-pages` branch deploys the site.
+- Every build lives in `~/build/reinventing-the-wheel/<preset>` (`release`, `debug`, `wasm`), outside the project, and can be deleted and rebuilt. Never build inside the project.
+- Raw results of runs and checks go to `runs/` in the project (gitignored). Copy results worth keeping into a committed file; do not delete `runs/` as scratch.
+- Measurements are experiments: definitions and committed results in `experiments/`, run by `tools/experiments/run.py`. See `docs/reference/experiments.md`.
+- `tools/case-baseline.py` records what every registry entry does and compares it with `tests/fixtures/case-baseline.json`. Use it to show that a reorganization changed no behavior.
+- The presets do not deploy the Python module; put the build directory on `PYTHONPATH` to use it. Without `CIRCUITSIM_DEPLOY_PYTHON=OFF`, a build copies `circuit_backend*.so` into `visualizer-v2/`.
+- The published site (docs plus WebAssembly simulator) is built by `tools/build-pages.sh` into `~/build/reinventing-the-wheel/wasm/site` (one compile job unless `CIRCUITSIM_BUILD_JOBS` is set); browser and parity checks run through `tools/run-web-tests.py` (inventory in `tests/web-tests.json`).
+- Pushing `alpha` deploys the site (`.github/workflows/github-pages.yml`).
 
 ## Code Architecture
 
@@ -99,7 +101,6 @@ Component
 
 - `visualizer-v2/`: `server.py` (native backend and layout computation) and `static/` (canvas app). The same UI runs without a server through `src/wasm/WasmBindings.cpp` and `VisualizerSession`.
 - `visualizer-v2/static/scenarios.json` defines menu titles, groups and the fidelity profile each scenario opens in (`gate`, `logic`, `visual`, `block` or `compact`; there is no scenario-defined profile in the visualizer); `layout.json` holds saved layouts keyed by type, by profile fingerprint and by scenario root, so a scenario's layouts belong to its chosen profile.
-- `visualizer/` is the older Pygame viewer.
 
 ## Documentation and automatic recording
 
@@ -143,7 +144,7 @@ request. Keep each change and its documentation independently reviewable.
   earlier assessment in a new section that says what it replaces. Close the
   record when the topic is finished and freeze it; follow-up work gets a new
   linked record. Copy key results into the tracked file instead of relying on
-  generated output in `build/`. See [the record template](docs/records/README.md).
+  ignored output in `runs/`. See [the record template](docs/records/README.md).
 - For a substantive change, update its record as work proceeds, then update
   `STATUS.md` and `CHANGELOG.md` before finishing. For an audit or unfinished
   investigation, update the record and status; add a changelog entry when the
@@ -194,9 +195,10 @@ include/
 src/              Mirrors include/, plus bindings/ (pybind11), wasm/
 tests/            cpp/ (C++ test programs), checks/ (Python and JavaScript run by CTest),
                   web/ (browser and WebAssembly checks listed in web-tests.json), fixtures/
-tools/            Site build, delay tables (timing/), guest programs and kernels per
+tools/            Experiment runner (experiments/), site build, delay tables (timing/), guest programs and kernels per
                   chapter (rv32im/, system/, accelerator/, float/, gpu/), benchmarks,
                   validation and layout scripts
+experiments/      Experiment definitions (experiment.json) and results (results.jsonl)
 visualizer-v2/    Browser visualizer
 site-docs/        Public documentation source
 docs/             Internal index, status and changelog; guides/, reference/,

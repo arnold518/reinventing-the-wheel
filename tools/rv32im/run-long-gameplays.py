@@ -7,7 +7,7 @@ background unit with the frozen timing profile, clock period and fidelity; its
 frames are compared with the host reference and its circuit is published as a
 playlist under site-docs/assets/system/long-games/.
 
-    run-long-gameplays.py launch --output NEW-DIR --runner build/tests/LongGameplayProbe \
+    run-long-gameplays.py launch --output NEW-DIR --runner ~/build/reinventing-the-wheel/release/tests/LongGameplayProbe \
         [--fidelity compact] [--timing embedded] [--period 4500] [--games pong-long,...]
     run-long-gameplays.py status|resume|stop --output DIR
     run-long-gameplays.py compress-published --output site-docs/assets/system/long-games

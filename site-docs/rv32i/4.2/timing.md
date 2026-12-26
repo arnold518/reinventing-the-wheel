@@ -96,9 +96,9 @@ their scope are recorded in [§ 4.8](../experiments.md).
 ## Reproduction
 
 ```sh
-build/rv32i_experiment --core single --safe-clock --binary-startup --allocation-limit-mib 512
-build/rv32i_experiment --core baseline --safe-clock --binary-startup --allocation-limit-mib 512
-build/rv32i_experiment --core advanced --policy two-bit --entries 16 --safe-clock --binary-startup --allocation-limit-mib 512
+~/build/reinventing-the-wheel/release/rv32i_experiment --core single --safe-clock --binary-startup --allocation-limit-mib 512
+~/build/reinventing-the-wheel/release/rv32i_experiment --core baseline --safe-clock --binary-startup --allocation-limit-mib 512
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --policy two-bit --entries 16 --safe-clock --binary-startup --allocation-limit-mib 512
 ```
 
 Set `CIRCUITSIM_TIMING_PROFILE` to choose the profile. Recompute after circuit, predictor capacity, endpoint, fidelity or contract changes. The memories follow the clock: SRAM and ROM wait cycles are chosen from the proven access time at the period, DRAM commands wait their datasheet intervals in whole cycles, and NOR flash reports `BUSY` ([3.6](../../memory/timing.md)). For predictor cycle-efficiency comparisons, use a common safe period. For modeled total time, use and disclose each target's own certified period.

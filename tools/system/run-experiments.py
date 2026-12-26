@@ -5,7 +5,7 @@ Each run is `system_experiment` for one game on one machine. Results are
 written as one JSON file per run under OUTPUT (resumable: an existing result
 is kept) and summarized in OUTPUT/summary.json.
 
-  run-experiments.py --tool build/system_experiment --output build/system-experiments \
+  run-experiments.py --tool ~/build/reinventing-the-wheel/release/system_experiment --output runs/system-experiments \
       [--profile unit|embedded|desktop] [--period TICKS] [--games bringup pong-short ...] \
       [--machines own|games-machine ...] [--memory sram|ff|dram|cached-...] [--fidelity compact] [--record]
 

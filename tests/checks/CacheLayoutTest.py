@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-PROBE = Path(sys.argv.pop(1)) if len(sys.argv) > 1 else ROOT / "build-cleanup/tests/VisualizerSessionProbe"
+PROBE = Path(sys.argv.pop(1)) if len(sys.argv) > 1 else Path.home() / "build/reinventing-the-wheel/release/tests/VisualizerSessionProbe"
 sys.path.append(str(ROOT / "visualizer-v2"))
 import circuit_backend  # Preload the isolated build before server adds the live module path.
 import recalculate_layouts

@@ -9,7 +9,7 @@ repo_root="$(cd -- "${script_dir}/../.." && pwd)"
 source "${script_dir}/embench.lock"
 
 benchmark="${1:-crc32}"
-output_root="${2:-${repo_root}/build/rv32i-embench}"
+output_root="${2:-${repo_root}/runs/rv32i-embench}"
 output_root="$(realpath -m -- "${output_root}")"
 source_root="${output_root}/source"
 artifact_root="${output_root}/artifacts"
@@ -23,7 +23,6 @@ esac
 
 case "${output_root}" in
     "/"|"${repo_root}"|"${repo_root}/tests"|"${repo_root}/tests/"*|\
-    "${repo_root}/visualizer"|"${repo_root}/visualizer/"*|\
     "${repo_root}/visualizer-v2"|"${repo_root}/visualizer-v2/"*)
         echo "Refusing unsafe Embench output directory: ${output_root}" >&2
         exit 2

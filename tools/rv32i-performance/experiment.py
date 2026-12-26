@@ -46,7 +46,7 @@ def signature(row):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--binary", type=Path, default=ROOT / "build/rv32i_experiment")
+    parser.add_argument("--binary", type=Path, default=Path.home() / "build/reinventing-the-wheel/release/rv32i_experiment")
     parser.add_argument("--source-snapshot", action="store_true",
                         help="Use the frozen source-snapshot.json beside this copied tool tree")
     parser.add_argument("--output", type=Path, required=True, help="New directory; never overwrite an experiment")

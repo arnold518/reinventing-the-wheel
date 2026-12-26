@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 base=(sys.argv[1] if len(sys.argv)>1 else "http://127.0.0.1:8893/").rstrip("/")+"/"
 screens=Path(sys.argv[2]) if len(sys.argv)>2 else None
 if screens: screens.mkdir(parents=True,exist_ok=True)
-exports=json.loads(Path(os.environ.get('CIRCUITSIM_EXAMPLE_ROWS', ROOT/"build-wasm/pages/simulator/example-rows.json")).read_text())["scenarios"]
+exports=json.loads(Path(os.environ.get('CIRCUITSIM_EXAMPLE_ROWS', Path.home() / "build/reinventing-the-wheel/wasm/pages/simulator/example-rows.json")).read_text())["scenarios"]
 shipped=json.loads((ROOT/"visualizer-v2/layout.json").read_text())
 scenarios={}
 DETAILS = {

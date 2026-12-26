@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
-PROBE=Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/"build/tests/VisualizerSessionProbe"
+PROBE=Path(sys.argv[1]) if len(sys.argv)>1 else Path.home() / "build/reinventing-the-wheel/release/tests/VisualizerSessionProbe"
 DOCS=ROOT/"site-docs/rv32i/4.6"
 layout=json.loads((ROOT/"visualizer-v2/layout.json").read_text())
 nav=(ROOT/"mkdocs.yml").read_text()

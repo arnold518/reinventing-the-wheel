@@ -40,7 +40,7 @@ The runner checks the generator's expected result in addition to retirement-by-r
 The irregular ring is deterministic, not a nondeterministic predictor test. Its RNG state follows common input generation, so keep both size and seed fixed. Body-window/training options separate cold entry from an already exercised predictor.
 
 ```sh
-build/rv32i_experiment --core advanced --workload branch-pattern \
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload branch-pattern \
   --iterations 2 --size 16 --seed 1 --pattern bursts \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

@@ -42,7 +42,7 @@ The runner validates the executed architectural state with the instruction oracl
 There are two static branch sites, with different outcome sequences. Compare policies on identical iterations; do not treat every branch as alternating.
 
 ```sh
-build/rv32i_experiment --core advanced --workload alternating \
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload alternating \
   --iterations 2  \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

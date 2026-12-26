@@ -15,7 +15,7 @@ name must appear in `tests/CMakeLists.txt` under `SIMULATION_TESTS`.
 
 ```sh
 rg -n 'MyContract|MyTest' src/tests include/tests tests/CMakeLists.txt
-build-cleanup/tests/SimulationTestRunner --list
+~/build/reinventing-the-wheel/release/tests/SimulationTestRunner --list
 ```
 
 Use `ComponentScenarioTest` for named, repeatable input and expected-output
@@ -31,16 +31,16 @@ Build and test in parallel; no memory cap is needed (AGENTS.md has the measured
 figures). Use the isolated build so the live Python extension is not overwritten.
 
 ```sh
-cmake -S . -B build-cleanup -DCMAKE_BUILD_TYPE=Release -DCIRCUITSIM_DEPLOY_PYTHON=OFF
-cmake --build build-cleanup -j"$(nproc)"
-build-cleanup/tests/SimulationTestRunner MyTest
-ctest --test-dir build-cleanup -R '^MyTest$' --output-on-failure -j1
-ctest --test-dir build-cleanup -j"$(nproc)" --output-on-failure
+cmake --preset release
+cmake --build --preset release -j"$(nproc)"
+~/build/reinventing-the-wheel/release/tests/SimulationTestRunner MyTest
+ctest --preset release -R '^MyTest$' --output-on-failure -j1
+ctest --preset release -j"$(nproc)" --output-on-failure
 ```
 
 The direct runner is useful while editing one scenario. CTest also runs
 standalone C++, Python and JavaScript checks from `tests/cpp/` and
-`tests/checks/`. Use `ctest --test-dir build-cleanup -N` to see the actual
+`tests/checks/`. Use `ctest --preset release -N` to see the actual
 configured inventory. Timing or exact-edge claims need timing tests; settled
 scenario rows alone check final values. Long benchmark campaigns are explicit
 `tools/benchmarks/run.py` runs; a passing bounded benchmark CTest does not
@@ -177,11 +177,11 @@ user unit and publishes each finished game under
 evidence):
 
 ```sh
-cmake --build build-milestone --target LongGameplayProbe -j1
+cmake --build --preset release --target LongGameplayProbe -j1
 python3 tools/rv32im/run-long-gameplays.py launch \
-  --runner build-milestone/tests/LongGameplayProbe \
-  --output build-milestone/long-games-campaign            # compact, embedded, 4.5 ns
-python3 tools/rv32im/run-long-gameplays.py status --output build-milestone/long-games-campaign
+  --runner ~/build/reinventing-the-wheel/release/tests/LongGameplayProbe \
+  --output runs/long-games            # compact, embedded, 4.5 ns
+python3 tools/rv32im/run-long-gameplays.py status --output runs/long-games
 ```
 
 `launch` first runs each fixture's host reference (frames, report and
@@ -201,7 +201,7 @@ their topology, scopes, parts, layout and build manifest gzip-compressed
 (`.json.gz`); the viewer decompresses them, and `compress-published --output
 DIR` converts games published before. The `smoke-long` fixture (Pong's first
 two updates) checks the whole chain in minutes; it runs only when named,
-e.g. `--games smoke-long --fidelity visual --publication build-milestone/x`
+e.g. `--games smoke-long --fidelity visual --publication runs/x`
 (`--publication` keeps an equipment check out of the site). Visual runs at
 about 100 cycles per second and peaked below 300 MiB on the smoke check;
 use `--memory-mib 2048`.
@@ -265,7 +265,7 @@ The chapter-6 tests carry the CTest label `accelerator` and run under the
 `unit` profile:
 
 ```sh
-ctest --test-dir build-cleanup -L '^accelerator$' -j1 --output-on-failure
+ctest --preset release -L '^accelerator$' -j1 --output-on-failure
 ```
 
 | Test | What it runs |
@@ -324,7 +324,7 @@ The chapter-7 tests carry the CTest label `float`; the reference test also
 has `reference`:
 
 ```sh
-ctest --test-dir build-cleanup -L '^float$' -j1 --output-on-failure
+ctest --preset release -L '^float$' -j1 --output-on-failure
 ```
 
 | Test | What it runs |
@@ -339,7 +339,7 @@ ctest --test-dir build-cleanup -L '^float$' -j1 --output-on-failure
 | `RV32IMMachineCoreProgramTest` | The RV32IM core as the machines build it (array multiplier, overlapped fetch): `imuldiv` and 8 random programs (label `rv32im`) |
 
 The compiled programs are rebuilt with `python3 tools/rv32f/build-programs.py`
-(the pinned xPack GCC 12.4.0 under `build/toolchains`); it checks that each
+(the pinned xPack GCC 12.4.0 under `~/build/reinventing-the-wheel/toolchains`); it checks that each
 program contains the instructions it exists for and regenerates
 `src/tests/RV32FProgramImages.generated.inc`. The test harness
 (`src/tests/RV32IMFTests.cpp`) runs any program on any core configuration
@@ -388,7 +388,7 @@ checkpoints and example rows, and the same final state:
 
 ```sh
 python3 tools/run-web-tests.py --test FloatWasmParityTest \
-  --build-dir build-cleanup --wasm-dir build-wasm-cleanup
+  --build-dir ~/build/reinventing-the-wheel/release --wasm-dir ~/build/reinventing-the-wheel/wasm
 ```
 
 It is the check that catches a part-building call whose arguments GCC
@@ -403,7 +403,7 @@ The GPU's reference model (`include/gpu`, contract in
 `reference`:
 
 ```sh
-ctest --test-dir build-cleanup -L '^gpu$' -j1 --output-on-failure
+ctest --preset release -L '^gpu$' -j1 --output-on-failure
 ```
 
 | Test | What it runs |
@@ -509,7 +509,7 @@ and actual retired M-operation counts. Run only these five for a small
 program check:
 
 ```sh
-ctest --test-dir build-cleanup -j1 --output-on-failure -L '^recorded-program$'
+ctest --preset release -j1 --output-on-failure -L '^recorded-program$'
 ```
 
 The RV32IM component recordings separately cover the eight M encodings,
@@ -538,7 +538,7 @@ stored in `analysis::CERTIFIED_CORE_PERIODS` (`RV32IProfileSweepTest` checks
 that table against `--period auto`). Fixed-time scenarios scale by gate
 delays (`FullCircuitTest` by the slowest gate, `CacheTwoLevelScenarioTest`
 by an inverter). To check them:
-`CIRCUITSIM_TIMING_PROFILE=embedded ctest --test-dir build-cleanup -R "/program-|FullCircuitTest|CacheTwoLevelScenarioTest|RV32IBaselinePipelineCoreTest"`
+`CIRCUITSIM_TIMING_PROFILE=embedded ctest --preset release -R "/program-|FullCircuitTest|CacheTwoLevelScenarioTest|RV32IBaselinePipelineCoreTest"`
 (179 tests). A changed certified clock means updating the stored table.
 
 `MemoryInspectorIntegrationTest` uses compact CPU cores with structural
@@ -596,7 +596,7 @@ generated-example changes, build the full package with
 
 ```sh
 python3 tools/run-web-tests.py --test VisualizerScenarioBrowserTest \
-  --wasm-dir build-wasm-cleanup --browser-python /usr/bin/python3
+  --wasm-dir ~/build/reinventing-the-wheel/wasm --browser-python /usr/bin/python3
 ```
 
 Report which native, site and browser checks actually ran. A native pass does
@@ -612,7 +612,7 @@ verification scenario is not added to the product menu.
 For explicit portable verification, build the extra equipment serially:
 
 ```sh
-cmake --build build-wasm --target circuitsim_verification circuitsim_recorded_guest circuitsim_delay_snapshot -j1
+cmake --build ~/build/reinventing-the-wheel/wasm --target circuitsim_verification circuitsim_recorded_guest circuitsim_delay_snapshot -j1
 ```
 
 `RecordedGuestWasmParityTest` compares the same ten ELF/input runs with native

@@ -812,24 +812,24 @@ Stated plainly, because the delays are used as experiment values.
 
 ```bash
 # Regenerate and check the tables
-build-cleanup/part_delay_tables --write src/components/selection/ProvenPartDelays.generated.inc --clocked
-cmake --build build-cleanup -j"$(nproc)"   # compile the new tables
-build-cleanup/part_delay_tables --verify src/components/selection/ProvenPartDelays.generated.inc
-build-cleanup/part_delay_tables --check        # shorter check of compiled default tables
-build-cleanup/part_delay_tables --coverage     # which compact parts have no table, and why
-build-cleanup/part_delay_tables --gate-lists src/components/selection/NoGateList.generated.inc   # parts without a gate list
+~/build/reinventing-the-wheel/release/part_delay_tables --write src/components/selection/ProvenPartDelays.generated.inc --clocked
+cmake --build --preset release -j"$(nproc)"   # compile the new tables
+~/build/reinventing-the-wheel/release/part_delay_tables --verify src/components/selection/ProvenPartDelays.generated.inc
+~/build/reinventing-the-wheel/release/part_delay_tables --check        # shorter check of compiled default tables
+~/build/reinventing-the-wheel/release/part_delay_tables --coverage     # which compact parts have no table, and why
+~/build/reinventing-the-wheel/release/part_delay_tables --gate-lists src/components/selection/NoGateList.generated.inc   # parts without a gate list
 
 # Measure
-build-cleanup/delay_estimate_experiment rv32i.alu
-build-cleanup/delay_estimate_experiment --compare --four-state
-build-cleanup/tests/DelayRuleTest --report rv32i.alu
-build-cleanup/tests/SettlingBoundTest --verbose --budget=500000 rv32i.alu
+~/build/reinventing-the-wheel/release/delay_estimate_experiment rv32i.alu
+~/build/reinventing-the-wheel/release/delay_estimate_experiment --compare --four-state
+~/build/reinventing-the-wheel/release/tests/DelayRuleTest --report rv32i.alu
+~/build/reinventing-the-wheel/release/tests/SettlingBoundTest --verbose --budget=500000 rv32i.alu
 
 # Clocks
-build-cleanup/rv32i_experiment --core advanced --safe-clock
-build-cleanup/rv32i_experiment --core advanced --memory sram --safe-clock
-build-cleanup/rv32i_experiment --core advanced --memory dram --program 20 --period auto
-build-cleanup/rv32i_experiment --core advanced --memory sram --program 20 --period auto \
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --safe-clock
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --memory sram --safe-clock
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --memory dram --program 20 --period auto
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --memory sram --program 20 --period auto \
     --fidelity reference --check-handshake-states
 ```
 

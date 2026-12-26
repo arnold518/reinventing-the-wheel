@@ -3,7 +3,7 @@
 
     python3 tools/accelerator/model.py [--data DIR]
 
-Downloads MNIST into DIR (default build-accel/mnist, not tracked), trains a
+Downloads MNIST into DIR (default runs/mnist, not tracked), trains a
 784 -> 64 -> 10 MLP and a small CNN (3x3 conv, 8 filters, stride 2 -> 3x3 conv,
 16 filters, stride 2 -> 576 -> 10), quantizes both to int8 with int32 sums and
 writes:
@@ -253,7 +253,7 @@ def defines(q):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", default=os.path.join(ROOT, "build-accel", "mnist"))
+    parser.add_argument("--data", default=os.path.join(ROOT, "runs", "mnist"))
     args = parser.parse_args()
     data = load(args.data)
     rng = np.random.default_rng(20261110)

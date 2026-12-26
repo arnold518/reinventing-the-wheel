@@ -53,7 +53,7 @@ Use `--measure-body --training-iterations 32` for a parameterized body measureme
 ## Running
 
 ```sh
-build/rv32i_experiment --core advanced --workload scan \
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload scan \
   --iterations 2 --size 16 --seed 1 --fidelity behavioral \
   --period 4000 --allocation-limit-mib 512 --max-cycles 4096
 ```

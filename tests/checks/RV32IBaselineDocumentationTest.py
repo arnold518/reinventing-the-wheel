@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-PROBE = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "build/tests/VisualizerSessionProbe")
+PROBE = sys.argv[1] if len(sys.argv) > 1 else str(Path.home() / "build/reinventing-the-wheel/release/tests/VisualizerSessionProbe")
 sys.path.insert(0, str(ROOT / "tools"))
 from mkdocs_examples import render_table
 

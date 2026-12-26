@@ -82,10 +82,10 @@ clocks remain distinct from benchmark clock certification and performance data.
 ## Native and benchmark checks
 
 ```sh
-ctest --test-dir build -N
-build/tests/SimulationTestRunner --list
-ctest --test-dir build -L benchmark --output-on-failure -j1
-ctest --test-dir build -R 'ScenarioCatalog|TestRegistryCoverage|WebTestRunner' -j1
+ctest --preset release -N
+~/build/reinventing-the-wheel/release/tests/SimulationTestRunner --list
+ctest --preset release -L benchmark --output-on-failure -j1
+ctest --preset release -R 'ScenarioCatalog|TestRegistryCoverage|WebTestRunner' -j1
 ```
 
 The benchmark label includes workload generation, campaign orchestration,
@@ -114,10 +114,10 @@ GitHub Pages CI and cleanup browser validation use this runner.
 ```sh
 python3 tools/run-web-tests.py --suite all --list
 python3 tools/run-web-tests.py --suite smoke --browser-python /usr/bin/python3
-python3 tools/run-web-tests.py --suite parity --build-dir build-cleanup \
-  --wasm-dir build-wasm-cleanup
+python3 tools/run-web-tests.py --suite parity --build-dir ~/build/reinventing-the-wheel/release \
+  --wasm-dir ~/build/reinventing-the-wheel/wasm
 python3 tools/run-web-tests.py --test VisualizerScenarioBrowserTest \
-  --wasm-dir build-wasm-cleanup --browser-python /usr/bin/python3
+  --wasm-dir ~/build/reinventing-the-wheel/wasm --browser-python /usr/bin/python3
 ```
 
 `smoke` is the Pages CI selection, `cleanup` includes the focused cleanup checks,

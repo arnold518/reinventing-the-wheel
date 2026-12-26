@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 REPOSITORY = Path(__file__).resolve().parent.parent
-DEFAULT_DATA = REPOSITORY / "build-wasm/pages/simulator/example-rows.json"
+DEFAULT_DATA = Path.home() / "build/reinventing-the-wheel/wasm/pages/simulator/example-rows.json"
 SOURCE = re.compile(r"(?m)^([ \t]*)<!-- simulator-source: ([A-Za-z0-9_./-]+) -->[ \t]*$")
 PROGRAM = re.compile(r"<!-- simulator-program: ([a-z0-9-]+) ([A-Za-z0-9_/-]+) -->")
 

@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[3]
 
 def main():
  p=argparse.ArgumentParser(description=__doc__)
- p.add_argument('--out',type=Path,default=ROOT/'build/playability-audit-2026-10-19')
+ p.add_argument('--out',type=Path,default=ROOT/'runs/playability-audit-2026-10-19')
  p.add_argument('--cases',nargs='+',required=True)
  p.add_argument('--memory',default='ff')
  p.add_argument('--topology',default='')
@@ -25,7 +25,7 @@ def main():
  byname={r['name']:r for r in manifest['cases']}
  tag=a.fidelity+'-'+a.memory+('-'+a.topology if a.topology else '')
  if a.period!=4104:tag+='-period'+str(a.period)
- binary=ROOT/'build-cleanup/rv32i_experiment'
+ binary=Path.home()/'build/reinventing-the-wheel/release/rv32i_experiment'
  metadata=dict(binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
   head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
   timing_profile='embedded',fidelity=a.fidelity,memory=a.memory,topology=a.topology,period=a.period)

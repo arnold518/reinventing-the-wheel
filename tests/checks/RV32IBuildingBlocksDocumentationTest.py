@@ -10,9 +10,9 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-PROBE = sys.argv[1] if len(sys.argv)>1 else str(ROOT/"build/tests/VisualizerSessionProbe")
+PROBE = sys.argv[1] if len(sys.argv)>1 else str(Path.home() / "build/reinventing-the-wheel/release/tests/VisualizerSessionProbe")
 COMPILER = sys.argv[2] if len(sys.argv)>2 else "c++"
-LIBRARY = sys.argv[3] if len(sys.argv)>3 else str(ROOT/"build/libSimulatorLib.a")
+LIBRARY = sys.argv[3] if len(sys.argv)>3 else str(Path.home() / "build/reinventing-the-wheel/release/libSimulatorLib.a")
 sys.path.insert(0,str(ROOT/"tools"))
 from mkdocs_examples import render_table
 

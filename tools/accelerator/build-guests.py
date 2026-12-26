@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 GUEST = os.path.join(ROOT, "tools", "accelerator", "guest")
 RV32IM = os.path.join(ROOT, "tools", "rv32im", "guest")
 OUT = os.path.join(ROOT, "tests", "fixtures", "accelerator")
-DEFAULT_GCC = os.path.join(ROOT, "build", "toolchains", "xpack-riscv-none-elf-gcc-12.4.0-2", "bin", "riscv-none-elf-gcc")
+DEFAULT_GCC = os.path.expanduser("~/build/reinventing-the-wheel/toolchains/xpack-riscv-none-elf-gcc-12.4.0-2/bin/riscv-none-elf-gcc")
 FLAGS = ["-march=rv32im", "-mabi=ilp32", "-msmall-data-limit=0", "-mno-relax", "-O2", "-ffreestanding", "-fno-builtin",
          "-fno-tree-loop-distribute-patterns", "-fno-stack-protector", "-nostdlib", "-nostartfiles",
          "-ffunction-sections", "-fdata-sections", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Wno-unused-variable",

@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 compiler = sys.argv[1] if len(sys.argv) > 1 else "c++"
-library = sys.argv[2] if len(sys.argv) > 2 else str(ROOT / "build/libSimulatorLib.a")
+library = sys.argv[2] if len(sys.argv) > 2 else str(Path.home() / "build/reinventing-the-wheel/release/libSimulatorLib.a")
 source = (ROOT / "site-docs/rv32i/4.3/register-file.md").read_text()
 assert source.startswith("# § 4.3.2. Register File\n")
 assert '(../../memory/technologies/flip-flop.md)' in source

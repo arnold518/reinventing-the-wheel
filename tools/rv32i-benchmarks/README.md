@@ -14,7 +14,7 @@ reports are not measurements of the current core revisions.
 
 This directory contains the small CircuitSim port layer and reproducible build
 tools for established upstream benchmarks. Upstream source and generated ELF
-files stay under `build/`; they are not copied into the repository.
+files stay under the ignored `runs/`; they are not copied into the repository.
 
 ## Embench 1.0
 
@@ -38,8 +38,8 @@ checked, a full collection can be attempted explicitly:
 ```sh
 tools/rv32i-benchmarks/build-embench.sh all
 python3 tools/benchmarks/run.py rv32i \
-  --output build/experiments/embench-1.0 --timeout 3600 -- \
-  --elf-dir build/rv32i-embench/artifacts --max-cycles 20000000 \
+  --output runs/embench-1.0 --timeout 3600 -- \
+  --elf-dir runs/rv32i-embench/artifacts --max-cycles 20000000 \
   --max-events 2000000000 --cores single,baseline,advanced \
   --warmups 0 --repetitions 1
 ```
@@ -54,14 +54,14 @@ The script:
 - supplies only reset, stack, board hooks, linker layout, and `tohost` verdict
   plumbing;
 - leaves Embench's benchmark body, scale factor, warmup, and verifier intact;
-- writes source and artifacts under `build/rv32i-embench`.
+- writes source and artifacts under `runs/rv32i-embench`.
 
 Run the resulting ELF through both behavioral CircuitSim cores without
 retaining a visualizer timeline:
 
 ```bash
-build/rv32i_benchmark_elf \
-  build/rv32i-embench/artifacts/crc32/crc32.elf \
+~/build/reinventing-the-wheel/release/rv32i_benchmark_elf \
+  runs/rv32i-embench/artifacts/crc32/crc32.elf \
   0x3ffc0 15000000 both
 ```
 
@@ -79,16 +79,16 @@ software multiplication/division and floating-point routines.
 
 The official [xPack GCC 12.4.0-2 release](https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/tag/v12.4.0-2)
 provides `rv32i/ilp32` multilibs. Download its Linux x64 archive into
-`build/toolchains/`, verify it against `embench-multilib.lock.json`, and extract
+`~/build/reinventing-the-wheel/toolchains/`, verify it against `embench-multilib.lock.json`, and extract
 there. Do not substitute a different compiler silently when comparing results.
 
 ```sh
 python3 tools/rv32i-benchmarks/build-embench-multilib.py \
-  --compiler build/toolchains/xpack-riscv-none-elf-gcc-12.4.0-2/bin/riscv-none-elf-gcc \
-  --output build/rv32i-embench-multilib/artifacts
+  --compiler ~/build/reinventing-the-wheel/toolchains/xpack-riscv-none-elf-gcc-12.4.0-2/bin/riscv-none-elf-gcc \
+  --output runs/rv32i-embench-multilib/artifacts
 ```
 
-The source checkout is the unchanged pinned `build/rv32i-embench/source`.
+The source checkout is the unchanged pinned `runs/rv32i-embench/source`.
 All 19 sources build serially under a 512 MiB per-process address-space cap.
 `builds.json` records compiler identity, each command, ELF hash and build status.
 The linker keeps the same 256 KiB address space and 16 KiB stack. Embench keeps
@@ -104,7 +104,7 @@ runs remain a separate, explicit choice.
 ### Reduced-work middle profile
 
 Use the same builder with `--profile middle` and a separate output such as
-`build/rv32i-embench-middle/artifacts`. The suite definition in
+`runs/rv32i-embench-middle/artifacts`. The suite definition in
 `embench-middle.json` selects CRC32, SHA-256 and SGLIB. `embench/middle.c`
 includes the unmodified source translation unit and calls its private
 `benchmark_body(1)` followed by the original verifier. No input or algorithm

@@ -41,7 +41,7 @@ The runner checks the generator's expected result in addition to retirement-by-r
 Compare with the dependency-distance sweep. These are independent chains, not instruction-level parallel execution: all current cores remain single-issue.
 
 ```sh
-build/rv32i_experiment --core advanced --workload independent \
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload independent \
   --iterations 2 --size 16 --seed 1  \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

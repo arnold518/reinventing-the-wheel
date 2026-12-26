@@ -18,7 +18,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(add_help=False)
 parser.add_argument("--artifacts", type=Path)
-parser.add_argument("--build-dir", type=Path, default=ROOT / "build")
+parser.add_argument("--build-dir", type=Path, default=Path.home() / "build/reinventing-the-wheel/release")
 options, remaining = parser.parse_known_args()
 sys.argv = [sys.argv[0], *remaining]
 spec = importlib.util.spec_from_file_location("benchmark_campaign", ROOT / "tools/benchmarks/run.py")

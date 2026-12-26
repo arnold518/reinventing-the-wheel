@@ -9,7 +9,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-out=Path(sys.argv[1] if len(sys.argv)>1 else Path(__file__).resolve().parents[3]/'build/playability-audit-2026-10-19')
+out=Path(sys.argv[1] if len(sys.argv)>1 else Path(__file__).resolve().parents[3]/'runs/playability-audit-2026-10-19')
 groups=defaultdict(list)
 for file in out.glob('*.json'):
  try:r=json.loads(file.read_text())

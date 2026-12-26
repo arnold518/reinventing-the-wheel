@@ -6,7 +6,7 @@
     python3 tools/gpu/run-campaign3.py table
 
 `run` executes every configuration that has no result yet, one at a time, and
-writes one JSON file each into build/campaign3/ (with the revision and the
+writes one JSON file each into runs/campaign3/ (with the revision and the
 binary's SHA-256). A run starts only when MemAvailable leaves 400 MB above its
 memory cap, runs in a memory-capped user scope, and is stopped (to be run
 again later) if MemAvailable falls below 400 MB. `table` checks every result
@@ -22,7 +22,7 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUT = os.path.join(ROOT, "build", "campaign3")
+OUT = os.path.join(ROOT, "runs", "campaign3")
 CAPPED = os.path.join(ROOT, "tools", "accelerator", "capped.sh")
 DRAM_RETENTION = 64_000_000_000
 
@@ -296,7 +296,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=("list", "run", "table"))
     parser.add_argument("--only", nargs="*", default=[])
-    parser.add_argument("--build", default="build-accel")
+    parser.add_argument("--build", default=os.path.expanduser("~/build/reinventing-the-wheel/release"))
     parser.add_argument("--write", action="store_true", help="table: fill the tables of site-docs/gpu/8.8.md")
     a = parser.parse_args()
     if a.command == "list":

@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-BUILD = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else ROOT / "build"
+BUILD = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else Path.home() / "build/reinventing-the-wheel/release"
 SCRIPT = ROOT / "tools/benchmarks/run-full-embench-background.py"
 spec = importlib.util.spec_from_file_location("full_embench", SCRIPT)
 campaign = importlib.util.module_from_spec(spec)

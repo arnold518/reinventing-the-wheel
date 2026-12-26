@@ -70,7 +70,7 @@ and predictor combinations have narrower focused-run evidence.
 ## Reproduction
 
 ```sh
-ctest --test-dir build --output-on-failure -j1 \
+ctest --preset release --output-on-failure -j1 \
   -R '^(SafeClockTimingTest|MemoryEndpointSafeClockTest|MemoryStateTimingTest|MemoryFeedbackTimingTest|BinaryStartupTimingTest|RV32IBinaryClockCLITest)$'
 ```
 

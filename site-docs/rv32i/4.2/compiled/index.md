@@ -75,13 +75,13 @@ has no current-source result in § 4.8.
 bash tools/rv32i-benchmarks/build-embench.sh crc32
 ```
 
-The script fetches only the pinned revision, compiles the selected source directory with `-march=rv32i -mabi=ilp32 -O2`, and records ELF, readelf, size, and SHA-256 artifacts under `build/rv32i-embench/artifacts/NAME/`. The `all` selector attempts every source directory serially; it does not guarantee every port dependency is satisfied.
+The script fetches only the pinned revision, compiles the selected source directory with `-march=rv32i -mabi=ilp32 -O2`, and records ELF, readelf, size, and SHA-256 artifacts under `runs/rv32i-embench/artifacts/NAME/`. The `all` selector attempts every source directory serially; it does not guarantee every port dependency is satisfied.
 
 Start with a bounded prefix, not an unbounded whole-suite run:
 
 ```sh
-build/rv32i_experiment --core advanced \
-  --elf build/rv32i-embench/artifacts/crc32/crc32.elf \
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced \
+  --elf runs/rv32i-embench/artifacts/crc32/crc32.elf \
   --fidelity behavioral --period 4000 --max-cycles 4096 \
   --max-events 10000000 --allocation-limit-mib 512 --allow-incomplete
 ```

@@ -1,0 +1,26 @@
+{
+ "question": "How do the cores compare on the 19 full Embench programs?",
+ "page": "site-docs/rv32i/experiments.md",
+ "notes": "Compact cores with the instruction oracle and each program's own verifier. Cycles do not depend on the timing profile, so one profile is run. The programs are built by tools/rv32i-benchmarks (pinned sources and compiler).",
+ "drop": ["manifest", "benchmark_run", "timing", "compiler", "workload_description"],
+ "sets": {
+  "targets": [
+   {"target": "single", "options": ["--core", "single"]},
+   {"target": "baseline", "options": ["--core", "baseline"]},
+   {"target": "advanced-not-taken", "options": ["--core", "advanced", "--policy", "not-taken", "--entries", "16"]},
+   {"target": "advanced-taken", "options": ["--core", "advanced", "--policy", "taken", "--entries", "16"]},
+   {"target": "advanced-backward-taken", "options": ["--core", "advanced", "--policy", "backward-taken", "--entries", "16"]},
+   {"target": "advanced-one-bit", "options": ["--core", "advanced", "--policy", "one-bit", "--entries", "16"]},
+   {"target": "advanced-two-bit", "options": ["--core", "advanced", "--policy", "two-bit", "--entries", "16"]}
+  ]
+ },
+ "cases": [
+  {"name": "{workload}/{target}",
+   "program": "rv32i_experiment",
+   "env": {"CIRCUITSIM_TIMING_PROFILE": "embedded"},
+   "args": ["{options}", "--elf", "runs/rv32i-embench-multilib/artifacts/{workload}/{workload}.elf", "--period", "auto", "--max-cycles", "400000000", "--max-events", "1000000000000"],
+   "for": {"workload": ["aha-mont64", "crc32", "cubic", "edn", "huffbench", "matmult-int", "minver", "nbody", "nettle-aes", "nettle-sha256", "nsichneu", "picojpeg", "qrduino", "sglib-combined", "slre", "st", "statemate", "ud", "wikisort"], "t": "targets"},
+   "expect": {"completed": true, "verified": true, "setup_violations": 0},
+   "seconds": 3000}
+ ]
+}

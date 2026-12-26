@@ -7,6 +7,9 @@ target_link_libraries(GateListObservationTest PRIVATE SimulatorLib)
 add_test(NAME GateListObservationTest COMMAND GateListObservationTest)
 set_tests_properties(GateListObservationTest PROPERTIES LABELS "analysis;unit;rv32im;phase6")
 add_executable(SimulationTestRunner cpp/SimulationTestRunner.cpp)
+# What every registry entry does, for tools/case-baseline.py.
+add_executable(CaseBaseline cpp/CaseBaseline.cpp)
+target_link_libraries(CaseBaseline PRIVATE SimulatorLib)
 add_executable(RV32IMTimingTest cpp/RV32IMTimingTest.cpp)
 target_link_libraries(RV32IMTimingTest PRIVATE SimulatorLib)
 add_test(NAME RV32IMTimingTest COMMAND RV32IMTimingTest)
@@ -170,9 +173,6 @@ set_tests_properties(WebTestRunnerTest PROPERTIES LABELS "cleanup;infrastructure
 add_test(NAME VisualizerScenarioCatalogTest COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/checks/VisualizerScenarioCatalogTest.py)
 set_tests_properties(VisualizerScenarioCatalogTest PROPERTIES LABELS "visualizer;framework;cleanup" TIMEOUT 600 RUN_SERIAL TRUE)
-add_test(NAME VisualizerLegacySmokeTest COMMAND ${Python3_EXECUTABLE}
-    -c "import runpy; runpy.run_path('${PROJECT_SOURCE_DIR}/visualizer/smoke_test.py', run_name='__main__')")
-set_tests_properties(VisualizerLegacySmokeTest PROPERTIES LABELS "visualizer;bindings;cleanup" TIMEOUT 30)
 add_test(NAME RV32IMiddleBenchmarkTest COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/checks/RV32IMiddleBenchmarkTest.py --build-dir ${PROJECT_BINARY_DIR})
 set_tests_properties(RV32IMiddleBenchmarkTest PROPERTIES LABELS "benchmark;rv32i;equivalence" TIMEOUT 120 RUN_SERIAL TRUE)
@@ -1208,3 +1208,9 @@ if(CIRCUITSIM_NODE_EXECUTABLE)
     add_test(NAME VisualizerProfileLayoutsTest COMMAND ${CIRCUITSIM_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/VisualizerProfileLayoutsTest.mjs)
     set_tests_properties(VisualizerProfileLayoutsTest PROPERTIES LABELS "visualizer;profile")
 endif()
+
+# Each of these reaches 15 to 30 GB, and ctest has no memory limit: several at
+# once exhausted a 60 GB host. The lock runs one at a time beside the others.
+set_tests_properties(SettlingBoundTest DelayRuleTest DelayRuleStrictSettlingTest
+    PartDelayTablesCompleteTest PartDelayTablesComplete_embedded_Test
+    PartDelayTablesComplete_desktop_Test PROPERTIES RESOURCE_LOCK large_memory)

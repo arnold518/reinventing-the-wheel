@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 REPOSITORY = Path(__file__).resolve().parent.parent
-DEFAULT_DATA = REPOSITORY / "build-wasm/pages/simulator/example-rows.json"
+DEFAULT_DATA = Path.home() / "build/reinventing-the-wheel/wasm/pages/simulator/example-rows.json"
 MARKER = re.compile(r"<!-- simulator-examples: ([a-z0-9-]+) ([A-Za-z0-9_]+) -->")
 
 
@@ -93,7 +93,7 @@ def on_page_markdown(markdown, *, page, config, files, **kwargs):
     if not MARKER.search(markdown):
         return markdown
     simulator_dir = config["extra"].get("preview_simulator_dir")
-    default_data = REPOSITORY / simulator_dir / "example-rows.json" if simulator_dir else DEFAULT_DATA
+    default_data = REPOSITORY / Path(simulator_dir).expanduser() / "example-rows.json" if simulator_dir else DEFAULT_DATA
     path = Path(os.environ.get("CIRCUITSIM_EXAMPLE_ROWS", default_data))
     try:
         # Read each build, including live reload. Do not retain a stale cache.

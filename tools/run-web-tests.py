@@ -82,8 +82,8 @@ def main(argv=None):
     parser.add_argument('--suite', choices=['smoke', 'cleanup', 'browser', 'parity', 'all'], default='smoke')
     parser.add_argument('--test', action='append', help='Select named checks instead of a suite (repeatable)')
     parser.add_argument('--list', action='store_true', help='Print selected checks without running them')
-    parser.add_argument('--build-dir', type=Path, default=ROOT / 'build')
-    parser.add_argument('--wasm-dir', type=Path, default=ROOT / 'build-wasm')
+    parser.add_argument('--build-dir', type=Path, default=Path.home() / 'build/reinventing-the-wheel/release')
+    parser.add_argument('--wasm-dir', type=Path, default=Path.home() / 'build/reinventing-the-wheel/wasm')
     parser.add_argument('--browser-python', default=os.environ.get('CIRCUITSIM_BROWSER_PYTHON', sys.executable))
     parser.add_argument('--node', default='node')
     parser.add_argument('--base-url', help='Use an existing served site; otherwise serve the selected site locally')
@@ -117,7 +117,7 @@ def main(argv=None):
     missing = [str(p) for p in required if not p.is_file()]
     if missing:
         parser.error('Missing artifacts: ' + ', '.join(missing))
-    output = args.output or ROOT / 'build/validation' / time.strftime('web-%Y%m%d-%H%M%S')
+    output = args.output or ROOT / 'runs/validation' / time.strftime('web-%Y%m%d-%H%M%S')
     output.mkdir(parents=True, exist_ok=False)
     env = dict(os.environ, PYTHONPATH=f'{args.build_dir}:{ROOT / "visualizer-v2"}',
                CIRCUITSIM_EXAMPLE_ROWS=str(args.wasm_dir / 'pages/simulator/example-rows.json'))

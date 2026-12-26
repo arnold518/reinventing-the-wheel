@@ -58,7 +58,7 @@ def budgets(estimate, core, reference_check=False):
             "estimated_job_seconds": round(2 * seconds, 2)}
 
 
-def freeze(output, artifacts, expected_workloads, build_dir=ROOT / "build", profile="full"):
+def freeze(output, artifacts, expected_workloads, build_dir=Path.home() / "build/reinventing-the-wheel/release", profile="full"):
     if profile not in ("full", "middle"):
         raise ValueError("Unknown Embench profile")
     reference_check = profile == "middle"
@@ -77,7 +77,7 @@ def freeze(output, artifacts, expected_workloads, build_dir=ROOT / "build", prof
             raise RuntimeError("Unsafe workload name")
     for name in ("rv32i_experiment", "rv32i_cycle_estimate"):
         if not (build_dir / name).is_file():
-            raise RuntimeError(f"Missing build/{name}")
+            raise RuntimeError(f"Missing {build_dir / name}")
     output.mkdir(parents=True, exist_ok=False)
     snapshot = output / "snapshot"
     snapshot.mkdir()
@@ -145,7 +145,7 @@ def run_job(output, snapshot, job, workload):
         raise RuntimeError("Frozen ELF modified")
     check_snapshot(snapshot)
     command = [sys.executable, "-u", str(snapshot / "tools/benchmarks/run.py"), "rv32i",
-               "--output", str(destination), "--timeout", str(job["timeout_seconds"]), "--",
+               "--build-dir", str(snapshot / "build"), "--output", str(destination), "--timeout", str(job["timeout_seconds"]), "--",
                "--source-snapshot", "--elf", str(snapshot / workload["elf"]),
                "--cores", job["core"], "--policies", job["policy"],
                "--clock-mode", "binary-safe", "--allocation-limit-mib", "512",
@@ -235,7 +235,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", choices=("full", "middle"), default="full")
     parser.add_argument("--artifacts", type=Path)
-    parser.add_argument("--build-dir", type=Path, default=ROOT / "build")
+    parser.add_argument("--build-dir", type=Path, default=Path.home() / "build/reinventing-the-wheel/release")
     parser.add_argument("--expected-workloads", type=int, help="Override only for smoke tests")
     args = parser.parse_args()
     output = args.output.resolve()
@@ -269,8 +269,8 @@ def main():
             raise
         finally:
             (output / "worker.exit").write_text(str(code) + "\n")
-    artifacts = args.artifacts or ROOT / ("build/rv32i-embench-middle/artifacts" if args.profile == "middle"
-                                         else "build/rv32i-embench-multilib/artifacts")
+    artifacts = args.artifacts or ROOT / ("runs/rv32i-embench-middle/artifacts" if args.profile == "middle"
+                                         else "runs/rv32i-embench-multilib/artifacts")
     expected_workloads = args.expected_workloads if args.expected_workloads is not None else (
         3 if args.profile == "middle" else 19)
     snapshot = freeze(output, artifacts.resolve(), expected_workloads, args.build_dir.resolve(), args.profile)

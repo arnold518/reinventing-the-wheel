@@ -41,7 +41,7 @@ The runner checks the generator's expected result in addition to retirement-by-r
 This exercises the current jump machinery; it does not claim that the core has a return-address stack or indirect-target predictor.
 
 ```sh
-build/rv32i_experiment --core advanced --workload calls \
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload calls \
   --iterations 2 --size 16 --seed 1  \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

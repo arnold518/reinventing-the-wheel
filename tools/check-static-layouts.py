@@ -21,7 +21,7 @@ empty box, floorplans and nested parts included. Look at those by eye.
 
 Usage: python3 tools/check-static-layouts.py [--views FILE] [--sparsest N] [SCENARIO_ALIAS ...]
 Exit status 1 when there is a problem. Run with the isolated build's
-`circuit_backend` first on the path (PYTHONPATH=build-cleanup:visualizer-v2).
+`circuit_backend` first on the path (PYTHONPATH=~/build/reinventing-the-wheel/release:visualizer-v2).
 --views reads the drawings refresh-all-layouts.py --views kept.
 """
 from __future__ import annotations

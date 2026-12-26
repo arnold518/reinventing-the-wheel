@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-TOOL = ROOT / "build-cleanup" / "rv32i_experiment"
+TOOL = Path.home() / "build/reinventing-the-wheel/release/rv32i_experiment"
 PERIODS = {"embedded": 4104, "desktop": 2858}
 ARRANGEMENTS = ["C-ID", "D-0", "D-ID"]
 PROGRAMS = {"calls": (16, 256), "sort": (64, 4), "stream": (1024, 4), "pointer-chase": (512, 4)}

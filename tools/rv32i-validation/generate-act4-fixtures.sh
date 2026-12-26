@@ -5,7 +5,7 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "${script_dir}/../.." && pwd)"
 config_source="${script_dir}/act4-config"
 lock_file="${script_dir}/act4.lock"
-requested_output="${1:-${repo_root}/build/rv32i-act4}"
+requested_output="${1:-${repo_root}/runs/rv32i-act4}"
 output_root="$(realpath -m -- "${requested_output}")"
 
 # The lock file is repository-owned and contains assignments only.
@@ -14,7 +14,6 @@ source "${lock_file}"
 
 case "${output_root}" in
     "/"|"${repo_root}"|"${repo_root}/tests"|"${repo_root}/tests/"*|\
-    "${repo_root}/visualizer"|"${repo_root}/visualizer/"*|\
     "${repo_root}/visualizer-v2"|"${repo_root}/visualizer-v2/"*)
         echo "Refusing unsafe ACT4 output directory: ${output_root}" >&2
         exit 2
@@ -132,4 +131,4 @@ fi
 echo "Generated ${elf_count} pinned ACT4 RV32I ELFs in ${elf_dir}"
 echo "Checksums: ${manifest}"
 echo "Validate one ELF with:"
-echo "  ${repo_root}/build/rv32i_validate_elf <elf> 0x3ffc0 100000 behavioral"
+echo "  ${HOME}/build/reinventing-the-wheel/release/rv32i_validate_elf <elf> 0x3ffc0 100000 behavioral"

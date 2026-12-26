@@ -19,7 +19,7 @@ BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8893/").rstrip("
 SCREENSHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 if SCREENSHOTS:
     SCREENSHOTS.mkdir(parents=True, exist_ok=True)
-EXPORTS = json.loads(Path(os.environ.get('CIRCUITSIM_EXAMPLE_ROWS', ROOT / "build-wasm/pages/simulator/example-rows.json")).read_text())["scenarios"]
+EXPORTS = json.loads(Path(os.environ.get('CIRCUITSIM_EXAMPLE_ROWS', Path.home() / "build/reinventing-the-wheel/wasm/pages/simulator/example-rows.json")).read_text())["scenarios"]
 SCENARIOS = {"half-adder": ("HalfAdder", 16), "full-adder": ("FullAdder", 64)}
 
 

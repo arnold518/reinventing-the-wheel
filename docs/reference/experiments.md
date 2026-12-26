@@ -1,0 +1,68 @@
+# Experiments
+
+An **experiment** is a question and a list of **cases**; a case is one run of
+one program with fixed arguments. `tools/experiments/run.py` runs them all and
+keeps every result in the same form. (The [reorganization
+record](../records/2026-12-26-repository-reorganization-plan.md) describes the
+wider plan, in which tests and visualizer scenarios become the same cases.)
+
+```sh
+python3 tools/experiments/run.py list                    # every experiment
+python3 tools/experiments/run.py list 6.6-matrix-unit    # its cases
+python3 tools/experiments/run.py run 6.6-matrix-unit     # a new run (or: all)
+python3 tools/experiments/run.py status
+python3 tools/experiments/run.py resume 6.6-matrix-unit  # what is left of the newest run
+python3 tools/experiments/run.py compare 6.6-matrix-unit # against the committed results
+python3 tools/experiments/run.py publish 6.6-matrix-unit # into experiments/
+```
+
+## Where things are
+
+| Place | Content | In Git |
+| --- | --- | --- |
+| `experiments/NAME/experiment.json` | The question, the page and the cases | yes |
+| `experiments/NAME/results.jsonl` | One record per case, from one complete run | yes |
+| `runs/NAME/DATE-REVISION/run.json` | Revision, changed files, program hashes, host, all cases | no |
+| `runs/NAME/DATE-REVISION/bin/` | Copies of the programs that were run | no |
+| `runs/NAME/DATE-REVISION/cases/CASE/` | `result.json` (the record) and `log.txt` | no |
+
+Programs come from the `release` build. Commit and build before starting a run,
+so that `revision` names the code that was measured.
+
+## The definition
+
+| Key | Meaning |
+| --- | --- |
+| `question`, `page`, `notes` | What is asked, and where the answer is published |
+| `sets` | Named lists of values for `for` |
+| `cases[].name` | The case name; `{field}` is replaced |
+| `cases[].program`, `args`, `env` | What runs. An argument that is one `{field}` holding a list adds all its items |
+| `cases[].for` | Every combination of these values makes a case. A value is a scalar, or an object giving several fields; a string names a set |
+| `cases[].fields` | Fields that are the same in the whole group |
+| `cases[].output` | `json` (default), `json-lines`, or `text` |
+| `cases[].expect` | Values the result must have, by path (`safe_clock.status`) |
+| `cases[].seconds`, `memory_mb` | Estimates for scheduling, not limits |
+| `drop` | Result keys too large to keep |
+
+## The record
+
+`experiment`, `case`, `fields`, `program`, `args`, `env`, `status` (`passed` or
+`failed`), `problems`, `result` (what the program reported), `revision`,
+`program_sha256`, `date` and `wall_seconds`.
+
+A case passes when its program exits with 0, prints the promised output and
+meets `expect`. The programs do the real checking: each run is compared with
+its instruction oracle, reference simulator or host result.
+
+- A record is written to a temporary file and renamed, so a stopped run never
+  looks finished. `resume` keeps finished cases and refuses changed programs; a
+  case that was stopped halfway starts again from its beginning.
+- Cases run in parallel, longest first, within `--jobs` and the free memory.
+  Simulated cycles do not depend on host load; host seconds do, so do not
+  publish them as a speed measurement.
+- `compare` ignores host times and memory use; every other value must be equal.
+- `publish` refuses a run with a missing or failed case.
+
+The old campaign tools (`tools/benchmarks/run.py`, `run-campaign.py`,
+`run-campaign3.py`, `tools/system/run-experiments.py`) still work until their
+programs are merged; new results should come from this runner.

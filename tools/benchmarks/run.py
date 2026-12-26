@@ -148,7 +148,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("domain", choices=("rv32i", "memory"))
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--build-dir", type=Path, default=ROOT / "build")
+    parser.add_argument("--build-dir", type=Path, default=Path.home() / "build/reinventing-the-wheel/release")
     parser.add_argument("--timeout", type=int,
                         help="Seconds per subprocess; default 300, or 7200 for compiled-middle")
     parser.add_argument("--preset", choices=("smoke", "program-regression",
@@ -164,7 +164,7 @@ def main():
     if args.compiled_dir is not None and (args.domain != "rv32i" or args.preset != "compiled-middle"):
         parser.error("--compiled-dir requires rv32i --preset compiled-middle")
     if args.compiled_dir is None:
-        args.compiled_dir = ROOT / "build/rv32i-embench-middle/artifacts"
+        args.compiled_dir = ROOT / "runs/rv32i-embench-middle/artifacts"
     if args.timeout < 1:
         parser.error("Timeout must be positive")
     if remainder and remainder[0] == "--":

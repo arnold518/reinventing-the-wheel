@@ -3,11 +3,10 @@
 !Makefile
 !*.*
 !extern/pybind11
-/build/
-/build-wasm/
-/build-benchmark-release/
+# Builds belong in ~/build/reinventing-the-wheel; raw run results in runs/.
+/build*/
+/runs/
 /site/
-/visualizer/__pycache__
 /visualizer-v2/__pycache__/
 /tests/**/__pycache__/
 /tools/__pycache__/
@@ -18,7 +17,3 @@
 # Generated artifacts are local, never source inputs.
 **/__pycache__/
 *.pyc
-/visualizer/circuit_backend*.so
-/build-cleanup/
-/build-wasm-cleanup/
-/build-accel/

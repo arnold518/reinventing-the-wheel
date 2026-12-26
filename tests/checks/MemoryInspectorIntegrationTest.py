@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-PROBE = str(Path(sys.argv.pop(1)).resolve()) if len(sys.argv) > 1 else str(ROOT / "build/tests/VisualizerSessionProbe")
+PROBE = str(Path(sys.argv.pop(1)).resolve()) if len(sys.argv) > 1 else str(Path.home() / "build/reinventing-the-wheel/release/tests/VisualizerSessionProbe")
 sys.path.append(str(ROOT / "visualizer-v2"))
 import circuit_backend as backend
 import server

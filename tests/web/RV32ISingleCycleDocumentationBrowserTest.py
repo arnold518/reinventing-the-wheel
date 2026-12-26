@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 base = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8893/").rstrip("/") + "/"
-exports = json.loads(Path(os.environ.get('CIRCUITSIM_EXAMPLE_ROWS', ROOT / "build-wasm/pages/simulator/example-rows.json")).read_text())["scenarios"]
+exports = json.loads(Path(os.environ.get('CIRCUITSIM_EXAMPLE_ROWS', Path.home() / "build/reinventing-the-wheel/wasm/pages/simulator/example-rows.json")).read_text())["scenarios"]
 scenarios = {}
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"),

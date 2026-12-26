@@ -41,7 +41,7 @@ The runner validates the executed architectural state with the instruction oracl
 Useful for predictor loop behavior; also includes arithmetic dependencies and outer-loop control. No call stack is involved.
 
 ```sh
-build/rv32i_experiment --core advanced --workload nested \
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --workload nested \
   --iterations 2  \
   --fidelity behavioral --period 4000 \
   --allocation-limit-mib 512 --max-cycles 4096

@@ -13,7 +13,7 @@ import server
 import memory_device_layout as geometry
 from palette import color_for_layout_type, DEFAULT_COMPONENT_COLOR
 
-PROBE = sys.argv.pop(1) if len(sys.argv) > 1 else str(ROOT / "build/tests/VisualizerSessionProbe")
+PROBE = sys.argv.pop(1) if len(sys.argv) > 1 else str(Path.home() / "build/reinventing-the-wheel/release/tests/VisualizerSessionProbe")
 
 
 class MemoryDeviceLayoutTest(unittest.TestCase):

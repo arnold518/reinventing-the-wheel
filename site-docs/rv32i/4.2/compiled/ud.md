@@ -14,7 +14,7 @@ Exercise a small integer LU-style decomposition/solve routine.
 | Pinned source | `src/ud/libud.c` |
 | Revision | Embench 1.0, commit `0466a18e4f6b47e19598d7c6ba72916d54b68f65` |
 | Build selection | `bash tools/rv32i-benchmarks/build-embench.sh ud` |
-| Resulting image | `build/rv32i-embench/artifacts/ud/ud.elf` |
+| Resulting image | `runs/rv32i-embench/artifacts/ud/ud.elf` |
 | Completion | Upstream verifier, main return, then committed tohost verdict |
 
 These are the upstream fixed inputs and repetition rules, not the native generator's size/iterations options. This page documents source behavior; a successful build or full current-core run is not claimed. See [port limitations](index.md#embench-source-catalogue).

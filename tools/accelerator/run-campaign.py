@@ -4,9 +4,9 @@
     python3 tools/accelerator/run-campaign.py run [--jobs 2] [--only NAME...]
     python3 tools/accelerator/run-campaign.py table
 
-`run` executes every configuration below with build-accel/accelerator_experiment
+`run` executes every configuration below with the release build of accelerator_experiment
 (skipping those with a result already) and writes one JSON file per run into
-build-accel/campaign/. Each run goes into its own memory-capped user scope.
+runs/accelerator-campaign/. Each run goes into its own memory-capped user scope.
 `table` checks every run's outputs against the references and prints the
 Markdown tables of site-docs/accelerator/6.6.md.
 """
@@ -19,8 +19,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TOOL = os.path.join(ROOT, "build-accel", "accelerator_experiment")
-OUT = os.path.join(ROOT, "build-accel", "campaign")
+TOOL = os.path.expanduser("~/build/reinventing-the-wheel/release/accelerator_experiment")
+OUT = os.path.join(ROOT, "runs", "accelerator-campaign")
 WORKLOADS = ("matmul", "mlp", "cnn")
 DRAM_RETENTION = 64_000_000_000
 

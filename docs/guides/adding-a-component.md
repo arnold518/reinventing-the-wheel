@@ -189,12 +189,12 @@ file with an incomplete one. Rebuild so the catalog compiles the new file,
 then verify it:
 
 ```sh
-cmake -S . -B build-cleanup -DCMAKE_BUILD_TYPE=Release -DCIRCUITSIM_DEPLOY_PYTHON=OFF
-cmake --build build-cleanup -j"$(nproc)"
-build-cleanup/part_delay_tables --write src/components/selection/ProvenPartDelays.generated.inc --clocked
-cmake --build build-cleanup -j"$(nproc)"
-build-cleanup/part_delay_tables --verify src/components/selection/ProvenPartDelays.generated.inc
-build-cleanup/part_delay_tables --coverage
+cmake --preset release
+cmake --build --preset release -j"$(nproc)"
+~/build/reinventing-the-wheel/release/part_delay_tables --write src/components/selection/ProvenPartDelays.generated.inc --clocked
+cmake --build --preset release -j"$(nproc)"
+~/build/reinventing-the-wheel/release/part_delay_tables --verify src/components/selection/ProvenPartDelays.generated.inc
+~/build/reinventing-the-wheel/release/part_delay_tables --coverage
 ```
 
 Inspect the generated diff and the coverage line for the new implementation.
@@ -219,8 +219,8 @@ Run a focused delay comparison for the contract without `--report`, which is
 diagnostic only:
 
 ```sh
-build-cleanup/tests/DelayRuleTest <contract-id>
-build-cleanup/tests/SettlingBoundTest --verbose <contract-id>
+~/build/reinventing-the-wheel/release/tests/DelayRuleTest <contract-id>
+~/build/reinventing-the-wheel/release/tests/SettlingBoundTest --verbose <contract-id>
 ```
 
 The full `PartDelayTablesCompleteTest` and `DelayRuleTest` are slower release
@@ -393,15 +393,14 @@ pattern and run its relevant documentation test if the chapter has one.
 
 ## 8. Verify the complete path
 
-Build in parallel. The default `build/` also holds experiment
-evidence, so use the isolated directory above. First run the new scenario,
+Build in parallel with the `release` preset, as above. First run the new scenario,
 catalog inventory and registry checks; then the relevant timing and system
 checks. For example:
 
 ```sh
-build-cleanup/tests/SimulationTestRunner <RegisteredTestName>
-ctest --test-dir build-cleanup -R 'BuiltinComponentCatalogInventoryTest|TestRegistryCoverageTest|VisualizerScenarioCatalogTest' --output-on-failure -j1
-ctest --test-dir build-cleanup -j"$(nproc)" --output-on-failure
+~/build/reinventing-the-wheel/release/tests/SimulationTestRunner <RegisteredTestName>
+ctest --preset release -R 'BuiltinComponentCatalogInventoryTest|TestRegistryCoverageTest|VisualizerScenarioCatalogTest' --output-on-failure -j1
+ctest --preset release -j"$(nproc)" --output-on-failure
 ```
 
 After a public page change, run a strict MkDocs build with current example

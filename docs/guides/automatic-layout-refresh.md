@@ -11,8 +11,8 @@ Run it after changing a component's internal structure, a profile, a floorplan
 or the placement algorithm:
 
 ```sh
-PYTHONPATH=build-cleanup:visualizer-v2 python3 tools/refresh-all-layouts.py --dry-run
-PYTHONPATH=build-cleanup:visualizer-v2 python3 tools/refresh-all-layouts.py
+PYTHONPATH=~/build/reinventing-the-wheel/release:visualizer-v2 python3 tools/refresh-all-layouts.py --dry-run
+PYTHONPATH=~/build/reinventing-the-wheel/release:visualizer-v2 python3 tools/refresh-all-layouts.py
 ```
 
 It builds the topology of every scenario in its own profile and in each fidelity
@@ -88,8 +88,8 @@ Signals that would then lie over one another get a track each beside the column
 `visualizer-v2/palette.json` is generated:
 
 ```sh
-PYTHONPATH=build-cleanup:visualizer-v2 python3 tools/assign-palette.py          # colour new families
-PYTHONPATH=build-cleanup:visualizer-v2 python3 tools/assign-palette.py --check
+PYTHONPATH=~/build/reinventing-the-wheel/release:visualizer-v2 python3 tools/assign-palette.py          # colour new families
+PYTHONPATH=~/build/reinventing-the-wheel/release:visualizer-v2 python3 tools/assign-palette.py --check
 ```
 
 `ROLES` in the tool gives every family a role, and the role its hue

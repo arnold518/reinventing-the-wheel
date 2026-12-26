@@ -45,7 +45,7 @@ window.run=async c=>{
 
 def main():
  p=argparse.ArgumentParser(description=__doc__)
- p.add_argument('--out',type=Path,default=ROOT/'build/playability-audit-2026-10-19')
+ p.add_argument('--out',type=Path,default=ROOT/'runs/playability-audit-2026-10-19')
  p.add_argument('--cases',nargs='+',required=True)
  p.add_argument('--memory',default='ff');p.add_argument('--topology',default='')
  p.add_argument('--fidelity',default='behavioral');p.add_argument('--repeats',type=int,default=3)

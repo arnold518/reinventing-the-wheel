@@ -6,19 +6,19 @@ memory runners execute request/response scenarios. Both emit benchmark result
 schema 1 records in `benchmark-runs.jsonl`.
 
 ```sh
-python3 tools/benchmarks/run.py rv32i --output build/experiments/programs \
+python3 tools/benchmarks/run.py rv32i --output runs/programs \
   --preset program-regression -- \
   --cores single,baseline,advanced --warmups 0 --repetitions 1
 
-python3 tools/benchmarks/run.py rv32i --output build/experiments/generated \
+python3 tools/benchmarks/run.py rv32i --output runs/generated \
   --preset generated-regression -- --iterations 8 --size 8
 
-python3 tools/benchmarks/run.py rv32i --output build/experiments/embench-crc32 -- \
-  --elf build/rv32i-embench/artifacts/crc32/crc32.elf \
+python3 tools/benchmarks/run.py rv32i --output runs/embench-crc32 -- \
+  --elf runs/rv32i-embench/artifacts/crc32/crc32.elf \
   --max-cycles 15000000 --max-events 1000000000 --timeout 3600 \
   --cores single,baseline,advanced --warmups 0 --repetitions 1 --reference-check
 
-python3 tools/benchmarks/run.py memory --output build/experiments/memory
+python3 tools/benchmarks/run.py memory --output runs/memory
 ```
 
 Every output directory is new and receives provenance plus `COMPLETE` only
@@ -33,10 +33,10 @@ their original inputs/verifiers, one complete kernel invocation and no warmup:
 
 ```sh
 python3 tools/rv32i-benchmarks/build-embench-multilib.py --profile middle \
-  --compiler build/toolchains/xpack-riscv-none-elf-gcc-12.4.0-2/bin/riscv-none-elf-gcc \
-  --output build/rv32i-embench-middle/artifacts
+  --compiler ~/build/reinventing-the-wheel/toolchains/xpack-riscv-none-elf-gcc-12.4.0-2/bin/riscv-none-elf-gcc \
+  --output runs/rv32i-embench-middle/artifacts
 python3 tools/benchmarks/run.py rv32i --preset compiled-middle \
-  --output build/experiments/middle-equivalence
+  --output runs/middle-equivalence
 ```
 
 It runs **three programs × three cores = nine structural/behavioral paired
@@ -57,8 +57,8 @@ To run the nine-case panel independently in the background:
 
 ```sh
 python3 tools/benchmarks/run-full-embench-background.py start --profile middle \
-  --artifacts build/rv32i-embench-middle/artifacts \
-  --output build/experiments/middle-equivalence
+  --artifacts runs/rv32i-embench-middle/artifacts \
+  --output runs/middle-equivalence
 ```
 
 This uses the same frozen-source, serial, failure-isolated launcher described
@@ -72,14 +72,14 @@ FF storage. The middle preset's cycle/event/timeout caps also apply here.
 
 Use the [multilib port](../rv32i-benchmarks/README.md#full-suite-multilib-port)
 to build all 19 workloads first. Build the small budget-planning helper with
-`cmake --build build --target rv32i_cycle_estimate -j1`.
+`cmake --build --preset release --target rv32i_cycle_estimate -j1`.
 
 ```sh
 python3 tools/benchmarks/run-full-embench-background.py start \
-  --output build/experiments/full-embench
+  --output runs/full-embench
 
 python3 tools/benchmarks/run-full-embench-background.py status \
-  --output build/experiments/full-embench
+  --output runs/full-embench
 ```
 
 The launcher returns immediately. The detached worker runs **19 workloads ×

@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 
 base=sys.argv[1].rstrip('/')+'/'
 query=os.environ.get('CIRCUITSIM_RECORDED_CIRCUIT_URL','?recording=../assets/system/long-games/sokoban-long/playlist.json')
-screens=Path(os.environ.get('CIRCUITSIM_BROWSER_SCREENSHOTS','build/recorded-circuit-browser'))
+screens=Path(os.environ.get('CIRCUITSIM_BROWSER_SCREENSHOTS','runs/recorded-circuit-browser'))
 screens.mkdir(parents=True,exist_ok=True)
 source=Path(os.environ.get('CIRCUITSIM_RECORDED_CIRCUIT_FILE',str(Path(__file__).resolve().parents[2]/'site-docs/assets/system/long-games/sokoban-long/playlist.json')))
 def load(path):

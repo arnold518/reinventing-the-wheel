@@ -2,10 +2,10 @@ INHERIT: mkdocs.yml
 
 # Keep the local development site at the port root. The production config
 # retains the GitHub Pages project path in its canonical site URL.
-site_url: http://127.0.0.1:8893/
+site_url: http://127.0.0.1:8880/
 
 extra:
-  preview_simulator_dir: build-wasm/pages/simulator
+  preview_simulator_dir: /home/arnold/build/reinventing-the-wheel/wasm/pages/simulator
 
 hooks:
   - tools/mkdocs_recordings.py
@@ -14,6 +14,3 @@ hooks:
   - tools/mkdocs_diagrams.py
   - tools/mkdocs_timing.py
   - tools/mkdocs_preview.py
-
-watch:
-  - build-wasm/pages/simulator

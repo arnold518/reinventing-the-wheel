@@ -4,8 +4,20 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPOSITORY_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-BUILD_DIR="${1:-$REPOSITORY_DIR/build-wasm}"
+BUILD_DIR="${1:-$HOME/build/reinventing-the-wheel/wasm}"
 SITE_DIR="$BUILD_DIR/site"
+
+# Use this host's Emscripten and documentation environment when they are not
+# already active.
+EMSDK_ENV="${EMSDK:-$HOME/.local/share/emsdk}/emsdk_env.sh"
+if ! command -v emcmake >/dev/null 2>&1 && [[ -f "$EMSDK_ENV" ]]; then
+    # shellcheck source=/dev/null
+    source "$EMSDK_ENV" >/dev/null 2>&1
+fi
+DOCS_VENV="$HOME/.venvs/reinventing-the-wheel"
+if ! python3 -m mkdocs --version >/dev/null 2>&1 && [[ -x "$DOCS_VENV/bin/mkdocs" ]]; then
+    PATH="$DOCS_VENV/bin:$PATH"
+fi
 
 if ! command -v emcmake >/dev/null 2>&1; then
     echo "emcmake was not found. Install and activate Emscripten first." >&2
@@ -17,12 +29,10 @@ if ! python3 -m mkdocs --version >/dev/null 2>&1; then
     exit 1
 fi
 
-emcmake cmake \
-    -S "$REPOSITORY_DIR" \
+cd "$REPOSITORY_DIR"
+emcmake cmake --preset wasm \
     -B "$BUILD_DIR" \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DCIRCUITSIM_WASM_LINK_OPTIMIZATION="${CIRCUITSIM_WASM_LINK_OPTIMIZATION:-3}" \
-    -DCIRCUITSIM_SPLIT_DELAY_TABLES=ON
+    -DCIRCUITSIM_WASM_LINK_OPTIMIZATION="${CIRCUITSIM_WASM_LINK_OPTIMIZATION:-3}"
 cmake --build "$BUILD_DIR" --target circuitsim_wasm --parallel "${CIRCUITSIM_BUILD_JOBS:-1}"
 
 # Refresh the full package even after an interrupted post-link packaging step,

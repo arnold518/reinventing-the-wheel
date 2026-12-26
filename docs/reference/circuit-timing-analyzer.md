@@ -121,8 +121,8 @@ supported memory geometries have entries; large memory depths use the
 documented estimate below.
 
 ```bash
-build-cleanup/part_delay_tables --write src/components/selection/ProvenPartDelays.generated.inc --clocked
-build-cleanup/part_delay_tables --verify src/components/selection/ProvenPartDelays.generated.inc
+~/build/reinventing-the-wheel/release/part_delay_tables --write src/components/selection/ProvenPartDelays.generated.inc --clocked
+~/build/reinventing-the-wheel/release/part_delay_tables --verify src/components/selection/ProvenPartDelays.generated.inc
 ```
 
 `--clocked` is required when replacing the complete generated file;
@@ -146,8 +146,8 @@ profile in `src/components/selection/ProvenStepDelays.<profile>.generated.inc`
 step's identity, then a tab-separated line per arc):
 
 ```bash
-build-cleanup/part_delay_tables --profile=unit --write-steps src/components/selection/ProvenStepDelays.generated.inc
-build-cleanup/part_delay_tables --profile=unit --verify-steps src/components/selection/ProvenStepDelays.generated.inc
+~/build/reinventing-the-wheel/release/part_delay_tables --profile=unit --write-steps src/components/selection/ProvenStepDelays.generated.inc
+~/build/reinventing-the-wheel/release/part_delay_tables --profile=unit --verify-steps src/components/selection/ProvenStepDelays.generated.inc
 ```
 
 Both build every float, tensor and GPU unit at Block, where each step is
@@ -649,9 +649,9 @@ Every report lists its premises.
   measured shares of the parts below them.
 
 ```bash
-build-cleanup/tests/DelayRuleTest --report rv32i.alu
-build-cleanup/tests/SettlingBoundTest --verbose --budget=500000 rv32i.alu
-build-cleanup/rv32i_experiment --core advanced --safe-clock
+~/build/reinventing-the-wheel/release/tests/DelayRuleTest --report rv32i.alu
+~/build/reinventing-the-wheel/release/tests/SettlingBoundTest --verbose --budget=500000 rv32i.alu
+~/build/reinventing-the-wheel/release/rv32i_experiment --core advanced --safe-clock
 ```
 
 ## What it found

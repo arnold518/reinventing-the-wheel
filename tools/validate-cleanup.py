@@ -13,9 +13,9 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-LOGS = ROOT / 'build/validation' / time.strftime('cleanup-%Y%m%d-%H%M%S')
-BUILD = ROOT / 'build-cleanup'
-WASM = ROOT / 'build-wasm-cleanup'
+LOGS = ROOT / 'runs/validation' / time.strftime('cleanup-%Y%m%d-%H%M%S')
+BUILD = Path.home() / 'build/reinventing-the-wheel/release'
+WASM = Path.home() / 'build/reinventing-the-wheel/wasm'
 env = dict(os.environ)
 env['PYTHONPATH'] = f'{BUILD}:{ROOT / "visualizer-v2"}'
 JOBS = str(os.cpu_count() or 1)
@@ -63,7 +63,7 @@ def native_and_wasm_checks():
     run('native-build', ['cmake', '--build', str(BUILD), '-j', JOBS])
     run('backend-import', ['/usr/bin/python3', '-c',
         'import circuit_backend; print(circuit_backend.__file__); '
-        'assert "/build-cleanup/" in circuit_backend.__file__; '
+        f'assert circuit_backend.__file__.startswith("{BUILD}"); '
         'assert not hasattr(circuit_backend,"Memory64Kx32"); '
         'assert not hasattr(circuit_backend,"create_memory_array")'])
     pattern = ('Memory|Register|Catalog|BuildProfile|TestRegistry|DocumentationExamples|'

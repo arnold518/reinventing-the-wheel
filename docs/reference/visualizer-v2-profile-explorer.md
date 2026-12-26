@@ -222,7 +222,7 @@ values it froze stay as edits. `VisualizerLayoutChangesTest` (Node) and
 Run the focused visualizer checks:
 
 ```bash
-ctest --test-dir build --output-on-failure \
+ctest --preset release --output-on-failure \
   -R 'VisualizerModuleBindingsTest|VisualizerProfileStoreTest'
 ```
 
