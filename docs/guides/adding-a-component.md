@@ -103,7 +103,7 @@ instantiations or owning source wired into the build as appropriate.
 ## 3. Register the contract and make a structural scenario
 
 Register the contract in
-`src/components/selection/BuiltinComponentCatalog.cpp`, or in its existing
+`src/catalog/BuiltinComponentCatalog.cpp`, or in its existing
 area-specific catalog (memory does this). Use `addStructural` for a fixed
 composite and `addPrimitive` only for a terminal primitive. A two-fidelity
 family uses `addSelectableFamily` where its parameters fit that helper;
@@ -111,7 +111,7 @@ parameterized families use explicit descriptors. A registered implementation
 needs truthful verification evidence. The catalog checks pin schemas on
 construction and rejects duplicate fidelities for one contract.
 
-Write one logical component scenario in `include/tests/` and `src/tests/`:
+Write one logical component scenario in `include/cases/` and `src/cases/`:
 
 - For a simple sequence of settled input/output rows, follow
   `TruthTableComponentTest` and its `TestRow` expectations.
@@ -129,7 +129,7 @@ exact transition time, setup, hold or intermediate pulse matters. The shared
 expectations, and compares their public output snapshots.
 
 A few recorded rows are not enough for a word-wide or multi-width part. Add a
-headless sweep with `FidelitySweep` (`include/tests/SettledSweep.hpp`) for
+headless sweep with `FidelitySweep` (`include/harness/SettledSweep.hpp`) for
 every supported width: directed boundary and carry/propagation patterns,
 seeded random vectors and single X/Z inputs, against an independent integer
 reference and between both forms. Check once that it can fail: introduce a
@@ -137,7 +137,7 @@ deliberate local fault that the recorded rows miss, confirm the sweep fails,
 then revert it. Keep the sweep out of the scenario that a site marker names,
 so the published table stays unchanged.
 
-Add its `entry<...>` in `src/tests/TestRegistry.cpp` and its name in the
+Add its `entry<...>` in `src/cases/TestRegistry.cpp` and its name in the
 matching `SIMULATION_TESTS` list in `tests/CMakeLists.txt`, in the same order.
 `TestRegistryCoverageTest` checks this CTest/registry pairing.
 `BuiltinComponentCatalogInventoryTest` requires one logical test owner per

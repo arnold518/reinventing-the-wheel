@@ -168,7 +168,7 @@ below, held, and taken above.
 
 [Interface](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/include/system/Bridge.hpp),
 [register state and compiled form](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/system/Bridge.cpp),
-[recorded transfer](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/SystemTests.cpp).
+[recorded transfer](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/cases/SystemTests.cpp).
 
 | Test | Coverage |
 | --- | --- |

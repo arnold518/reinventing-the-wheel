@@ -2,7 +2,7 @@
 #include "modules/composite/WordComponent.hpp"
 #include "modules/composite/ALUControlDecoder.hpp"
 #include "modules/rv32i/RV32IALU.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include <map>
 

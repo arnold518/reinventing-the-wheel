@@ -148,7 +148,7 @@ to the memory route.
 
 [Router parameters and catalog factories](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/system/Bus.cpp),
 [structural decode, request and return paths](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/device/DeviceBus.cpp),
-[scenarios and bus comparison](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/SystemTests.cpp).
+[scenarios and bus comparison](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/cases/SystemTests.cpp).
 
 | Test | Coverage |
 | --- | --- |

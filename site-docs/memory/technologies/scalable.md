@@ -198,4 +198,4 @@ The FF scenario starts with behavioral fidelity and can switch to the structural
 
 `NativeMemoryDeviceTest` supplies every displayed row. `MemoryEndpointIntegrationTest.py` compiles the exact FF example and checks its outputs against those rows. `NativeMemoryDeviceContractTest` compares behavioral and structural native devices, checks visible controllers with scalable storage for all five technologies, and exercises 256 MiB logical capacities under small resident budgets. Existing endpoint tests retain handshake/backpressure/reset coverage.
 
-Sources: `NativeMemoryDevice.hpp/.cpp`, `MemoryDeviceStorage.hpp`, the native device implementations, and `src/tests/MemoryEndpointTests.cpp`.
+Sources: `NativeMemoryDevice.hpp/.cpp`, `MemoryDeviceStorage.hpp`, the native device implementations, and `src/cases/MemoryEndpointTests.cpp`.

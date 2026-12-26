@@ -1,5 +1,5 @@
 #include "components/ComponentBuilder.tpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "components/capabilities/MemoryStateView.hpp"
 #include "simulator/SimulationTest.hpp"

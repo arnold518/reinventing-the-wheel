@@ -4,7 +4,7 @@
 #include "components/IOComponent.hpp"
 #include "components/capabilities/RegisterStateView.hpp"
 #include "components/capabilities/MemoryStateView.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "modules/memory/SRAM.hpp"
 #include "modules/memory/MemoryProtocol.hpp"
 #include "modules/memory/MemoryStorage.hpp"

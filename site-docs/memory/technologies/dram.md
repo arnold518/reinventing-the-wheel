@@ -116,7 +116,7 @@ The standalone `DRAMCellTest` opens this component as `MEMORY_ROOT`. This compon
 
 | Test | Coverage |
 | --- | --- |
-| [`DRAMCellTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`DRAMCellTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceTimingTest` | Retention, refresh before expiry, and loss after expiry through structural and compact devices |
 
 ## 3.3.3.2. `DRAMRow<C>`
@@ -191,7 +191,7 @@ The standalone `DRAMRowTest` opens this component as `MEMORY_ROOT`. Use the expl
 
 | Test | Coverage |
 | --- | --- |
-| [`DRAMRowTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`DRAMRowTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Structural/behavioral agreement at settled checkpoints, including mixed hierarchy selection |
 
 ## 3.3.3.3. `DRAMSenseColumn<R>`
@@ -290,7 +290,7 @@ The standalone `DRAMSenseColumnTest` opens this component as `MEMORY_ROOT`. This
 
 | Test | Coverage |
 | --- | --- |
-| [`DRAMSenseColumnTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`DRAMSenseColumnTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Integration in the new structural devices and comparison with their compact implementations |
 
 ## 3.3.3.4. `DRAMStorageBank<W>`
@@ -377,7 +377,7 @@ The standalone `DRAMStorageBankTest` opens this component as `MEMORY_ROOT`. Use 
 
 | Test | Coverage |
 | --- | --- |
-| [`DRAMStorageBankTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`DRAMStorageBankTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Structural/behavioral agreement at settled checkpoints, including mixed hierarchy selection |
 
 ## 3.3.3.5. `DRAMCommandControl<W>`
@@ -546,7 +546,7 @@ The standalone `DRAMCommandControlTest` opens this component as `MEMORY_ROOT`. E
 
 | Test | Coverage |
 | --- | --- |
-| [`DRAMCommandControlTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`DRAMCommandControlTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceTimingTest` | Intermediate BUSY and ROW_OPEN, and the command chains in the device |
 
 ## 3.3.3.6. `DRAM<W>`
@@ -693,7 +693,7 @@ The standalone `DRAMTest` opens this component as `MEMORY_ROOT`. Use the explore
 
 | Test | Coverage |
 | --- | --- |
-| [`DRAMTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`DRAMTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | W=8/16/32, K=1/2/4, mixed fidelity, a masked-write oracle, geometry rejection, and compact history/allocation |
 | `MemoryDeviceTimingTest` | Early BUSY, refresh preservation, expiry, and event-queue quiescence |
 | [`MemoryDeviceDocumentationTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/tests/MemoryDeviceDocumentationTest.py) | Compile the exact references; test cell/bank feedback, W=8/16/32 device behavior, refresh/expiry, busy rejection and simultaneous completion/command edges; replay native command/device binary-input prefixes |

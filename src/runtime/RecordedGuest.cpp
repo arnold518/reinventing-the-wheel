@@ -5,7 +5,7 @@
 #include "components/BasicComponent.hpp"
 #include "components/ComponentBuilder.tpp"
 #include "components/selection/StandardProfiles.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/BuildManifest.hpp"
 #include "rv32im/RV32IMInstruction.hpp"
 #include "simulator/SimulationTest.hpp"

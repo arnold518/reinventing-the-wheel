@@ -40,7 +40,7 @@
 #include "modules/gpu/GpuSm.hpp"
 #include "modules/gpu/GpuSubPartition.hpp"
 #include "runtime/GpuHost.hpp"
-#include "tests/GpuTests.hpp"
+#include "cases/GpuTests.hpp"
 
 #include "float_kernels.h"
 #include "images.h"

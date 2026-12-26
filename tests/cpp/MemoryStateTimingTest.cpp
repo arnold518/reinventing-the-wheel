@@ -2,7 +2,7 @@
 #include "../../src/analysis/MemoryTimingState.hpp"
 #include "components/ComponentBuilder.hpp"
 #include "components/ComponentBuilder.tpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "modules/rv32i/RV32IBuildProfiles.hpp"
 #include "components/StructuralNetBuilder.hpp"

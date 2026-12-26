@@ -138,7 +138,7 @@ class MemoryEndpointIntegrationTest(unittest.TestCase):
                 cpp.append('}')
             cpp.append('}')
             binary = Path(tmp) / "native-example"
-            library = Path(PROBE).resolve().parent.parent / "libSimulatorLib.a"
+            library = Path(PROBE).resolve().parent.parent / "libcircuit_core.a"
             subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-pedantic",
                             "-I", str(ROOT / "include"), "-x", "c++", "-", "-x", "none",
                             str(library), "-o", str(binary)],
@@ -255,7 +255,7 @@ class MemoryEndpointIntegrationTest(unittest.TestCase):
     def run_fixture(self, fixture, sections):
         snippets = re.findall(r"```cpp\n(.*?)\n```", "\n".join(SOURCES[s] for s in sections), re.S)
         harness = (ROOT / "tests/fixtures/memory" / fixture).read_text()
-        library = Path(PROBE).resolve().parent.parent / "libSimulatorLib.a"
+        library = Path(PROBE).resolve().parent.parent / "libcircuit_core.a"
         with tempfile.TemporaryDirectory(prefix="memory-doc-examples-") as tmp:
             binary = Path(tmp) / "example"
             subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-pedantic",

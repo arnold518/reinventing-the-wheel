@@ -137,7 +137,7 @@ interval can be shorter). Writing `BLINK` = 0 makes the pins steady again.
 
 [Panel circuit and compact composition](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/device/LedPanel.cpp),
 [register definitions](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/device/DeviceRegisters.cpp),
-[panel tests and scenario](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/SystemTests.cpp).
+[panel tests and scenario](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/cases/SystemTests.cpp).
 
 | Test | Coverage |
 | --- | --- |

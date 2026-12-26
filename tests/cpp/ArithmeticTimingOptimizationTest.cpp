@@ -5,7 +5,7 @@
 #include "modules/composite/Incrementer.hpp"
 #include "analysis/CircuitTimingAnalyzer.hpp"
 #include "components/TimingProfile.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/ComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "simulator/SimulationTest.hpp"

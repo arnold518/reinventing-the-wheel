@@ -249,4 +249,4 @@ These helpers are fixed structural implementations, not additional behavioral va
 
 ### Tests
 
-`RV32IDecodeControlUnitTest` checks circuit outputs in both fidelities; `RV32IDecoderTest` and `RV32IControlTest` exercise the semantic helpers. `RV32IBuildingBlocksDocumentationTest` compiles the reference above and compares its complete output set with the declared binary circuit rows and an additional encoding sweep. The structural source is `src/modules/rv32i/RV32IDecodeControlUnit.cpp`; recognition tests are in `src/tests/RV32IDecoderTests.cpp`.
+`RV32IDecodeControlUnitTest` checks circuit outputs in both fidelities; `RV32IDecoderTest` and `RV32IControlTest` exercise the semantic helpers. `RV32IBuildingBlocksDocumentationTest` compiles the reference above and compares its complete output set with the declared binary circuit rows and an additional encoding sweep. The structural source is `src/modules/rv32i/RV32IDecodeControlUnit.cpp`; recognition tests are in `src/cases/RV32IDecoderTests.cpp`.

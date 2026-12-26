@@ -1,5 +1,5 @@
 // Audit-only binding of the existing experiment runner. No viewer changes.
-#include "analysis/RV32IExperiment.hpp"
+#include "harness/RV32IExperiment.hpp"
 #include "components/BasicComponent.hpp"
 #include "components/TimingProfile.hpp"
 #include <emscripten/bind.h>

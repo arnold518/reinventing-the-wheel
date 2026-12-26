@@ -33,11 +33,11 @@
 #include "analysis/CircuitTimingAnalyzer.hpp"
 #include "components/BasicComponent.hpp"
 #include "components/TimingProfile.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "simulator/Simulator.hpp"
 #include "simulator/Event.hpp"
-#include "tests/AcceleratorTests.hpp"
+#include "cases/AcceleratorTests.hpp"
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -50,7 +50,7 @@
 #include "../accelerator/guest/float_kernels.h"
 #include "../accelerator/guest/model_float.h"
 #include "../accelerator/guest/images.h"
-#include "tests/SettledSweep.hpp"
+#include "harness/SettledSweep.hpp"
 
 namespace {
 using namespace circuit;

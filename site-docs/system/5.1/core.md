@@ -156,12 +156,12 @@ sequences, and [§ 5.6](../5.6.md) runs the games.
 ## Source and tests
 
 - [Interface](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/include/modules/rv32im/RV32IMCore.hpp), [structural extension and assembly](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/rv32im/RV32IMCore.cpp)
-- [Compact core and observations](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/rv32im/RV32IMCoreBehavioral.cpp), [functional tests](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/RV32IMPhase3Tests.cpp)
+- [Compact core and observations](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/rv32im/RV32IMCoreBehavioral.cpp), [functional tests](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/tests/cpp/suite/RV32IMPhase3Tests.cpp)
 
 | Test | Coverage |
 | --- | --- |
 | `RV32IMFiveStageCoreTest` | Programs on the structural and compact cores, identical protocol and retirement timing; every prediction mode |
 | `RV32IMCompiledProgramTest` | A compiled C program checked against the instruction oracle |
-| `RV32IMMachineCoreProgramTest` | The core as the machines build it (`multiplier=array`, `overlapped_fetch=1`): a compiled multiply/divide program (`tests/fixtures/rv32f/imuldiv.c`: a matrix product, 64-bit products, Euclid's algorithm, modular powers, division by constants, the division edge cases) and 8 random programs of 160 instructions (M operations, loads, stores, forward branches and jumps), with memory that refuses requests and answers after random waits; every commit against the instruction reference ([tests](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/RV32IMFTests.cpp)) |
+| `RV32IMMachineCoreProgramTest` | The core as the machines build it (`multiplier=array`, `overlapped_fetch=1`): a compiled multiply/divide program (`tests/fixtures/rv32f/imuldiv.c`: a matrix product, 64-bit products, Euclid's algorithm, modular powers, division by constants, the division edge cases) and 8 random programs of 160 instructions (M operations, loads, stores, forward branches and jumps), with memory that refuses requests and answers after random waits; every commit against the instruction reference ([tests](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/cases/RV32IMFTests.cpp)) |
 | `RV32IMTimingTest` | Certified clock periods in every timing profile |
 | Programs 23–27 | [Recorded programs](programs.md), every commit checked |

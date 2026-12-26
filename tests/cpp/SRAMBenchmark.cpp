@@ -1,4 +1,4 @@
-#include "tests/SRAMTests.hpp"
+#include "cases/SRAMTests.hpp"
 #include "benchmark/Benchmark.hpp"
 #include <algorithm>
 #include <chrono>

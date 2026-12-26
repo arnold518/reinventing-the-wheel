@@ -1,4 +1,4 @@
-#include "tests/MemoryEndpointTests.hpp"
+#include "cases/MemoryEndpointTests.hpp"
 #include "modules/memory/MemoryStorage.hpp"
 #include "benchmark/Benchmark.hpp"
 #include <algorithm>

@@ -15,7 +15,8 @@
 #include "basic/Wire.hpp"
 #include "components/IOComponent.hpp"
 #include "simulator/Simulator.hpp"
-#include "tests/TestRegistry.hpp"
+#include "cases/TestRegistry.hpp"
+#include "suite/Suite.hpp"
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -64,6 +65,7 @@ struct Circuit {
 }
 
 int main(int argc, char** argv) {
+    useTestSuite();
     if (argc != 3) {
         std::cerr << "Usage: CaseBaseline NAME OUTPUT.json\n";
         return 2;

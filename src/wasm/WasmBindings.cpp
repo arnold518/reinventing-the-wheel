@@ -2,7 +2,7 @@
 #include "runtime/RecordedGuestFixtures.hpp"
 #include "components/TimingProfile.hpp"
 #include "components/selection/FidelityPresets.hpp"
-#include "tests/GuestScenarioTests.hpp"
+#include "cases/GuestScenarioTests.hpp"
 
 #include <emscripten/bind.h>
 #include <emscripten/val.h>

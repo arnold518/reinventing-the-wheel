@@ -6,7 +6,7 @@
 #include "analysis/CircuitTimingAnalyzer.hpp"
 #include "components/ComponentBuilder.tpp"
 #include "components/selection/BuildContext.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/ProvenPartDelays.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "modules/memory/DigitalMemory.hpp"

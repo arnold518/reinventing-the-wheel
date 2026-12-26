@@ -65,6 +65,6 @@ A future cache can be measured through request traces and as an RV32I memory tar
 
 ## Source and tests
 
-Canonical interfaces: `include/benchmark/Benchmark.hpp`, `include/analysis/RV32IWorkloads.hpp`, and `include/analysis/RV32IExperiment.hpp`. Implementations: `src/benchmark/`, `src/analysis/RV32IWorkloads.cpp`, and `src/analysis/RV32IExperiment.cpp`.
+Canonical interfaces: `include/benchmark/Benchmark.hpp`, `include/workloads/RV32IWorkloads.hpp`, and `include/harness/RV32IExperiment.hpp`. Implementations: `src/benchmark/`, `src/workloads/RV32IWorkloads.cpp`, and `src/harness/RV32IExperiment.cpp`.
 
 [Schema/campaign tests](verification/infrastructure.md) validate serialization, catalogue identity, and both currently implemented campaign frontends.

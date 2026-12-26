@@ -1,9 +1,9 @@
 #include "Bindings.hpp"
 #include "components/selection/BuildProfile.hpp"
 #include "components/selection/FidelityPresets.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "simulator/SimulationTest.hpp"
-#include "tests/ComponentTestModel.hpp"
+#include "harness/ComponentTestModel.hpp"
 #include <algorithm>
 #include <pybind11/stl.h>
 

@@ -6,7 +6,7 @@ The float programs (fkernels, fsort, fconvert, fflags) are built for RV32IMF
 compiler forms fused multiply-adds; imuldiv is built for RV32IM. Each
 program's disassembly must contain the instructions it exists to exercise.
 Writes the ELFs, their disassembly, toolchain.txt and
-src/tests/RV32FProgramImages.generated.inc (the images for the tests and the
+src/cases/RV32FProgramImages.generated.inc (the images for the tests and the
 WebAssembly build, which has no file system).
 
     python3 tools/rv32f/build-programs.py [--compiler PATH]
@@ -65,7 +65,7 @@ def main():
         lines.extend('            ' + ','.join(str(b) for b in raw[i:i + 32]) + ',' for i in range(0, len(raw), 32))
         lines.append('        }},')
     lines += ['    };', '    return images;', '}']
-    (ROOT / 'src/tests/RV32FProgramImages.generated.inc').write_text('\n'.join(lines) + '\n')
+    (ROOT / 'src/cases/RV32FProgramImages.generated.inc').write_text('\n'.join(lines) + '\n')
 
 
 if __name__ == '__main__':

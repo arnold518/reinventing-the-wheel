@@ -243,7 +243,7 @@ Accepts address 12, demonstrates that backend pins remain live while the sequenc
 
 - [Interface: `MemoryProtocol.hpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/include/modules/memory/MemoryProtocol.hpp)
 - [Structural implementation: `MemoryController.cpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/memory/MemoryController.cpp)
-- [Tests: `MemoryEndpointTests.cpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryEndpointTests.cpp)
+- [Tests: `MemoryEndpointTests.cpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryEndpointTests.cpp)
 - [Executable C++ excerpt checks](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/tests/fixtures/memory/transaction-controller-examples.cpp), extracted and run by `MemoryEndpointIntegrationTest`
 
 | Test | Coverage |

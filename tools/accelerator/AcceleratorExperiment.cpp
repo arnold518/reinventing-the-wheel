@@ -12,7 +12,7 @@
 #include "analysis/CircuitTimingAnalyzer.hpp"
 #include "components/BasicComponent.hpp"
 #include "components/TimingProfile.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "modules/accelerator/MatrixParts.hpp"
 #include "modules/accelerator/MatrixUnit.hpp"

@@ -102,7 +102,7 @@ branch recovery.
 
 ## Source and verification
 
-[Program images, directed expectations and oracle-checked timelines](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/RV32IMProgramTests.cpp)
+[Program images, directed expectations and oracle-checked timelines](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/cases/RV32IMProgramTests.cpp)
 define these five tests. The M instruction result oracle is separate from
 the [gate-built arithmetic units](arithmetic.md). They check commits and
 final memory, not equal internal transient waveforms or game-device behavior.

@@ -13,7 +13,7 @@
 // part per run under a memory cap: a gate-level float unit can hold tens of
 // thousands of parts.
 #include "components/IOComponent.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include <fstream>
 #include <iostream>

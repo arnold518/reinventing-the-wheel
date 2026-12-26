@@ -1,7 +1,7 @@
-#include "tests/MemoryComponentTests.hpp"
+#include "cases/MemoryComponentTests.hpp"
 #include "modules/storage/Register.hpp"
 #include "components/Component.tpp"
-#include "tests/TestRegistry.hpp"
+#include "cases/TestRegistry.hpp"
 #include <functional>
 #include <iostream>
 

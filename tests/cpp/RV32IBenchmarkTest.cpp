@@ -1,4 +1,4 @@
-#include "analysis/RV32IBenchmarks.hpp"
+#include "workloads/RV32IBenchmarks.hpp"
 #include "rv32i/RV32IInstructionOracle.hpp"
 #include <algorithm>
 #include <iostream>

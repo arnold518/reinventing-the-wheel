@@ -3,7 +3,7 @@
 #include "components/ComponentBuilder.tpp"
 #include "components/selection/BuildContext.hpp"
 #include "components/selection/BuildManifest.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "modules/composite/ParallelPrefixAdder.hpp"
 #include "modules/rv32i/RV32IALU.hpp"
 #include "components/selection/ComponentCatalog.hpp"

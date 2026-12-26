@@ -10,19 +10,19 @@
 // The clock is the profile's certified core clock; `unit` uses 400 ticks
 // (a cache needs more than 200 there). Parts are built with the CPU
 // campaign's profile: compact banks, structural cache controllers.
-#include "analysis/RV32IExperiment.hpp"
+#include "harness/RV32IExperiment.hpp"
 #include "benchmark/Benchmark.hpp"
 #include "components/ComponentBuilder.tpp"
 #include "components/StructuralNetBuilder.hpp"
 #include "components/TimingProfile.hpp"
 #include "components/selection/BuildManifest.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "modules/memory/BehavioralMemoryEndpoint.hpp"
 #include "modules/memory/Cache.hpp"
 #include "simulator/Event.hpp"
 #include "simulator/SimulationTest.hpp"
-#include "tests/TestHelpers.hpp"
+#include "harness/TestHelpers.hpp"
 #include <chrono>
 #include <iostream>
 #include <optional>

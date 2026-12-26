@@ -3,7 +3,7 @@
 #include "../../src/modules/memory/MemoryEndpointEngine.hpp"
 #include "../../src/modules/rv32i/RV32IZeroWaitMemoryPort.hpp"
 #include "components/ComponentBuilder.tpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "modules/rv32i/RV32IBuildProfiles.hpp"
 #include "modules/rv32i/RV32IMemorySystem.hpp"

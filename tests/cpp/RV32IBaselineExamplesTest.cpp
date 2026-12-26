@@ -1,6 +1,6 @@
 #include "../../site-docs/rv32i/4.5/examples.hpp"
-#include "tests/TestRegistry.hpp"
-#include "tests/ComponentTestModel.hpp"
+#include "cases/TestRegistry.hpp"
+#include "harness/ComponentTestModel.hpp"
 #include <iostream>
 #include <map>
 #include <stdexcept>

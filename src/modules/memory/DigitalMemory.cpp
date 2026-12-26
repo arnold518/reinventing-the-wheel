@@ -1,7 +1,7 @@
 #include "modules/memory/DigitalMemory.hpp"
 #include "simulator/StateArchive.hpp"
 #include "modules/memory/MemoryPeripheralWiring.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "modules/utility/BitAdapter.hpp"
 #include <algorithm>
 #include <charconv>

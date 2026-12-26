@@ -1,7 +1,7 @@
 #include "components/BasicComponent.hpp"
-#include "analysis/RV32IExperiment.hpp"
+#include "harness/RV32IExperiment.hpp"
 #include "analysis/ExperimentClock.hpp"
-#include "analysis/RV32IWorkloads.hpp"
+#include "workloads/RV32IWorkloads.hpp"
 #include <charconv>
 #include <iomanip>
 #include <iostream>

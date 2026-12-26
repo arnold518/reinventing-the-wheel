@@ -117,8 +117,8 @@ attempts=2
 Save the example as `rv32i-reference-example.cpp`. From the repository root, after configuring the native build:
 
 ```sh
-cmake --build --preset release --target SimulatorLib
-c++ -std=c++20 -Iinclude rv32i-reference-example.cpp ~/build/reinventing-the-wheel/release/libSimulatorLib.a -o ~/build/reinventing-the-wheel/release/rv32i-reference-example
+cmake --build --preset release --target circuit_core
+c++ -std=c++20 -Iinclude rv32i-reference-example.cpp ~/build/reinventing-the-wheel/release/libcircuit_core.a -o ~/build/reinventing-the-wheel/release/rv32i-reference-example
 ~/build/reinventing-the-wheel/release/rv32i-reference-example
 ```
 

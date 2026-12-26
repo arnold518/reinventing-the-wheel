@@ -5,7 +5,7 @@
 #include "components/IOComponent.hpp"
 #include <cstdio>
 #include "components/ComponentBuilder.tpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/BuildProfile.hpp"
 #include "components/selection/FidelityPresets.hpp"
 #include "rv32i/RV32IElfImage.hpp"

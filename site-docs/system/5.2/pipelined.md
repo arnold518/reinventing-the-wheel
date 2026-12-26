@@ -99,7 +99,7 @@ Pipelined options in the [router](https://github.com/arnold518/reinventing-the-w
 the [two-port arbiter](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/memory/TwoPortMemoryArbiter.cpp),
 the [memory subsystem](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/system/MemorySubsystem.cpp)
 and the [core's fetch requester](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/rv32i/RV32IMemoryRequest.cpp);
-[tests](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/AcceleratorMachineTests.cpp)
+[tests](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/cases/AcceleratorMachineTests.cpp)
 (in the file of the accelerator machine, where the option was first built).
 
 | Test | Coverage |

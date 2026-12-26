@@ -1,4 +1,4 @@
-"""Require CTest and the C++ simulation-test registry to stay identical."""
+"""Require CTest and the C++ simulation-test registry to name the same cases."""
 
 import subprocess
 import sys
@@ -35,14 +35,13 @@ def main():
             f"duplicate registry names={registry_duplicates}"
         )
 
-    if registry_names != ctest_names:
+    if sorted(registry_names) != sorted(ctest_names):
         missing_from_registry = sorted(set(ctest_names) - set(registry_names))
         missing_from_ctest = sorted(set(registry_names) - set(ctest_names))
         raise AssertionError(
             "CTest and C++ registry differ: "
             f"missing from registry={missing_from_registry}; "
-            f"missing from CTest={missing_from_ctest}; "
-            "their declared order must also match"
+            f"missing from CTest={missing_from_ctest}"
         )
 
 

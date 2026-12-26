@@ -1,5 +1,5 @@
 #include "benchmark/Benchmark.hpp"
-#include "analysis/RV32IWorkloads.hpp"
+#include "workloads/RV32IWorkloads.hpp"
 
 #include <iostream>
 #include <set>

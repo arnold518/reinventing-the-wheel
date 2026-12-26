@@ -10,7 +10,7 @@
 
 **Boundary:** metadata validation does not execute every catalogue entry or establish CPU correctness.
 
-**Source:** `tests/cpp/BenchmarkModelTest.cpp`; production `include/benchmark/Benchmark.hpp`, `src/benchmark/Benchmark.cpp`, `src/analysis/RV32IWorkloads.cpp`.
+**Source:** `tests/cpp/BenchmarkModelTest.cpp`; production `include/benchmark/Benchmark.hpp`, `src/benchmark/Benchmark.cpp`, `src/workloads/RV32IWorkloads.cpp`.
 
 ## BenchmarkCampaignCLITest
 

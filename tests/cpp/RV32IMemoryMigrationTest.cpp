@@ -7,9 +7,9 @@
 #include "components/StructuralNetBuilder.hpp"
 #include "modules/rv32i/RV32ISingleCycleCore.hpp"
 #include "modules/rv32i/RV32IFiveStageCore.hpp"
-#include "tests/RV32IProgramRoot.hpp"
+#include "harness/RV32IProgramRoot.hpp"
 #include "simulator/SimulationTest.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "components/selection/BuildManifest.hpp"
 #include <iostream>

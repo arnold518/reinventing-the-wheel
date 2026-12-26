@@ -168,7 +168,7 @@ The standalone `SRAMCellTest` opens this component as `SRAM_ROOT`. Use the explo
 
 | Test | Coverage |
 | --- | --- |
-| [`SRAMCellTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/SRAMTests.cpp) | The complete standalone sequence shown above |
+| [`SRAMCellTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/SRAMTests.cpp) | The complete standalone sequence shown above |
 | `SRAMClockedTest`, `SRAMClockedSubarrayTest` | The clocked macro, small and split into subarrays, against its compact form |
 | `SRAMContractTest` | Structural/behavioral equivalence; device and bank widths 8/16/32, multiple geometries and byte masks, mixed bank selection, and invalid configuration rejection |
 
@@ -246,7 +246,7 @@ The standalone `SRAMRowTest` opens this component as `SRAM_ROOT`. Use the explor
 
 | Test | Coverage |
 | --- | --- |
-| [`SRAMRowTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/SRAMTests.cpp) | The complete standalone sequence shown above |
+| [`SRAMRowTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/SRAMTests.cpp) | The complete standalone sequence shown above |
 | `SRAMClockedTest`, `SRAMClockedSubarrayTest` | The clocked macro, small and split into subarrays, against its compact form |
 | `SRAMContractTest` | Structural/behavioral equivalence; device and bank widths 8/16/32, multiple geometries and byte masks, mixed bank selection, and invalid configuration rejection |
 
@@ -351,7 +351,7 @@ The standalone `SRAMBitlinePairTest` opens this component as `SRAM_ROOT`.
 
 | Test | Coverage |
 | --- | --- |
-| [`SRAMBitlinePairTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/SRAMTests.cpp) | The complete standalone sequence shown above |
+| [`SRAMBitlinePairTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/SRAMTests.cpp) | The complete standalone sequence shown above |
 
 ## 3.3.2.4. `SRAMStorageBank<W>`
 
@@ -437,7 +437,7 @@ The standalone `SRAMStorageBankTest` opens this component as `SRAM_ROOT`. Use th
 
 | Test | Coverage |
 | --- | --- |
-| [`SRAMStorageBankTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/SRAMTests.cpp) | The complete standalone sequence shown above |
+| [`SRAMStorageBankTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/SRAMTests.cpp) | The complete standalone sequence shown above |
 | `SRAMClockedTest`, `SRAMClockedSubarrayTest` | The clocked macro, small and split into subarrays, against its compact form |
 | `SRAMContractTest` | Structural/behavioral equivalence; device and bank widths 8/16/32, multiple geometries and byte masks, mixed bank selection, and invalid configuration rejection |
 
@@ -509,7 +509,7 @@ The standalone `SRAMRowDecoderTest` opens this component as `SRAM_ROOT`.
 
 | Test | Coverage |
 | --- | --- |
-| [`SRAMRowDecoderTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/SRAMTests.cpp) | The complete standalone sequence shown above |
+| [`SRAMRowDecoderTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/SRAMTests.cpp) | The complete standalone sequence shown above |
 
 ## 3.3.2.6. `SRAMPrecharge`
 
@@ -574,7 +574,7 @@ The standalone `SRAMPrechargeTest` opens this component as `SRAM_ROOT`.
 
 | Test | Coverage |
 | --- | --- |
-| [`SRAMPrechargeTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/SRAMTests.cpp) | The complete standalone sequence shown above |
+| [`SRAMPrechargeTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/SRAMTests.cpp) | The complete standalone sequence shown above |
 
 ## 3.3.2.7. `SRAMWriteDriver`
 
@@ -641,7 +641,7 @@ The standalone `SRAMWriteDriverTest` opens this component as `SRAM_ROOT`.
 
 | Test | Coverage |
 | --- | --- |
-| [`SRAMWriteDriverTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/SRAMTests.cpp) | The complete standalone sequence shown above |
+| [`SRAMWriteDriverTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/SRAMTests.cpp) | The complete standalone sequence shown above |
 
 ## 3.3.2.8. `SRAMSenseAmplifier`
 
@@ -708,7 +708,7 @@ The standalone `SRAMSenseAmplifierTest` opens this component as `SRAM_ROOT`.
 
 | Test | Coverage |
 | --- | --- |
-| [`SRAMSenseAmplifierTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/SRAMTests.cpp) | The complete standalone sequence shown above |
+| [`SRAMSenseAmplifierTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/SRAMTests.cpp) | The complete standalone sequence shown above |
 
 ## 3.3.2.9. `SRAMColumnSelector<W>`
 
@@ -797,7 +797,7 @@ The standalone `SRAMColumnSelectorTest` opens this component as `SRAM_ROOT`.
 
 | Test | Coverage |
 | --- | --- |
-| [`SRAMColumnSelectorTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/SRAMTests.cpp) | The complete standalone sequence shown above |
+| [`SRAMColumnSelectorTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/SRAMTests.cpp) | The complete standalone sequence shown above |
 
 ## 3.3.2.10. `SRAMAccessControl<W>`
 
@@ -912,7 +912,7 @@ The standalone `SRAMAccessControlTest` opens this component as `SRAM_ROOT`. Expa
 
 | Test | Coverage |
 | --- | --- |
-| [`SRAMAccessControlTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/SRAMTests.cpp) | The complete standalone sequence shown above |
+| [`SRAMAccessControlTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/SRAMTests.cpp) | The complete standalone sequence shown above |
 | `SRAMTimingTest` | Interrupted writes and reads, superseded addresses, and a quiet event queue afterwards |
 
 ## 3.3.2.11. `SRAMOutputBuffer<W>`
@@ -980,7 +980,7 @@ The standalone `SRAMOutputBufferTest` opens this component as `SRAM_ROOT`.
 
 | Test | Coverage |
 | --- | --- |
-| [`SRAMOutputBufferTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/SRAMTests.cpp) | The complete standalone sequence shown above |
+| [`SRAMOutputBufferTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/SRAMTests.cpp) | The complete standalone sequence shown above |
 
 ## 3.3.2.12. `SRAM<W>`
 
@@ -1116,7 +1116,7 @@ The standalone `SRAMTest` opens this component as `SRAM_ROOT`. Use the explorer 
 
 | Test | Coverage |
 | --- | --- |
-| [`SRAMTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/SRAMTests.cpp) | The complete standalone sequence shown above |
+| [`SRAMTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/SRAMTests.cpp) | The complete standalone sequence shown above |
 | `SRAMClockedTest`, `SRAMClockedSubarrayTest` | The clocked macro, small and split into subarrays, against its compact form |
 | `SRAMContractTest` | Structural/behavioral equivalence; device and bank widths 8/16/32, multiple geometries and byte masks, mixed bank selection, and invalid configuration rejection |
 | `SRAMTimingTest` | Interrupted writes and reads, superseded addresses, and a quiet event queue afterwards |

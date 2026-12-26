@@ -106,7 +106,7 @@ The standalone `NORFlashCellTest` opens this component as `MEMORY_ROOT`. This co
 
 | Test | Coverage |
 | --- | --- |
-| [`NORFlashCellTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`NORFlashCellTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Integration in the new structural devices and comparison with their compact implementations |
 
 ## 3.3.5.2. `NORFlashRow<C>`
@@ -180,7 +180,7 @@ The standalone `NORFlashRowTest` opens this component as `MEMORY_ROOT`. Use the 
 
 | Test | Coverage |
 | --- | --- |
-| [`NORFlashRowTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`NORFlashRowTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Structural/behavioral agreement at settled checkpoints, including mixed hierarchy selection |
 
 ## 3.3.5.3. `NORFlashStorageBank<W>`
@@ -266,7 +266,7 @@ The standalone `NORFlashStorageBankTest` opens this component as `MEMORY_ROOT`. 
 
 | Test | Coverage |
 | --- | --- |
-| [`NORFlashStorageBankTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`NORFlashStorageBankTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Structural/behavioral agreement at settled checkpoints, including mixed hierarchy selection |
 
 ## 3.3.5.4. `NORFlashCommandControl<W>`
@@ -394,7 +394,7 @@ The standalone `NORFlashCommandControlTest` opens this component as `MEMORY_ROOT
 
 | Test | Coverage |
 | --- | --- |
-| [`NORFlashCommandControlTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`NORFlashCommandControlTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceTimingTest` | Intermediate BUSY, busy-command rejection, and latched program payload in both complete-device fidelities |
 
 ## 3.3.5.5. `NORFlash<W>`
@@ -533,7 +533,7 @@ The standalone `NORFlashTest` opens this component as `MEMORY_ROOT`. Use the exp
 
 | Test | Coverage |
 | --- | --- |
-| [`NORFlashTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`NORFlashTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Width/geometry and mixed-fidelity checks, seeded byte-mask/program oracle, readonly history, allocation limits |
 | `MemoryDeviceTimingTest` | Early BUSY, in-flight command rejection, latched data, and finite event queues |
 | [`MemoryDeviceDocumentationTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/tests/MemoryDeviceDocumentationTest.py) | Compile the exact references; test W=8/16/32, masks, WREN/WRDI, delayed program/erase, block isolation, conflicts and completion edges; replay native command/device binary-input prefixes |

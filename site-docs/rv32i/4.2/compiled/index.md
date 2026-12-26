@@ -99,7 +99,7 @@ Multiplication, 64-bit arithmetic, and floating point in these C sources execute
 ## Source and tests
 
 - `src/rv32i/RV32IElfImage.cpp`: loader restrictions.
-- `src/analysis/RV32IWorkloads.cpp`, `RV32IExperiment.cpp`: preparation and committed-verdict completion.
+- `src/workloads/RV32IWorkloads.cpp`, `RV32IExperiment.cpp`: preparation and committed-verdict completion.
 - `tools/rv32i-benchmarks/embench.lock`, `build-embench.sh`, `embench/`: provenance and port.
 - [Verification reference](../verification/workloads.md): image rejection, smoke execution, and shared-runner tests.
 - `docs/archive/rv32i-external-benchmark-report.md`: historical CRC32 evidence on an older core revision, not a fresh result.

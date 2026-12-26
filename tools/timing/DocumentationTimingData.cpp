@@ -28,12 +28,12 @@
 #include "components/StructuralNetBuilder.hpp"
 #include "components/TimingProfile.hpp"
 #include "components/selection/BuildManifest.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "modules/memory/MemoryProtocol.hpp"
 #include "modules/rv32i/RV32IMemorySystem.hpp"
 #include "simulator/SimulationTest.hpp"
-#include "tests/TestHelpers.hpp"
+#include "harness/TestHelpers.hpp"
 #include <fstream>
 #include <iostream>
 #include <map>

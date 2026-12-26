@@ -26,7 +26,7 @@
 #include "components/BasicComponent.hpp"
 #include "components/TimingProfile.hpp"
 #include "../../src/components/GateListPartBehavioral.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/FidelityPresets.hpp"
 #include "components/selection/ComponentCatalog.hpp"
 #include "components/selection/GateListCompact.hpp"

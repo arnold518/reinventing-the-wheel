@@ -1,6 +1,6 @@
 #include "analysis/CircuitTimingAnalyzer.hpp"
 #include "components/TimingProfile.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "components/IOComponent.hpp"
 #include <iostream>

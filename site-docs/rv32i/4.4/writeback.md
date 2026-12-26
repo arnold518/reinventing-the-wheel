@@ -74,4 +74,4 @@ The four selections use distinct ALU/load/link patterns so a swapped source cann
 
 ### Tests
 
-`RV32ISingleCycleWritebackStageTest` covers every selector in both implementations. The integration test checks load, ALU, and JALR link writes without updating registers early. `RV32ISingleCycleDocumentationTest.py` compiles/replays this example. Source: `RV32ISingleCycleStages.cpp` and `RV32ISingleCycleStagesBehavioral.cpp`; scenarios: `src/tests/RV32ISingleCycleStageTests.cpp`.
+`RV32ISingleCycleWritebackStageTest` covers every selector in both implementations. The integration test checks load, ALU, and JALR link writes without updating registers early. `RV32ISingleCycleDocumentationTest.py` compiles/replays this example. Source: `RV32ISingleCycleStages.cpp` and `RV32ISingleCycleStagesBehavioral.cpp`; scenarios: `src/cases/RV32ISingleCycleStageTests.cpp`.

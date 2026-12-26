@@ -199,7 +199,7 @@ Standalone FF controller with an externally driven `MEM_READ_DATA=0xA5`, first r
 - [Public interface: `MemoryController.hpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/include/modules/memory/MemoryController.hpp)
 - [Structural wiring: `MemoryController.cpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/memory/MemoryController.cpp)
 - [Sequencers as gates: `MemorySequencers.cpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/memory/MemorySequencers.cpp)
-- `MemoryControllerTest`, `MemoryEndpointContractTest`, and `MemoryEndpointTimingTest` in [MemoryEndpointTests.cpp](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryEndpointTests.cpp).
+- `MemoryControllerTest`, `MemoryEndpointContractTest`, and `MemoryEndpointTimingTest` in [MemoryEndpointTests.cpp](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryEndpointTests.cpp).
 - `MemoryEndpointIntegrationTest` compiles the request check above and compares it with the production check over every operation, alignment and range case for all five technologies.
 
 ## 3.5.2. `MemoryEndpoint<T,W>`
@@ -389,7 +389,7 @@ Programs `0x81` and `0x3C` into separate blocks, demonstrates that programming o
 
 - [Assembly and native wiring: `MemoryController.cpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/memory/MemoryController.cpp)
 - [Catalog: `MemoryEndpointCatalog.cpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/memory/MemoryEndpointCatalog.cpp)
-- [All endpoint scenarios and contracts: `MemoryEndpointTests.cpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryEndpointTests.cpp)
+- [All endpoint scenarios and contracts: `MemoryEndpointTests.cpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryEndpointTests.cpp)
 
 `MemoryEndpointContractTest` compares all five technology endpoints at widths 8/16/32. `MemoryEndpointTimingTest` checks held responses, interface reset without storage clearing, reset during flash programming, refresh under backpressure, and retention loss after stopping the clock. `FFAlwaysReadyControllerTest` checks the narrower, unbuffered FF response contract. RV32I integration is checked separately by `RV32IMemoryMigrationTest`: all three cores use this common port. The strict single-cycle core and baseline pipeline require zero-wait FF endpoints and use the always-ready response path; the advanced pipeline retains the buffered endpoint for backpressure. Neither integration nor these endpoint tests imply cache/coherence support.
 
@@ -584,7 +584,7 @@ memory's responses are driven by the scenario.
 
 - [Public interface: `TwoPortMemoryArbiter.hpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/include/modules/memory/TwoPortMemoryArbiter.hpp)
 - [Structural wiring and catalog: `TwoPortMemoryArbiter.cpp`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/modules/memory/TwoPortMemoryArbiter.cpp)
-- `MemoryArbiterTest` in [MemoryEndpointTests.cpp](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryEndpointTests.cpp) records the example above in every timing profile.
-- [`TwoPortMemoryArbiterTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/TwoPortMemoryArbiterTests.cpp) checks widths 8, 16 and 32 and bursts of 1, 2 and 4 words.
+- `MemoryArbiterTest` in [MemoryEndpointTests.cpp](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryEndpointTests.cpp) records the example above in every timing profile.
+- [`TwoPortMemoryArbiterTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/tests/cpp/suite/TwoPortMemoryArbiterTests.cpp) checks widths 8, 16 and 32 and bursts of 1, 2 and 4 words.
 - `MemoryEndpointIntegrationTest` runs every checkpoint of the example through the C++ reference above.
 - `RV32ITopologyTest` runs a program through the arbiter in every shared-memory arrangement of [§ 4.7](../rv32i/memory-systems.md).

@@ -195,7 +195,7 @@ memory's fetch port) and `CPU_D_ROUTER` (six routes).
 
 [Bus description and interface](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/include/system/Bus.hpp),
 [router/arbiter assembly](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/system/Bus.cpp),
-[verification](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/SystemTests.cpp).
+[verification](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/cases/SystemTests.cpp).
 
 | Test | Coverage |
 | --- | --- |

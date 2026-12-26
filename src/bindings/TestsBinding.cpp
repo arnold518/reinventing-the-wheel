@@ -1,14 +1,14 @@
 #include "Bindings.hpp"
 
 #include "simulator/SimulationTest.hpp"
-#include "tests/TestRegistry.hpp"
-#include "tests/ComponentTestModel.hpp"
-#include "tests/RV32IProgramRoot.hpp"
+#include "cases/TestRegistry.hpp"
+#include "harness/ComponentTestModel.hpp"
+#include "harness/RV32IProgramRoot.hpp"
 #include "modules/rv32i/RV32ISingleCycleCore.hpp"
 #include "modules/rv32i/RV32IFiveStageCore.hpp"
 #include "modules/rv32i/RV32IBaselinePipeline.hpp"
 #include "components/selection/BuildContext.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "components/selection/FidelityPresets.hpp"
 #include <pybind11/stl.h>

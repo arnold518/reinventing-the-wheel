@@ -3,7 +3,7 @@
 #include "visualizer/DeviceInspector.hpp"
 #include "components/Component.hpp"
 #include "components/IOComponent.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include <algorithm>
 #include "simulator/Simulator.hpp"

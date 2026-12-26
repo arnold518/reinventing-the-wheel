@@ -1,4 +1,5 @@
-#include "tests/TestRegistry.hpp"
+#include "cases/TestRegistry.hpp"
+#include "suite/Suite.hpp"
 #include <iostream>
 #include <memory>
 #include <string>
@@ -14,6 +15,7 @@ void printUsage(const char* executable_name) {
 }
 
 int main(int argc, char** argv) {
+    useTestSuite();
     if (argc != 2) {
         printUsage(argv[0]);
         return 2;

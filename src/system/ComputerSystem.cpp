@@ -7,7 +7,7 @@
 #include "modules/device/DeviceConfiguration.hpp"
 #include "components/ComponentBuilder.tpp"
 #include "components/StructuralNetBuilder.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/ComponentCatalog.hpp"
 #include <set>
 #include <stdexcept>

@@ -62,4 +62,4 @@ Here 4000 is an explicit conservative **scheduling** period for a small function
 
 ## Source and tests
 
-`src/analysis/RV32IBenchmarks.cpp` implements the 12 kernels and independent expected results. `src/analysis/RV32IWorkloads.cpp` owns the three legacy loops and shared preparation. [Workload validation](../verification/workloads.md) documents host-result, CLI, campaign, and corner-case tests.
+`src/workloads/RV32IBenchmarks.cpp` implements the 12 kernels and independent expected results. `src/workloads/RV32IWorkloads.cpp` owns the three legacy loops and shared preparation. [Workload validation](../verification/workloads.md) documents host-result, CLI, campaign, and corner-case tests.

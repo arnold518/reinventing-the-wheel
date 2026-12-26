@@ -172,7 +172,7 @@ is a write to the read-only `WIDTH` setting.
 [Parameters and bounds](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/include/modules/device/DeviceConfiguration.hpp),
 [display and memory wiring](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/device/DeviceDisplay.cpp),
 [register definitions](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/device/DeviceRegisters.cpp),
-[verification](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/RV32IMPhase3Tests.cpp).
+[verification](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/tests/cpp/suite/RV32IMPhase3Tests.cpp).
 
 | Test | Coverage |
 | --- | --- |

@@ -15,11 +15,11 @@
 // requires equal outputs after every cycle.
 // Prints one JSON object. Run one probe at a time under a memory cap.
 #include "components/IOComponent.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/FidelityPresets.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "simulator/Simulator.hpp"
-#include "tests/AcceleratorTests.hpp"
+#include "cases/AcceleratorTests.hpp"
 #include <chrono>
 #include <fstream>
 #include <iostream>

@@ -82,7 +82,7 @@ The standalone `ROMCellTest` opens this component as `MEMORY_ROOT`. Use the expl
 
 | Test | Coverage |
 | --- | --- |
-| [`ROMCellTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`ROMCellTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Structural/behavioral agreement at settled checkpoints, including mixed hierarchy selection; also `value=0` |
 
 ## 3.3.4.2. `ROMRow<C>`
@@ -148,7 +148,7 @@ The standalone `ROMRowTest` opens this component as `MEMORY_ROOT`. Use the explo
 
 | Test | Coverage |
 | --- | --- |
-| [`ROMRowTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`ROMRowTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Structural/behavioral agreement at settled checkpoints, including mixed hierarchy selection; also the contents `0000`, `1111`, `0110` and `1001` |
 
 ## 3.3.4.3. `ROMStorageBank<W>`
@@ -226,7 +226,7 @@ The standalone `ROMStorageBankTest` opens this component as `MEMORY_ROOT`. Use t
 
 | Test | Coverage |
 | --- | --- |
-| [`ROMStorageBankTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`ROMStorageBankTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Structural/behavioral agreement at settled checkpoints, including mixed hierarchy selection |
 
 ## 3.3.4.4. `ROMAddressControl`
@@ -323,7 +323,7 @@ The standalone `ROMAddressControlTest` opens this component as `MEMORY_ROOT`. Ex
 
 | Test | Coverage |
 | --- | --- |
-| [`ROMAddressControlTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`ROMAddressControlTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Integration in the new structural devices and comparison with their compact implementations |
 
 ## 3.3.4.5. `ROM<W>`
@@ -423,6 +423,6 @@ The standalone `ROMTest` opens this component as `MEMORY_ROOT`. Use the explorer
 
 | Test | Coverage |
 | --- | --- |
-| [`ROMTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`ROMTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | W=8/16/32, K=1/2/4, image packing/zero tail, mixed fidelity, immutable debug interface, invalid configurations, and compact allocation |
 | [`MemoryDeviceDocumentationTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/tests/MemoryDeviceDocumentationTest.py) | Compile the exact references; test row conflicts, address/output controls, 8/16/32-bit image reads, little-endian packing, zero-filled tails and invalid addresses |

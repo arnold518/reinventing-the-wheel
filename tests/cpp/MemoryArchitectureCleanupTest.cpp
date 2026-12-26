@@ -1,10 +1,11 @@
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "modules/memory/NativeMemoryDevice.hpp"
 #include "modules/memory/MemoryStorage.hpp"
 #include "rv32i/RV32IInstructionOracle.hpp"
 #include "rv32i/RV32IProgram.hpp"
-#include "tests/TestRegistry.hpp"
+#include "cases/TestRegistry.hpp"
+#include "suite/Suite.hpp"
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
@@ -19,6 +20,7 @@ template<class F> void rejects(F f) {
 }
 
 int main() {
+    useTestSuite();
     try {
         const auto& catalog = circuit::builtinComponentCatalog();
         for (const auto* id : {"rv32i.memory.64k-x32", "memory.word-array.4x32", "memory.word-array.32x32",

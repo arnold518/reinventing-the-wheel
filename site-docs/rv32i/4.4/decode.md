@@ -110,4 +110,4 @@ The scenario reuses every decoder vector, then checks register setup without byp
 
 ### Tests
 
-`RV32ISingleCycleDecodeStageTest` compares both implementations, including every forwarded control. `RV32ISingleCycleStageIntegrationTest` exercises overlapping source/destination registers and unchanged registers during memory waits. Native/WASM parity checks also inspect register history. `RV32ISingleCycleDocumentationTest.py` verifies this table and replays the exact example. Source: `RV32ISingleCycleStages.cpp` and `RV32ISingleCycleStagesBehavioral.cpp`; scenarios: `src/tests/RV32ISingleCycleStageTests.cpp`.
+`RV32ISingleCycleDecodeStageTest` compares both implementations, including every forwarded control. `RV32ISingleCycleStageIntegrationTest` exercises overlapping source/destination registers and unchanged registers during memory waits. Native/WASM parity checks also inspect register history. `RV32ISingleCycleDocumentationTest.py` verifies this table and replays the exact example. Source: `RV32ISingleCycleStages.cpp` and `RV32ISingleCycleStagesBehavioral.cpp`; scenarios: `src/cases/RV32ISingleCycleStageTests.cpp`.

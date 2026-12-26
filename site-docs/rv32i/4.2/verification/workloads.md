@@ -16,7 +16,7 @@ The reference-documentation test checks 40 instruction encoding rows, all 128×8
 
 The native fixed fixture supplies explicit expected final values. The general experiment runner additionally/independently uses its shared instruction-oracle path; it does not transplant every fixture assertion into the common run record. The program pages retain embedded single-cycle recordings, whose checkpoint times are not benchmark clock measurements.
 
-**Sources:** `src/tests/RV32IInstructionOracleTests.cpp`, `src/tests/RV32IInstructionLockstepTests.cpp`, `src/tests/RV32ISingleCycleTests.cpp`, `include/tests/RV32IProgramCases.hpp`, `tests/checks/RV32IReferenceDocumentationTest.py`.
+**Sources:** `tests/cpp/suite/RV32IInstructionOracleTests.cpp`, `src/harness/RV32IInstructionLockstep.cpp`, `src/cases/RV32ISingleCycleTests.cpp`, `include/workloads/RV32IProgramCases.hpp`, `tests/checks/RV32IReferenceDocumentationTest.py`.
 
 ## RV32IBenchmarkTest
 
@@ -49,9 +49,9 @@ The region checks compare seven whole iterations with four training plus three m
 
 ## ELF loading and external verdict
 
-**RV32IElfLoaderTest:** synthetic valid/malformed ELF images check header, segment, BSS, entry and memory limits. Invalid format/ranges must fail before execution. Source: `src/tests/RV32IElfTests.cpp`.
+**RV32IElfLoaderTest:** synthetic valid/malformed ELF images check header, segment, BSS, entry and memory limits. Invalid format/ranges must fail before execution. Source: `tests/cpp/suite/RV32IElfTests.cpp`.
 
-**RV32IExternalValidationSmokeTest:** the checked-in [assembly smoke image](../compiled/smoke.md) exercises external loading and self-checking execution, using the existing core/fidelity combinations in its fixture. Its pass/fail result comes from the image rather than a prefilled oracle answer. Source: `src/tests/RV32IExternalValidationTests.cpp`.
+**RV32IExternalValidationSmokeTest:** the checked-in [assembly smoke image](../compiled/smoke.md) exercises external loading and self-checking execution, using the existing core/fidelity combinations in its fixture. Its pass/fail result comes from the image rather than a prefilled oracle answer. Source: `tests/cpp/suite/RV32IExternalValidationTests.cpp`.
 
 **Compiled C:** the separate [compiled fixture](../compiled/compiled-equivalence.md) is checked completely by RV32IDifferentialTest, including ELF checksum and both profiles on each core.
 

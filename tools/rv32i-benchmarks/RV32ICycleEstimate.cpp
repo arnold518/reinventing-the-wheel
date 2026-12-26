@@ -1,4 +1,4 @@
-#include "analysis/RV32IWorkloads.hpp"
+#include "workloads/RV32IWorkloads.hpp"
 #include "rv32i/RV32IInstructionOracle.hpp"
 #include <algorithm>
 #include <array>

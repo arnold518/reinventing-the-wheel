@@ -136,7 +136,7 @@ No compact form of its own: a latch is the loop of gates that stores the bit. Th
 
 | Test | Coverage |
 | --- | --- |
-| [`SRLatchTest` / `srLatchSpec()`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/CorePrimitiveTests.cpp) | Eight checkpoints: reset, hold, set, invalid inputs, explicit recovery, and high-impedance input propagation |
+| [`SRLatchTest` / `srLatchSpec()`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/CorePrimitiveTests.cpp) | Eight checkpoints: reset, hold, set, invalid inputs, explicit recovery, and high-impedance input propagation |
 
 ## 3.3.1.2. `GatedDLatch`
 
@@ -239,7 +239,7 @@ No compact form of its own, for the same reason as the SR latch.
 
 | Test | Coverage |
 | --- | --- |
-| [`GatedDLatchTest` / `gatedDLatchSpec()`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/CorePrimitiveTests.cpp) | 12 checkpoints: reset, disabled retention, enabled data changes, re-enable, and unknown/high-impedance data with reset recovery |
+| [`GatedDLatchTest` / `gatedDLatchSpec()`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/CorePrimitiveTests.cpp) | 12 checkpoints: reset, disabled retention, enabled data changes, re-enable, and unknown/high-impedance data with reset recovery |
 
 ## 3.3.1.3. `DFlipFlop`
 
@@ -341,7 +341,7 @@ No compact form of its own: its timing is measured on these gates ([§ 1.2](../.
 
 | Test | Coverage |
 | --- | --- |
-| [`DFlipFlopTest` / `dFlipFlopSpec()`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/CorePrimitiveTests.cpp) | 14 checkpoints: reset, input preparation, rising-edge capture, high-level and falling-edge retention, and `X`/`Z` capture with reset recovery |
+| [`DFlipFlopTest` / `dFlipFlopSpec()`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/CorePrimitiveTests.cpp) | 14 checkpoints: reset, input preparation, rising-edge capture, high-level and falling-edge retention, and `X`/`Z` capture with reset recovery |
 
 ## 3.3.1.4. `FlipFlopCell`
 
@@ -452,7 +452,7 @@ Each evaluation gives reset priority. With reset low, a known `CLK = 0 → 1` tr
 
 | Test | Coverage |
 | --- | --- |
-| [`FlipFlopCellTest` / `flipFlopCellSpec()`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryComponentTests.cpp) | 13 checkpoints run against structural and behavioral implementations: reset, enabled capture, disabled retention, no high-level capture, and selected `X`/`Z` cases |
+| [`FlipFlopCellTest` / `flipFlopCellSpec()`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryComponentTests.cpp) | 13 checkpoints run against structural and behavioral implementations: reset, enabled capture, disabled retention, no high-level capture, and selected `X`/`Z` cases |
 
 ## 3.3.1.5. `FFWord<W>`
 
@@ -566,8 +566,8 @@ The embedded word is **16 bits**, so its four masks are `00`, `01`, `10`, and `1
 
 | Test | Coverage |
 | --- | --- |
-| [`FFWordTest` / `wordSpec()`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/FFMemoryTests.cpp) | 30 checkpoints for a 16-bit word, covering all four byte masks, hold behavior, and reset |
-| [`FFWordContractTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/FFMemoryTests.cpp) | All masks at widths 8/16/32; structural and behavioral words; structural words containing behavioral cells; unknown startup and captured unknown data |
+| [`FFWordTest` / `wordSpec()`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/FFMemoryTests.cpp) | 30 checkpoints for a 16-bit word, covering all four byte masks, hold behavior, and reset |
+| [`FFWordContractTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/FFMemoryTests.cpp) | All masks at widths 8/16/32; structural and behavioral words; structural words containing behavioral cells; unknown startup and captured unknown data |
 
 ## 3.3.1.6. `FFStorageBank<W>`
 
@@ -676,9 +676,9 @@ Each selection/mask pair has four checkpoints: `setup` prepares inputs with a lo
 
 | Test | Coverage |
 | --- | --- |
-| [`FFStorageBankTest` / `bankSpec()`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/FFMemoryTests.cpp) | 134 standalone checkpoints for three 16-bit words, all word-enable combinations and byte masks, retention, and reset |
-| [`FFStorageBankContractTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/FFMemoryTests.cpp) | Widths 8/16/32 and depths 1/3/7; independent and simultaneous writes; all byte masks; structural/behavioral and mixed-word/cell equivalence; selected unknown cases; depth bounds and exact parameterized pin validation |
-| [`FFMemoryFidelityTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/FFMemoryTests.cpp) | Bank-level behavioral selection inside structural devices, alongside word/cell/device selections |
+| [`FFStorageBankTest` / `bankSpec()`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/FFMemoryTests.cpp) | 134 standalone checkpoints for three 16-bit words, all word-enable combinations and byte masks, retention, and reset |
+| [`FFStorageBankContractTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/FFMemoryTests.cpp) | Widths 8/16/32 and depths 1/3/7; independent and simultaneous writes; all byte masks; structural/behavioral and mixed-word/cell equivalence; selected unknown cases; depth bounds and exact parameterized pin validation |
+| [`FFMemoryFidelityTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/FFMemoryTests.cpp) | Bank-level behavioral selection inside structural devices, alongside word/cell/device selections |
 | [`DocumentationExamplesTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/tests/DocumentationExamplesTest.py) | Compiles the binary bank example, replays every standalone bank row, and also checks internal bank signals in the complete memory scenario |
 
 ## 3.3.1.7. `FFMemory<W>`
@@ -830,9 +830,9 @@ Inspect the four root blocks, then open `STORAGE` to see the bank structure desc
 
 | Test | Coverage |
 | --- | --- |
-| [`FFMemoryTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/FFMemoryTests.cpp) | The 52 device checkpoints shown above, run against structural and behavioral implementations |
-| [`FFMemoryContractTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/FFMemoryTests.cpp) | Widths 8/16/32 and depths 1/2/3/4/7/8/16/32/33; masking, addressing, rejected writes, configuration limits, reset, behavioral history/loading, and representative equivalence |
-| [`FFMemoryFidelityTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/FFMemoryTests.cpp) | Fully structural, behavioral-cell, behavioral-word, and behavioral-device selections; mixed exact-path overrides; large compact devices |
+| [`FFMemoryTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/FFMemoryTests.cpp) | The 52 device checkpoints shown above, run against structural and behavioral implementations |
+| [`FFMemoryContractTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/FFMemoryTests.cpp) | Widths 8/16/32 and depths 1/2/3/4/7/8/16/32/33; masking, addressing, rejected writes, configuration limits, reset, behavioral history/loading, and representative equivalence |
+| [`FFMemoryFidelityTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/FFMemoryTests.cpp) | Fully structural, behavioral-cell, behavioral-word, and behavioral-device selections; mixed exact-path overrides; large compact devices |
 | [`FFMemoryBindingsTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/tests/FFMemoryBindingsTest.py) | Factory/inspector interfaces and unchanged structural output-transition fixtures |
 
 This completes the FF storage device. SRAM, DRAM, and flash require their own storage/device behavior; their future implementations need not share the FF cell or word interface.

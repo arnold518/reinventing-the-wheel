@@ -10,7 +10,7 @@
 #include "components/GateListPartBehavioral.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "components/selection/BuildManifest.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/capabilities/BehavioralComposition.hpp"
 
 namespace circuit::device::detail {

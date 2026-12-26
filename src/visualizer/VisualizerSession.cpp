@@ -1,5 +1,5 @@
 #include "visualizer/VisualizerSession.hpp"
-#include "tests/GuestScenarioTests.hpp"
+#include "cases/GuestScenarioTests.hpp"
 #include "components/selection/FidelityPresets.hpp"
 #include "visualizer/MemoryInspector.hpp"
 #include "visualizer/DeviceInspector.hpp"
@@ -20,8 +20,8 @@
 #include "rv32im/RV32IMInstruction.hpp"
 #include "simulator/SimulationTest.hpp"
 #include "simulator/Simulator.hpp"
-#include "tests/TestRegistry.hpp"
-#include "tests/ComponentTestModel.hpp"
+#include "cases/TestRegistry.hpp"
+#include "harness/ComponentTestModel.hpp"
 
 #include <algorithm>
 #include <atomic>

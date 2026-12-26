@@ -97,7 +97,7 @@ The standalone `MatrixRowDecoderTest` opens this component as `MEMORY_ROOT`.
 
 | Test | Coverage |
 | --- | --- |
-| [`MatrixRowDecoderTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`MatrixRowDecoderTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Integration in the new structural devices and comparison with their compact implementations |
 
 ## 3.2.2. `MatrixColumnMux<W,K>`
@@ -170,7 +170,7 @@ The standalone `MatrixColumnMuxTest` opens this component as `MEMORY_ROOT`.
 
 | Test | Coverage |
 | --- | --- |
-| [`MatrixColumnMuxTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`MatrixColumnMuxTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Integration in the new structural devices and comparison with their compact implementations |
 
 ## 3.2.3. `MatrixWriteDistributor<W,K>`
@@ -244,7 +244,7 @@ The standalone `MatrixWriteDistributorTest` opens this component as `MEMORY_ROOT
 
 | Test | Coverage |
 | --- | --- |
-| [`MatrixWriteDistributorTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`MatrixWriteDistributorTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Integration in the new structural devices and comparison with their compact implementations |
 
 ## 3.2.4. `StaticReadColumn<R>`
@@ -320,7 +320,7 @@ The standalone `StaticReadColumnTest` opens this component as `MEMORY_ROOT`.
 
 | Test | Coverage |
 | --- | --- |
-| [`StaticReadColumnTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`StaticReadColumnTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Integration in the new structural devices and comparison with their compact implementations |
 
 ## 3.2.5. `MemoryOutputBuffer<W>`
@@ -388,7 +388,7 @@ The standalone `MemoryOutputBufferTest` opens this component as `MEMORY_ROOT`.
 
 | Test | Coverage |
 | --- | --- |
-| [`MemoryOutputBufferTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/tests/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
+| [`MemoryOutputBufferTest`](https://github.com/arnold518/reinventing-the-wheel/blob/github-pages/src/cases/MemoryDeviceTests.cpp) | The complete standalone sequence shown above |
 | `MemoryDeviceContractTest` | Integration in the new structural devices and comparison with their compact implementations |
 
 ## 3.2.6. Timing and control parts

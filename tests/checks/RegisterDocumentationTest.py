@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 compiler = sys.argv[1] if len(sys.argv) > 1 else "c++"
-library = sys.argv[2] if len(sys.argv) > 2 else str(Path.home() / "build/reinventing-the-wheel/release/libSimulatorLib.a")
+library = sys.argv[2] if len(sys.argv) > 2 else str(Path.home() / "build/reinventing-the-wheel/release/libcircuit_core.a")
 source = (ROOT / "site-docs/rv32i/4.3/register.md").read_text()
 assert source.startswith("# § 4.3.1. `Register<W>`\n")
 assert "**1, 2, 3, 4, 5, 8, 16, and 32 bits**" in source

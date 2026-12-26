@@ -8,13 +8,13 @@ for a new component are in [adding a component](adding-a-component.md).
 ## Find the existing coverage
 
 Start with the component's contract ID and source. Search
-`src/tests/TestRegistry.cpp` for its logical test, then read that test's
-`ComponentTestSpec` and `ActionScenario` in `src/tests/`. The same registry
+`src/cases/TestRegistry.cpp` for its logical test, then read that test's
+`ComponentTestSpec` and `ActionScenario` in `src/cases/`. The same registry
 serves CTest, `create_test_by_name` in Python, and WebAssembly. The matching
 name must appear in `tests/CMakeLists.txt` under `SIMULATION_TESTS`.
 
 ```sh
-rg -n 'MyContract|MyTest' src/tests include/tests tests/CMakeLists.txt
+rg -n 'MyContract|MyTest' src/cases include/cases tests/cpp/suite tests/CMakeLists.txt
 ~/build/reinventing-the-wheel/release/tests/SimulationTestRunner --list
 ```
 
@@ -112,7 +112,7 @@ regenerating. There are three kinds:
 | `<game>-short` | 32 × 24 | One or two presses at fixed cycles | The game scenarios `Game*ScenarioTest` |
 | `<game>-long` | 64 × 48 | A computer player's batches, one after each frame | `LongGameplayProbe` and the long-game campaign |
 
-`GuestScenarioTest` (`src/tests/GuestScenarioTests.cpp`) builds
+`GuestScenarioTest` (`src/cases/GuestScenarioTests.cpp`) builds
 `system.computer` with the scenario's build profile, loads the fixture and
 calls `runRecordedGuestOn` with wire history on: the same checked runner as
 the batch probe, so every instruction, data access, device read, frame and
@@ -280,7 +280,7 @@ The array multiplier and the array M unit belong to § 5.1.1:
 `ArrayMultiplierTest`, `ArrayMulDivUnitTest` and their two scenario tests
 carry the CTest label `rv32im`, and their scenarios are in the **RV32IM
 multiply and divide** menu group. Their code and registry entries stay in
-`src/tests/AcceleratorTests.cpp`, where they were first built, and are in
+`src/cases/AcceleratorTests.cpp`, where they were first built, and are in
 the same headless set.
 
 The four checks above `PipelinedBusTest` are in the registry's headless set:
@@ -341,8 +341,8 @@ ctest --preset release -L '^float$' -j1 --output-on-failure
 The compiled programs are rebuilt with `python3 tools/rv32f/build-programs.py`
 (the pinned xPack GCC 12.4.0 under `~/build/reinventing-the-wheel/toolchains`); it checks that each
 program contains the instructions it exists for and regenerates
-`src/tests/RV32FProgramImages.generated.inc`. The test harness
-(`src/tests/RV32IMFTests.cpp`) runs any program on any core configuration
+`src/cases/RV32FProgramImages.generated.inc`. The test harness
+(`src/cases/RV32IMFTests.cpp`) runs any program on any core configuration
 with memory that refuses requests and answers after random waits; a
 `fast_fetch` program instead gets an instruction memory that accepts the
 next fetch in the cycle an answer is taken (two in flight), which the
@@ -478,7 +478,7 @@ fixture can be rebuilt with
 `python3 tools/rv32im/build-smoke.py --compiler /path/to/riscv-none-elf-gcc`.
 Its compiler flags and artifacts are independent of the RV32I program path.
 The phase 3 sweep checks are headless; `*ScenarioTest` aliases in
-`src/tests/RV32IMPhase3Scenarios.cpp` retain smaller viewer examples and share
+`src/cases/RV32IMPhase3Scenarios.cpp` retain smaller viewer examples and share
 the same logical owners. See the [computer system reference](../reference/computer-system.md).
 `RV32IMDeviceWasmParityTest` compares all 26 recorded component examples of
 § 5 (the array multiplier and array M unit of § 5.1.1 included) with the
@@ -669,7 +669,7 @@ under a memory cap like other heavy tests. After changing a structural
 circuit, regenerate its entry with `documentation_part_facts --write`.
 
 Headless sweep tests use `circuit::test::SettledSweep` and `FidelitySweep`
-(`include/tests/SettledSweep.hpp`). `FidelitySweep` builds the strict
+(`include/harness/SettledSweep.hpp`). `FidelitySweep` builds the strict
 gate-level form and, when the family has one, the behavioral form; every
 vector runs on both and their outputs must match exactly. Expected values come
 from an independent integer reference in the test, never from production value

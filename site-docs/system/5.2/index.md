@@ -203,7 +203,7 @@ new request changes its address while waiting. `REQUEST_CHANGED` and
 
 Source: [port definition](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/include/modules/memory/MemoryProtocol.hpp),
 [checker circuit](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/system/BusPortChecker.cpp),
-[directed checker cases](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/SystemTests.cpp).
+[directed checker cases](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/cases/SystemTests.cpp).
 
 ### Tests
 

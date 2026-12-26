@@ -27,7 +27,10 @@ elseif(CIRCUITSIM_BUILD_TESTS)
 endif()
 
 # --- Source File Definitions ---
-set(CORE_LOGIC_SOURCES
+# Three layers, each using only those before it (tests/checks/LayerTest.py):
+# the simulator and its components; the cases (workloads, drivers, scenarios,
+# the visualizer session); and checks that only test programs link.
+set(CORE_SOURCES
     src/benchmark/Benchmark.cpp
     src/analysis/SafeClockTiming.cpp
     src/analysis/CircuitTimingAnalyzer.cpp
@@ -37,9 +40,6 @@ set(CORE_LOGIC_SOURCES
     src/analysis/TimingEngine.cpp
     src/analysis/TimingCircuit.cpp
     src/analysis/MemoryTimingState.cpp
-    src/analysis/RV32IExperiment.cpp
-    src/analysis/RV32IBenchmarks.cpp
-    src/analysis/RV32IWorkloads.cpp
     src/basic/Pin.cpp
     src/basic/Wire.cpp
     src/components/Component.cpp
@@ -60,7 +60,7 @@ set(CORE_LOGIC_SOURCES
     src/components/selection/ProvenPartDelaysEmbedded.cpp
     src/components/selection/ProvenPartDelaysDesktop.cpp
     src/components/selection/ProvenStepDelays.cpp
-    src/components/selection/BuiltinComponentCatalog.cpp
+    src/catalog/BuiltinComponentCatalog.cpp
     src/modules/basic/Gate.cpp
     src/modules/basic/Mux.cpp
     src/modules/basic/WordGate.cpp
@@ -89,13 +89,6 @@ set(CORE_LOGIC_SOURCES
     src/modules/memory/ROM.cpp
     src/modules/memory/NORFlash.cpp
     src/modules/memory/SRAMCatalog.cpp
-    src/tests/SRAMTests.cpp
-    src/tests/MemoryDeviceTests.cpp
-    src/tests/MemoryHelperTests.cpp
-    src/tests/MemoryEndpointTests.cpp
-    src/tests/TwoPortMemoryArbiterTests.cpp
-    src/tests/CacheTests.cpp
-    src/tests/FFMemoryTests.cpp
     src/modules/storage/RegisterBehavioral.cpp
     src/modules/memory/FlipFlopCell.cpp
     src/modules/storage/ClockedStateBit.cpp
@@ -178,9 +171,6 @@ set(CORE_LOGIC_SOURCES
     src/modules/gpu/GpuMemoryController.cpp
     src/modules/gpu/GpuCommandProcessor.cpp
     src/modules/gpu/GpuDevice.cpp
-    src/tests/GpuTests.cpp
-    src/tests/GpuMemoryTests.cpp
-    src/tests/GpuDeviceTests.cpp
     src/gpu/GpuIsa.cpp
     src/gpu/GpuAssembler.cpp
     src/gpu/GpuLaneValue.cpp
@@ -201,13 +191,6 @@ set(CORE_LOGIC_SOURCES
     src/modules/device/DeviceBus.cpp
     src/modules/device/DeviceState.cpp
     src/modules/device/DeviceDisplay.cpp
-    src/tests/WordALUTests.cpp
-    src/tests/SettledSweep.cpp
-    src/tests/ArithmeticSweepTests.cpp
-    src/tests/PipelineControlSweepTests.cpp
-    src/tests/WordGateTests.cpp
-    src/tests/CompactFormEquivalenceTests.cpp
-    src/tests/SystemTests.cpp
     src/system/Json.cpp
     src/system/SystemDescription.cpp
     src/modules/device/RegisterFrontEnd.cpp
@@ -219,23 +202,7 @@ set(CORE_LOGIC_SOURCES
     src/system/MemorySubsystem.cpp
     src/system/ComputerSystem.cpp
     src/system/GuestHeader.cpp
-    src/tests/RV32IMPhase3Tests.cpp
-    src/tests/AcceleratorTests.cpp
-    src/tests/AcceleratorDeviceTests.cpp
-    src/tests/AcceleratorWorkloads.cpp
-    src/tests/AcceleratorMachineTests.cpp
-    src/tests/FloatTests.cpp
-    src/tests/RV32IMFTests.cpp
-    src/tests/RV32IMPhase3Scenarios.cpp
-    src/tests/RV32IMProgramTests.cpp
-    src/tests/SimulationTimeTests.cpp
-    src/tests/RV32IMRecordedTests.cpp
-    src/tests/GuestScenarioTests.cpp
-    src/runtime/RecordedGuest.cpp
     src/components/selection/FidelityPresets.cpp
-    src/runtime/RecordedGuestFixtures.cpp
-    src/runtime/AcceleratorGuest.cpp
-    src/runtime/GpuHost.cpp
     src/rv32i/RV32IDecoder.cpp
     src/rv32i/RV32IControl.cpp
     src/rv32i/RV32IElfImage.cpp
@@ -245,37 +212,82 @@ set(CORE_LOGIC_SOURCES
     src/simulator/Event.cpp
     src/simulator/Simulator.cpp
     src/simulator/MachineState.cpp
+)
+set(CASE_SOURCES
+    src/workloads/RV32IBenchmarks.cpp
+    src/harness/RV32IExperiment.cpp
+    src/workloads/RV32IWorkloads.cpp
+    src/cases/SRAMTests.cpp
+    src/cases/MemoryDeviceTests.cpp
+    src/cases/MemoryEndpointTests.cpp
+    src/cases/CacheTests.cpp
+    src/cases/FFMemoryTests.cpp
+    src/cases/GpuTests.cpp
+    src/cases/GpuMemoryTests.cpp
+    src/cases/WordALUTests.cpp
+    src/harness/SettledSweep.cpp
+    src/cases/ArithmeticSweepTests.cpp
+    src/cases/WordGateTests.cpp
+    src/cases/SystemTests.cpp
+    src/cases/AcceleratorTests.cpp
+    src/cases/AcceleratorDeviceTests.cpp
+    src/workloads/AcceleratorWorkloads.cpp
+    src/cases/AcceleratorMachineTests.cpp
+    src/cases/FloatTests.cpp
+    src/cases/RV32IMFTests.cpp
+    src/cases/RV32IMPhase3Scenarios.cpp
+    src/cases/RV32IMProgramTests.cpp
+    src/cases/RV32IMRecordedTests.cpp
+    src/cases/GuestScenarioTests.cpp
+    src/runtime/RecordedGuest.cpp
+    src/runtime/RecordedGuestFixtures.cpp
+    src/runtime/AcceleratorGuest.cpp
+    src/runtime/GpuHost.cpp
     src/visualizer/DeviceInspector.cpp
     src/visualizer/VisualizerSession.cpp
-    src/tests/FullCircuitTest.cpp
-    src/tests/ComponentTestModel.cpp
-    src/tests/CorePrimitiveTests.cpp
-    src/tests/ComponentSelectionTests.cpp
-    src/tests/UtilityComponentTests.cpp
-    src/tests/ArithmeticLogicTests.cpp
-    src/tests/ALUUnitTests.cpp
-    src/tests/WordFidelityTests.cpp
-    src/tests/ALUIntegrationTests.cpp
-    src/tests/RV32IALUTests.cpp
-    src/tests/RV32IBlockStandaloneTests.cpp
-    src/tests/RV32IMemoryAccessTests.cpp
-    src/tests/RV32IDecoderTests.cpp
-    src/tests/RV32IControlTests.cpp
-    src/tests/RV32IElfTests.cpp
-    src/tests/RV32IExternalValidationTests.cpp
-    src/tests/RV32IProgramTests.cpp
-    src/tests/RV32IInstructionOracleTests.cpp
-    src/tests/RV32IInstructionLockstepTests.cpp
-    src/tests/RV32IProgramRoot.cpp
-    src/tests/RV32IFiveStageTests.cpp
-    src/tests/RV32IPredictionTests.cpp
-    src/tests/RV32IPipelineBlockTests.cpp
-    src/tests/RV32ISingleCycleTests.cpp
-    src/tests/RV32ISingleCycleStageTests.cpp
-    src/tests/RV32IBaselinePipelineTests.cpp
-    src/tests/RV32IProgramScenarios.cpp
-    src/tests/MemoryComponentTests.cpp
-    src/tests/TestRegistry.cpp
+    src/cases/FullCircuitTest.cpp
+    src/harness/ComponentTestModel.cpp
+    src/cases/CorePrimitiveTests.cpp
+    src/cases/UtilityComponentTests.cpp
+    src/cases/ArithmeticLogicTests.cpp
+    src/cases/ALUUnitTests.cpp
+    src/cases/ALUIntegrationTests.cpp
+    src/cases/RV32IALUTests.cpp
+    src/cases/RV32IBlockStandaloneTests.cpp
+    src/cases/RV32IMemoryAccessTests.cpp
+    src/cases/RV32IDecoderTests.cpp
+    src/cases/RV32IProgramTests.cpp
+    src/harness/RV32IInstructionLockstep.cpp
+    src/harness/RV32IProgramRoot.cpp
+    src/cases/RV32IFiveStageTests.cpp
+    src/cases/RV32IPredictionTests.cpp
+    src/cases/RV32IPipelineBlockTests.cpp
+    src/cases/RV32ISingleCycleTests.cpp
+    src/cases/RV32ISingleCycleStageTests.cpp
+    src/cases/RV32IBaselinePipelineTests.cpp
+    src/workloads/RV32IProgramCases.cpp
+    src/cases/MemoryComponentTests.cpp
+    src/cases/TestRegistry.cpp
+    src/harness/Rig.cpp
+    src/harness/GpuUnitRun.cpp
+    src/harness/RV32ISystemAnswerSheetRun.cpp
+)
+set(SUITE_SOURCES
+    tests/cpp/suite/MemoryHelperTests.cpp
+    tests/cpp/suite/TwoPortMemoryArbiterTests.cpp
+    tests/cpp/suite/GpuDeviceTests.cpp
+    tests/cpp/suite/PipelineControlSweepTests.cpp
+    tests/cpp/suite/CompactFormEquivalenceTests.cpp
+    tests/cpp/suite/RV32IMPhase3Tests.cpp
+    tests/cpp/suite/SimulationTimeTests.cpp
+    tests/cpp/suite/ComponentSelectionTests.cpp
+    tests/cpp/suite/WordFidelityTests.cpp
+    tests/cpp/suite/RV32IControlTests.cpp
+    tests/cpp/suite/RV32IElfTests.cpp
+    tests/cpp/suite/RV32IExternalValidationTests.cpp
+    tests/cpp/suite/RV32IInstructionOracleTests.cpp
+    tests/cpp/suite/Suite.cpp
+    tests/cpp/suite/RV32IInstructionLockstepTests.cpp
 )
 
 set(BINDING_SOURCES
@@ -316,16 +328,16 @@ if(CIRCUITSIM_SPLIT_DELAY_TABLES)
         message(FATAL_ERROR "Cannot partition the generated delay tables")
     endif()
     foreach(_profile Unit Embedded Desktop)
-        list(REMOVE_ITEM CORE_LOGIC_SOURCES "src/components/selection/ProvenPartDelays${_profile}.cpp")
-        list(APPEND CORE_LOGIC_SOURCES "${_delay_output}/provenPartDelays${_profile}.cpp")
+        list(REMOVE_ITEM CORE_SOURCES "src/components/selection/ProvenPartDelays${_profile}.cpp")
+        list(APPEND CORE_SOURCES "${_delay_output}/provenPartDelays${_profile}.cpp")
         foreach(_chunk RANGE 0 7)
-            list(APPEND CORE_LOGIC_SOURCES "${_delay_output}/provenPartDelays${_profile}Chunk${_chunk}.cpp")
+            list(APPEND CORE_SOURCES "${_delay_output}/provenPartDelays${_profile}Chunk${_chunk}.cpp")
         endforeach()
     endforeach()
 endif()
 
 # ===================================================================
-# Target 1: The Core Logic Library (SimulatorLib)
+# Target 1: The libraries
 # ===================================================================
 # Define all core source files into a library. This is compiled once
 # and then shared by the Python module, the C++ executable, and all tests.
@@ -386,17 +398,23 @@ ${CIRCUITSIM_ACCELERATOR_PROGRAMS_BODY}    };
 configure_file(${PROJECT_BINARY_DIR}/generated/AcceleratorPrograms.generated.hpp.in
                ${PROJECT_BINARY_DIR}/generated/AcceleratorPrograms.generated.hpp COPYONLY)
 
-add_library(SimulatorLib STATIC ${CORE_LOGIC_SOURCES})
-target_compile_definitions(SimulatorLib PRIVATE GPU_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/gpu")
+add_library(circuit_core STATIC ${CORE_SOURCES})
+add_library(circuit_cases STATIC ${CASE_SOURCES})
+target_link_libraries(circuit_cases PUBLIC circuit_core)
+# Only test programs link this one, so nothing else pays for building it.
+add_library(circuit_tests STATIC EXCLUDE_FROM_ALL ${SUITE_SOURCES})
+target_link_libraries(circuit_tests PUBLIC circuit_cases)
+target_include_directories(circuit_tests PUBLIC ${PROJECT_SOURCE_DIR}/tests/cpp)
 
-# Make the include directory available to any target that links this library.
-target_include_directories(SimulatorLib PUBLIC
-    ${PROJECT_SOURCE_DIR}/include
-)
-target_include_directories(SimulatorLib PRIVATE
-    ${PROJECT_SOURCE_DIR}/src
-    ${PROJECT_BINARY_DIR}/generated
-)
+target_include_directories(circuit_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
+foreach(_library circuit_core circuit_cases circuit_tests)
+    target_include_directories(${_library} PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_BINARY_DIR}/generated)
+    # Cases check themselves: keep assertions active when the build type defines NDEBUG.
+    target_compile_options(${_library} PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-UNDEBUG>)
+    target_compile_definitions(${_library} PRIVATE
+        CIRCUITSIM_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+        GPU_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/gpu")
+endforeach()
 
 # The event loop, wire fanout and primitive evaluation dominate CPU time. When
 # the release flags use -O1 (kept for compiler memory on this host), these
@@ -413,18 +431,9 @@ if(CIRCUITSIM_HOT_PATH_O2 AND NOT EMSCRIPTEN AND CMAKE_CXX_FLAGS_RELEASE MATCHES
         src/modules/basic/Gate.cpp
         src/modules/utility/Rewire.cpp
         src/analysis/DelayTwin.cpp
-        TARGET_DIRECTORY SimulatorLib
+        TARGET_DIRECTORY circuit_core
         PROPERTIES COMPILE_OPTIONS "-O2")
 endif()
-
-# Test implementations are compiled into SimulatorLib. Keep their assertions
-# active even when the surrounding build type defines NDEBUG.
-target_compile_options(SimulatorLib PRIVATE
-    $<$<CXX_COMPILER_ID:GNU,Clang>:-UNDEBUG>
-)
-target_compile_definitions(SimulatorLib PRIVATE
-    CIRCUITSIM_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
-)
 
 # ===================================================================
 # Target 2: The Python Module (`circuit_backend`)
@@ -436,9 +445,9 @@ if(CIRCUITSIM_BUILD_PYTHON)
     )
 
     # Link the Python module against our core logic library.
-    target_link_libraries(circuit_backend PRIVATE SimulatorLib)
+    target_link_libraries(circuit_backend PRIVATE circuit_cases)
 
-    # The include directories are inherited automatically from SimulatorLib.
+    # The include directories are inherited automatically from the libraries.
 
     if(CIRCUITSIM_DEPLOY_PYTHON)
     add_custom_command(TARGET circuit_backend POST_BUILD
@@ -461,27 +470,27 @@ if(EMSCRIPTEN)
         message(FATAL_ERROR "Invalid CIRCUITSIM_WASM_LINK_OPTIMIZATION")
     endif()
     add_executable(circuitsim_memory_startup EXCLUDE_FROM_ALL tests/cpp/MemoryProvisioningStartupTest.cpp)
-    target_link_libraries(circuitsim_memory_startup PRIVATE SimulatorLib)
+    target_link_libraries(circuitsim_memory_startup PRIVATE circuit_cases)
     target_compile_options(circuitsim_memory_startup PRIVATE -fexceptions)
     target_link_options(circuitsim_memory_startup PRIVATE -fexceptions -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8388608 -sDISABLE_EXCEPTION_CATCHING=0 -sEXIT_RUNTIME=1 -sFILESYSTEM=0)
     set_target_properties(circuitsim_memory_startup PROPERTIES SUFFIX ".js")
     add_executable(circuitsim_system_timing EXCLUDE_FROM_ALL tests/cpp/ComputerSystemTimingTest.cpp)
-    target_link_libraries(circuitsim_system_timing PRIVATE SimulatorLib)
+    target_link_libraries(circuitsim_system_timing PRIVATE circuit_cases)
     target_compile_options(circuitsim_system_timing PRIVATE -fexceptions)
     target_link_options(circuitsim_system_timing PRIVATE -fexceptions -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8388608 -sDISABLE_EXCEPTION_CATCHING=0 -sEXIT_RUNTIME=1 -sFILESYSTEM=0)
     set_target_properties(circuitsim_system_timing PROPERTIES SUFFIX ".js")
     add_executable(circuitsim_gate_list_test EXCLUDE_FROM_ALL tests/cpp/GateListObservationTest.cpp)
-    target_link_libraries(circuitsim_gate_list_test PRIVATE SimulatorLib)
+    target_link_libraries(circuitsim_gate_list_test PRIVATE circuit_cases)
     target_compile_options(circuitsim_gate_list_test PRIVATE -fexceptions)
     target_link_options(circuitsim_gate_list_test PRIVATE -fexceptions -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8388608 -sDISABLE_EXCEPTION_CATCHING=0 -sEXIT_RUNTIME=1 -sFILESYSTEM=0)
     set_target_properties(circuitsim_gate_list_test PROPERTIES SUFFIX ".js")
     add_executable(circuitsim_delay_snapshot EXCLUDE_FROM_ALL tests/cpp/DelayTableSnapshot.cpp)
-    target_link_libraries(circuitsim_delay_snapshot PRIVATE SimulatorLib)
+    target_link_libraries(circuitsim_delay_snapshot PRIVATE circuit_cases)
     target_compile_options(circuitsim_delay_snapshot PRIVATE -fexceptions)
     target_link_options(circuitsim_delay_snapshot PRIVATE -fexceptions -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8388608 -sDISABLE_EXCEPTION_CATCHING=0 -sEXIT_RUNTIME=1 -sFILESYSTEM=0)
     set_target_properties(circuitsim_delay_snapshot PROPERTIES SUFFIX ".js")
     add_executable(circuitsim_recorded_guest EXCLUDE_FROM_ALL tests/cpp/RecordedGuestProbe.cpp)
-    target_link_libraries(circuitsim_recorded_guest PRIVATE SimulatorLib)
+    target_link_libraries(circuitsim_recorded_guest PRIVATE circuit_cases)
     target_compile_options(circuitsim_recorded_guest PRIVATE -fexceptions)
     target_link_options(circuitsim_recorded_guest PRIVATE
         -fexceptions -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1
@@ -489,7 +498,7 @@ if(EMSCRIPTEN)
         -sEXIT_RUNTIME=1 -sFILESYSTEM=0)
     set_target_properties(circuitsim_recorded_guest PROPERTIES SUFFIX ".js")
     add_executable(circuitsim_verification EXCLUDE_FROM_ALL tests/cpp/SimulationTestRunner.cpp)
-    target_link_libraries(circuitsim_verification PRIVATE SimulatorLib)
+    target_link_libraries(circuitsim_verification PRIVATE circuit_tests)
     target_compile_options(circuitsim_verification PRIVATE -fexceptions)
     target_link_options(circuitsim_verification PRIVATE
         -fexceptions -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1
@@ -497,8 +506,10 @@ if(EMSCRIPTEN)
         -sEXIT_RUNTIME=1 -sFILESYSTEM=0)
     set_target_properties(circuitsim_verification PROPERTIES SUFFIX ".js")
     add_executable(circuitsim_wasm src/wasm/WasmBindings.cpp)
-    target_link_libraries(circuitsim_wasm PRIVATE SimulatorLib)
-    target_compile_options(SimulatorLib PRIVATE -fexceptions)
+    target_link_libraries(circuitsim_wasm PRIVATE circuit_cases)
+    foreach(_library circuit_core circuit_cases circuit_tests)
+        target_compile_options(${_library} PRIVATE -fexceptions)
+    endforeach()
     target_compile_options(circuitsim_wasm PRIVATE -O3 -fexceptions)
     target_link_options(circuitsim_wasm PRIVATE
         --bind
@@ -556,7 +567,7 @@ endif()
 add_executable(sim src/main.cpp)
 
 # Link the executable against our core logic library.
-target_link_libraries(sim PRIVATE SimulatorLib)
+target_link_libraries(sim PRIVATE circuit_cases)
 
 # Generic runner for committed smoke fixtures and explicitly generated ACT4
 # ELF files. It is not registered as a separate test per fidelity.
@@ -564,52 +575,52 @@ add_executable(
     rv32i_validate_elf
     tools/rv32i-validation/RV32IElfValidationRunner.cpp
 )
-target_link_libraries(rv32i_validate_elf PRIVATE SimulatorLib)
+target_link_libraries(rv32i_validate_elf PRIVATE circuit_cases)
 
 add_executable(
     rv32i_benchmark_elf
     tools/rv32i-benchmarks/RV32IBenchmarkRunner.cpp
 )
-target_link_libraries(rv32i_benchmark_elf PRIVATE SimulatorLib)
+target_link_libraries(rv32i_benchmark_elf PRIVATE circuit_cases)
 
 if(NOT EMSCRIPTEN)
     add_executable(rv32i_experiment tools/rv32i-performance/RV32IExperimentRunner.cpp)
-    target_link_libraries(rv32i_experiment PRIVATE SimulatorLib)
+    target_link_libraries(rv32i_experiment PRIVATE circuit_cases)
     add_executable(part_delay_tables tools/timing/PartDelayTables.cpp)
-    target_link_libraries(part_delay_tables PRIVATE SimulatorLib)
+    target_link_libraries(part_delay_tables PRIVATE circuit_cases)
     add_executable(system_header tools/system/SystemHeader.cpp)
-    target_link_libraries(system_header PRIVATE SimulatorLib)
+    target_link_libraries(system_header PRIVATE circuit_cases)
     add_executable(system_experiment tools/system/SystemExperiment.cpp)
-    target_link_libraries(system_experiment PRIVATE SimulatorLib)
+    target_link_libraries(system_experiment PRIVATE circuit_cases)
     add_executable(accelerator_experiment tools/accelerator/AcceleratorExperiment.cpp)
-    target_link_libraries(accelerator_experiment PRIVATE SimulatorLib)
+    target_link_libraries(accelerator_experiment PRIVATE circuit_cases)
     # Campaign 2 (§ 7): host float arithmetic must be IEEE single precision,
     # one rounding per operation.
     add_executable(float_experiment tools/float/FloatExperiment.cpp)
-    target_link_libraries(float_experiment PRIVATE SimulatorLib)
+    target_link_libraries(float_experiment PRIVATE circuit_cases)
     target_compile_options(float_experiment PRIVATE -ffp-contract=off)
     # Part III sizing (P1, P7): the simulation cost of one part.
     add_executable(gpu_cost_probe tools/gpu/SimulationCostProbe.cpp)
-    target_link_libraries(gpu_cost_probe PRIVATE SimulatorLib)
+    target_link_libraries(gpu_cost_probe PRIVATE circuit_cases)
     add_executable(gpu_lanes_probe tools/gpu/HostLanesProbe.cpp)
-    target_link_libraries(gpu_lanes_probe PRIVATE SimulatorLib)
+    target_link_libraries(gpu_lanes_probe PRIVATE circuit_cases)
     add_executable(gpu_translate tools/gpu/GpuTranslate.cpp)
-    target_link_libraries(gpu_translate PRIVATE SimulatorLib)
+    target_link_libraries(gpu_translate PRIVATE circuit_cases)
     # Campaign 3: the GPU's measurements, on the CPU programs' own data
     # (float_kernels.h computes them as the guests do, without fusing).
     add_executable(gpu_experiment tools/gpu/GpuExperiment.cpp)
-    target_link_libraries(gpu_experiment PRIVATE SimulatorLib)
+    target_link_libraries(gpu_experiment PRIVATE circuit_cases)
     target_include_directories(gpu_experiment PRIVATE ${PROJECT_SOURCE_DIR}/tools/accelerator/guest)
     target_compile_definitions(gpu_experiment PRIVATE GPU_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/gpu")
     target_compile_options(gpu_experiment PRIVATE -ffp-contract=off)
     add_executable(documentation_timing_data tools/timing/DocumentationTimingData.cpp)
-    target_link_libraries(documentation_timing_data PRIVATE SimulatorLib)
+    target_link_libraries(documentation_timing_data PRIVATE circuit_cases)
     add_executable(documentation_part_facts tools/timing/DocumentationPartFacts.cpp)
-    target_link_libraries(documentation_part_facts PRIVATE SimulatorLib)
+    target_link_libraries(documentation_part_facts PRIVATE circuit_cases)
     add_executable(delay_estimate_experiment tools/timing/DelayEstimateExperiment.cpp)
-    target_link_libraries(delay_estimate_experiment PRIVATE SimulatorLib)
+    target_link_libraries(delay_estimate_experiment PRIVATE circuit_cases)
     add_executable(rv32i_cycle_estimate tools/rv32i-benchmarks/RV32ICycleEstimate.cpp)
-    target_link_libraries(rv32i_cycle_estimate PRIVATE SimulatorLib)
+    target_link_libraries(rv32i_cycle_estimate PRIVATE circuit_cases)
 endif()
 
 # ===================================================================

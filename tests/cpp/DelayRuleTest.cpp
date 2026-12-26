@@ -31,12 +31,12 @@
 //
 //   DelayRuleTest [--rounds=N] [--typical=PERCENT] [--worst=PERCENT] [--clock-margin=PERCENT]
 //                 [--binary] [--report] [--floors] [PART ...]
-#include "analysis/RV32IExperiment.hpp"
+#include "harness/RV32IExperiment.hpp"
 #include "components/BasicComponent.hpp"
 #include "components/ComponentBuilder.hpp"
 #include "components/ComponentBuilder.tpp"
 #include "components/capabilities/MemoryStateView.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/ComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "simulator/Event.hpp"

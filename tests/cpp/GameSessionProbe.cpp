@@ -1,4 +1,4 @@
-#include "tests/GuestScenarioTests.hpp"
+#include "cases/GuestScenarioTests.hpp"
 #include "visualizer/VisualizerSession.hpp"
 #include <cstdlib>
 #include <fstream>

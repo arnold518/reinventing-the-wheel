@@ -50,6 +50,6 @@ The explicit period is for a bounded functional check, not a hardware-speed resu
 
 ## Source and tests
 
-- `src/analysis/RV32IBenchmarks.cpp`: emitted instructions and independent expected results.
+- `src/workloads/RV32IBenchmarks.cpp`: emitted instructions and independent expected results.
 - `tests/cpp/RV32IBenchmarkTest.cpp`: generator results, parameter bounds, and edge cases.
 - `tests/checks/RV32IBenchmarkCLITest.py` and `tests/checks/BenchmarkCampaignCLITest.py`: [shared execution/campaign checks](../verification/workloads.md).

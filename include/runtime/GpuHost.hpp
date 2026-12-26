@@ -9,7 +9,7 @@
 #include "gpu/GpuReferenceSimulator.hpp"
 #include "gpu/PtxTranslator.hpp"
 #include "components/selection/BuildProfile.hpp"
-#include "tests/AcceleratorTests.hpp"
+#include "cases/AcceleratorTests.hpp"
 
 #include <cstdint>
 #include <cstring>

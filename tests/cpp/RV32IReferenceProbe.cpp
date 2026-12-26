@@ -1,7 +1,7 @@
 // Read-only documentation probe. All decoding/execution stays in the reusable
 // production reference libraries; expected values live in the documentation.
 #include "rv32i/RV32IInstructionOracle.hpp"
-#include "tests/RV32IProgramCases.hpp"
+#include "workloads/RV32IProgramCases.hpp"
 #include "modules/rv32i/RV32ISingleCycleCore.hpp"
 #include "components/Component.tpp"
 #include <iomanip>

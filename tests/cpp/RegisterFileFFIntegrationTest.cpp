@@ -1,8 +1,8 @@
-#include "tests/MemoryComponentTests.hpp"
+#include "cases/MemoryComponentTests.hpp"
 #include "components/capabilities/RegisterStateView.hpp"
 #include "modules/storage/RegisterFile.hpp"
 #include "components/Component.tpp"
-#include "tests/TestRegistry.hpp"
+#include "cases/TestRegistry.hpp"
 #include <iostream>
 
 using namespace circuit;

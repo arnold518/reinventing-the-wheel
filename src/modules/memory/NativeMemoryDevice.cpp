@@ -1,5 +1,5 @@
 #include "modules/memory/NativeMemoryDevice.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 using namespace circuit;
 using namespace circuit::memory;

@@ -5,7 +5,7 @@
 #include "DelayTwinReference.inc"
 #include "components/IOComponent.hpp"
 #include "components/TimingProfile.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "modules/composite/IterativeArithmetic.hpp"
 #include "modules/device/DeviceComponents.hpp"

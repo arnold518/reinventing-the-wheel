@@ -208,7 +208,7 @@ Pop setup, word queue | device.fifo.32.behavioral | POP before CLK ↑
 
 [Interfaces](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/include/modules/device/DeviceComponents.hpp),
 [counter, FIFO and compact registrations](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/device/DeviceState.cpp),
-[functional and queue-model checks](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/RV32IMPhase3Tests.cpp).
+[functional and queue-model checks](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/tests/cpp/suite/RV32IMPhase3Tests.cpp).
 
 | Test | Coverage |
 | --- | --- |

@@ -388,7 +388,7 @@ does not extend that guarantee to arbitrary X/Z clocks and sequential state.
 
 - [Interfaces and catalog families](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/include/modules/rv32im/RV32IMCore.hpp)
 - [Decode overrides, M launch/wait control and arithmetic hold](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/rv32im/RV32IMCore.cpp)
-- [Shared pipeline pin schemas and blueprints](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/rv32i/RV32IPipelineStages.cpp), [verification and scenarios](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/RV32IMPhase3Tests.cpp)
+- [Shared pipeline pin schemas and blueprints](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/modules/rv32i/RV32IPipelineStages.cpp), [verification and scenarios](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/tests/cpp/suite/RV32IMPhase3Tests.cpp)
 - [Shared explicit compact registration](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/components/selection/GateListCompact.cpp) supplies the two combinational compact forms.
 
 | Test | Coverage |

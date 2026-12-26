@@ -7,7 +7,7 @@
 #include "components/selection/ComponentCatalog.hpp"
 #include "components/selection/BuildProfile.hpp"
 #include "components/selection/StandardProfiles.hpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/GateListPartBehavioral.hpp"
 #include <algorithm>
 #include <cstdio>

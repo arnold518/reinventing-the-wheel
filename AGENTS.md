@@ -93,7 +93,8 @@ Component
 ### Tests and scenarios
 
 - Before changing a test or scenario, read [running tests and scenarios](docs/guides/tests-and-scenarios.md). Keep that guide current when test or scenario procedures change.
-- `src/tests/TestRegistry.cpp` is the single registry used by CTest (`SimulationTestRunner`), the Python binding (`create_test_by_name`) and the WebAssembly build.
+- Three libraries, each using only those before it (`tests/checks/LayerTest.py`): `circuit_core` (engine, components, reference models), `circuit_cases` (`workloads`, `harness`, `runtime`, `cases`, `visualizer`), `circuit_tests` (`tests/cpp/suite`). Nothing outside `tests/` includes a test header.
+- `src/cases/TestRegistry.cpp` is the single registry used by CTest (`SimulationTestRunner`), the Python binding (`create_test_by_name`) and the WebAssembly build.
 - Component tests run every available fidelity and compare them. Program tests compare cores against the instruction oracle.
 - See `docs/reference/test-organization.md` and `docs/reference/benchmark-system.md`.
 
@@ -191,9 +192,12 @@ include/
   analysis/       Timing analysis, workloads, experiments
   simulator/      Event, Simulator, SimulationTest
   visualizer/     VisualizerSession and inspectors
-  tests/          Scenario and test class headers
+  catalog/        The built-in component catalog
+  workloads/      Programs and inputs: RV32I programs, benchmarks, accelerator layers
+  harness/        Drivers and test benches that cases and experiments share
+  cases/          Scenario classes and the registry
 src/              Mirrors include/, plus bindings/ (pybind11), wasm/
-tests/            cpp/ (C++ test programs), checks/ (Python and JavaScript run by CTest),
+tests/            cpp/ (C++ test programs; cpp/suite: headless registry entries), checks/ (Python and JavaScript run by CTest),
                   web/ (browser and WebAssembly checks listed in web-tests.json), fixtures/
 tools/            Experiment runner (experiments/), site build, delay tables (timing/), guest programs and kernels per
                   chapter (rv32im/, system/, accelerator/, float/, gpu/), benchmarks,

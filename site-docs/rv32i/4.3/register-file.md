@@ -197,7 +197,7 @@ The sequence resets the file, attempts writes to x0, writes and reads every writ
 
 | Test | Coverage |
 | --- | --- |
-| [`RegisterFileWidth32Count32Test`](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/tests/MemoryComponentTests.cpp) | Registered structural/behavioral scenario; all 31 writable registers, both reads, x0 protection, reset, write disable, selected X/Z cases |
+| [`RegisterFileWidth32Count32Test`](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/src/cases/MemoryComponentTests.cpp) | Registered structural/behavioral scenario; all 31 writable registers, both reads, x0 protection, reset, write disable, selected X/Z cases |
 | [`RegisterFileFFIntegrationTest`](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/tests/cpp/RegisterFileFFIntegrationTest.cpp) | Bank/register/cell hierarchy, context-free construction, cross-fidelity scenario, uncertain-enable regression, reverse history, and program-03 in both CPU cores with the structural register file |
 | [`RegisterFileDocumentationTest`](https://github.com/arnold518/reinventing-the-wheel/blob/alpha/tests/checks/RegisterFileDocumentationTest.py) | Compiles this exact C++ example and runs every declared scenario action against its expected outputs; checks numeric bank layout order |
 | `RegisterTest`, `RegisterWidthsTest`, `FlipFlopCellTest` | Reused lower-level storage contracts |

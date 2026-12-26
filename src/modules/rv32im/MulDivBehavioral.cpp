@@ -2,7 +2,7 @@
 #include "analysis/GateListModel.hpp"
 #include "analysis/CircuitTimingAnalyzer.hpp"
 #include "components/ComponentBuilder.tpp"
-#include "components/selection/BuiltinComponentCatalog.hpp"
+#include "catalog/BuiltinComponentCatalog.hpp"
 #include "components/selection/StandardProfiles.hpp"
 #include "modules/memory/DigitalMemory.hpp"
 #include "modules/rv32im/MulDiv.hpp"
