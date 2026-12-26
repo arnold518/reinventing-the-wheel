@@ -17,8 +17,7 @@ These are host-side software interfaces, not selectable structural/behavioral ci
 | `RV32IExperimentConfig` | Core, fidelity, predictor, memory, clock, budgets and case | Complete configuration for one fresh run |
 | `runRV32IExperiment` | Configuration | Verified execution and domain-specific measurements |
 | `circuitsim measure rv32i` | CLI arguments | One JSON report, with common `benchmark_run` envelope |
-| `experiment.py` | Case/target matrix and repetition settings | RV32I campaign, preflight, clocks, raw runs and summaries |
-| `tools/benchmarks/run.py` | Domain and campaign options | Common RV32I/memory entry point and portable record stream |
+| `tools/experiments/run.py` | An experiment's definition | Every case run and checked, one record each |
 
 ## Data flow
 
@@ -55,11 +54,11 @@ The workload fingerprint includes whether each block belongs to instruction or d
 
 The RV32I JSON also retains its richer top-level fields such as `whole_program_cycles`, `observations`, timing reports, and implementation manifest. Do not confuse those snake-case fields with the portable envelope's camel-case fields. Schema validation rejects invalid descriptors, duplicate metrics and inconsistent records; it does not run the workload.
 
-A failing CLI may exit before producing a record. A missing record or missing `COMPLETE` is not a successful zero-duration run.
+A failing CLI may exit before producing a record. A missing record is not a successful zero-duration run.
 
 ## Other domains
 
-The memory campaign invokes `MemoryStorageBenchmark`, `MemoryEndpointBenchmark`, `FFMemoryBenchmark`, and `SRAMBenchmark` serially. Each executes its own validated scenarios and emits the same record schema. Those host timings measure simulator cost, not a measured physical SRAM/DRAM access latency. The campaign currently has fewer provenance fields than the RV32I driver; do not assume it already records every RV32I clock/manifest artifact.
+Memories and caches are measured by their own commands with the same record schema (`circuitsim measure caches`, [§ 3.8](../../memory/cache-experiments.md)). Host times measure simulator cost, not a physical access latency.
 
 A future cache can be measured through request traces and as an RV32I memory target. An accelerator can report completed operations and utilization. Both require a real domain runner and correctness contract; merely assigning a new `domain` string does not implement them.
 
@@ -67,4 +66,4 @@ A future cache can be measured through request traces and as an RV32I memory tar
 
 Canonical interfaces: `include/benchmark/Benchmark.hpp`, `include/workloads/RV32IWorkloads.hpp`, and `include/harness/RV32IExperiment.hpp`. Implementations: `src/benchmark/`, `src/workloads/RV32IWorkloads.cpp`, and `src/harness/RV32IExperiment.cpp`.
 
-[Schema/campaign tests](verification/infrastructure.md) validate serialization, catalogue identity, and both currently implemented campaign frontends.
+[Infrastructure tests](verification/infrastructure.md) validate serialization, catalogue identity and the experiment runner.

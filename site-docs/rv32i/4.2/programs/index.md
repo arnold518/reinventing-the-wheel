@@ -69,11 +69,9 @@ Stable benchmark IDs are `program-01` through `program-22`. The command-line sel
 
 ```sh
 ~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core single --program 1 --period auto --allocation-limit-mib 512
-python3 tools/benchmarks/run.py rv32i --output runs/program-reference \
-  --preset program-regression -- --clock-mode binary-safe --reference-check \
-  --allocation-limit-mib 512 --warmups 0 --repetitions 1
+python3 tools/experiments/run.py run 4.8-cores --only '^fixed/'
 ```
 
-The second command is an explicit full fixed-program campaign, not part of a documentation build. [Verification](../verification/index.md) distinguishes fixture assertions, oracle lockstep, and fidelity comparisons. The common experiment runner checks the oracle and final memory; the native fixture tests additionally enforce each page's explicit final assertions. [Measurement rules](../execution.md) define attempts versus successful retirements; expected traps are passing correctness cases, not useful throughput samples.
+The second command runs all fixed programs on every target, profile and fidelity; it is not part of a documentation build. [Verification](../verification/index.md) distinguishes fixture assertions, oracle lockstep, and fidelity comparisons. The common experiment runner checks the oracle and final memory; the native fixture tests additionally enforce each page's explicit final assertions. [Measurement rules](../execution.md) define attempts versus successful retirements; expected traps are passing correctness cases, not useful throughput samples.
 
 The per-instruction answer sheets remain in the [executable ISA reference](../../4.1/implementation.md#one-step-examples-for-all-40-instructions).

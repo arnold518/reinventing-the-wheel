@@ -2,9 +2,8 @@
 
 An **experiment** is a question and a list of **cases**; a case is one run of
 one program with fixed arguments. `tools/experiments/run.py` runs them all and
-keeps every result in the same form. (The [reorganization
-record](../records/2026-12-26-repository-reorganization-plan.md) describes the
-wider plan, in which tests and visualizer scenarios become the same cases.)
+keeps every result in the same form. Runs that only check
+(tests and visualizer scenarios) are defined in [`cases/`](cases.md).
 
 ```sh
 python3 tools/experiments/run.py list                    # every experiment
@@ -42,6 +41,7 @@ so that `revision` names the code that was measured.
 | `cases[].output` | `json` (default), `json-lines`, or `text` |
 | `cases[].expect` | Values the result must have, by path (`safe_clock.status`) |
 | `cases[].seconds`, `memory_mb` | Estimates for scheduling, not limits |
+| `agree` | `across`: a field; `on`: result paths. Cases that differ only in that field must report equal values |
 | `drop` | Result keys too large to keep |
 
 ## The record
@@ -61,8 +61,5 @@ its instruction oracle, reference simulator or host result.
   Simulated cycles do not depend on host load; host seconds do, so do not
   publish them as a speed measurement.
 - `compare` ignores host times and memory use; every other value must be equal.
-- `publish` refuses a run with a missing or failed case.
-
-The old campaign tools (`tools/benchmarks/run.py`, `run-campaign.py`,
-`run-campaign3.py`, `tools/system/run-experiments.py`) still work until their
-programs are merged; new results should come from this runner.
+- `publish` refuses a run with a missing or failed case, or cases that must agree
+  and do not.

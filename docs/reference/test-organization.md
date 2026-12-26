@@ -1,7 +1,8 @@
 # Test organization
 
-The shared C++ registry owns executable component, RV32I and RV32IM scenarios. CTest,
-the native visualizer and WebAssembly use the same scenario factories. Tests
+[`cases/*.json`](cases.md) lists every component, program and scenario test once.
+CTest, the native visualizer and WebAssembly are generated from it and use the
+same C++ factories. Tests
 that check loading, timing analysis, campaigns or frontend geometry remain
 separate suites because they exercise software infrastructure rather than one
 recorded component circuit.
@@ -11,7 +12,7 @@ the [tests and scenarios guide](../guides/tests-and-scenarios.md).
 
 ## Visualizer catalog
 
-`visualizer-v2/static/scenarios.json` supplies group names and order, component
+`visualizer-v2/static/scenarios.json`, generated from the cases, supplies group names and order, component
 titles and ranks, stable aliases, each scenario's default fidelity profile,
 all 22 RV32I fixed-program titles and the dedicated RV32IM program titles. Python and JavaScript read the same file.
 Display names are independent of C++ test IDs, scenario URLs and
@@ -50,11 +51,7 @@ Headless sweeps (`AdderWidthSweepTest`, `RV32IALUSweepTest`, `WordGateSweepTest`
 `RV32IPipelineControlSweepTest`, `MulDivGateLevelTest` and the 16/32-bit grid in
 `ALUWidthContractTest`) declare no contract of their own. A sweep that the
 catalog names as a contract owner (`AdderWidthSweepTest`, `WordGateSweepTest`)
-must be in the registry's headless set, or it becomes a visualizer scenario.
-The checks behind the recorded § 5.1.1 array scenarios and the § 6
-scenarios (`ArrayMultiplierTest`, `ArrayMulDivUnitTest`, `MacCellTest`,
-`RequantizerTest`, `SystolicArrayTest`, `MatrixUnitTest`) are in that set for
-the same reason. Each contract
+has no `menu`, so the visualizer does not offer it. Each contract
 has exactly one logical owner, and `BuiltinComponentCatalogInventoryTest`
 enforces that. For the word families, `contractOwner` and `equivalenceOwner`
 in `src/modules/composite/WordDatapath.cpp` choose the catalog evidence: the
@@ -74,8 +71,8 @@ before checking results. Such a fixture can publish named timeline
 checkpoints, but generated component example tables require a
 `ComponentScenarioTest` and its declared actions.
 
-The generated and compiled benchmark catalogs remain under §4.2 and the common
-campaign runner. Their large executions are not automatically added to the
+The generated and compiled benchmark catalogs remain under §4.2 and the
+[experiments](experiments.md). Their large executions are not automatically added to the
 visualizer's precomputed scenario list. Fixed-program visualizer recording
 clocks remain distinct from benchmark clock certification and performance data.
 
@@ -85,14 +82,13 @@ clocks remain distinct from benchmark clock certification and performance data.
 ctest --preset release -N
 ~/build/reinventing-the-wheel/release/circuitsim list
 ctest --preset release -L benchmark --output-on-failure -j1
-ctest --preset release -R 'ScenarioCatalog|TestRegistryCoverage|WebTestRunner' -j1
+ctest --preset release -R 'ScenarioCatalog|CaseDefinitions|ExperimentRunner|WebTestRunner' -j1
 ```
 
-The benchmark label includes workload generation, campaign orchestration,
-compiled/middle-suite manifest validation, recovery, differential equivalence,
+The benchmark label includes workload generation, differential equivalence,
 clock/execution checks, documentation and the compatibility ELF CLI. These are
-bounded regression tests; full Embench and middle equivalence campaigns are
-explicit runs through `tools/benchmarks/run.py` and the background campaign tools.
+bounded regression tests; the full measurements are
+[experiments](experiments.md), run explicitly.
 The structural datapath and representative slices are retained.
 
 ## Browser and WebAssembly checks

@@ -1,0 +1,23 @@
+{
+ "question": "Do the compact and the structural cores agree on whole compiled programs?",
+ "page": "site-docs/rv32i/4.2/compiled/middle-equivalence.md",
+ "notes": "Three Embench programs with one repetition and no warm-up. The programs are built by tools/rv32i-benchmarks/build-embench-multilib.py --profile middle (pinned sources and compiler).",
+ "drop": ["manifest", "benchmark_run", "timing", "compiler", "workload_description"],
+ "agree": [{"across": "fidelity", "on": ["cycles", "period_ticks", "retired_instructions", "terminal_attempts", "observations", "workload_fnv1a64", "final_state_fnv1a64"]}],
+ "sets": {
+  "targets": [
+   {"target": "single", "options": ["--core", "single"]},
+   {"target": "baseline", "options": ["--core", "baseline"]},
+   {"target": "advanced-two-bit", "options": ["--core", "advanced", "--policy", "two-bit", "--entries", "16"]}
+  ]
+ },
+ "cases": [
+  {"name": "{workload}/{target}/{fidelity}",
+   "program": "circuitsim",
+   "env": {"CIRCUITSIM_TIMING_PROFILE": "embedded"},
+   "args": ["measure", "rv32i", "{options}", "--elf", "runs/rv32i-embench-middle/artifacts/{workload}/embench-middle-{workload}.elf", "--period", "auto", "--fidelity", "{fidelity}", "--max-cycles", "500000", "--max-events", "20000000000"],
+   "for": {"workload": ["crc32", "nettle-sha256", "sglib-combined"], "t": "targets", "fidelity": ["behavioral", "reference"]},
+   "expect": {"completed": true, "verified": true, "setup_violations": 0},
+   "seconds": 3600}
+ ]
+}

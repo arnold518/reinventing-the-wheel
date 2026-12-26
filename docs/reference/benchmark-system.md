@@ -11,13 +11,13 @@ accelerator measurements. Domain runners retain their own execution rules.
 | Target | Core, memory hierarchy or accelerator configuration |
 | Runner | Domain-specific driving and validation |
 | Run record | Common status, modeled ticks, host time, metrics and fingerprints |
-| Campaign | Serial matrix execution, provenance and durable output files |
+| Experiment | A list of cases and one record per case ([experiments](experiments.md)) |
 
 The RV32I catalog contains the 22 fixed programs, three legacy loops and 12
 parameterized workload families. External ELFs use the same preparation and
 execution path, with a retired `tohost` verdict as their completion rule.
 
-Memory benchmarks use validated component scenarios and the same result schema.
+Cache measurements (`circuitsim measure caches`) use the same result schema.
 Their wall-clock measurements describe simulator cost, not physical memory
 latency. A later cache can be tested alone with a memory request workload and
 inside an RV32I target without changing the common record format.
@@ -27,9 +27,8 @@ the RV32I runner; request/response completion remains in memory runners; a
 future accelerator runner can add operation and utilization metrics without a
 generic hardware interpreter.
 
-Use `tools/benchmarks/run.py` for campaigns. `benchmark-runs.jsonl` is the
-portable result stream. A `COMPLETE` file means every selected process
-finished; its absence means the directory is partial evidence.
+Use `tools/experiments/run.py` for whole experiments and `circuitsim measure` for
+one run.
 
 ## Bounded equivalence checks
 
@@ -38,7 +37,7 @@ to measure their performance. A long behavioral run alone cannot establish
 agreement with the structural implementation.
 
 `RV32IDifferentialTest` uses the same RV32I workload loader and runner as the
-benchmark campaigns. It adds 46 complete behavioral/reference pairs:
+experiments. It adds 46 complete behavioral/reference pairs:
 
 | Cases | Configurations | Pairs |
 |---|---|---:|
@@ -77,6 +76,6 @@ This strengthens regression evidence, not a mathematical proof of equivalence.
 It does not establish internal gate-waveform equivalence or cover every memory
 technology, wait-state configuration, or unknown-valued input. The single-cycle
 behavioral model shares the ISA oracle; the structural comparison and independent
-C result check therefore matter. Existing campaign `--reference-check` still
+C result check therefore matter. The experiments' `agree` rule
 compares run signatures, not per-cycle traces; tracing is opt-in and should be
 disabled for host-speed measurements.

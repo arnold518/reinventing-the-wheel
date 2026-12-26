@@ -3,6 +3,7 @@
  "page": "site-docs/rv32i/experiments.md",
  "notes": "Zero-wait flip-flop memory; each core at its certified clock. Every case also runs on the gate-level core (fidelity reference), which must take the same cycles. The seed of the first campaign's irregular pattern was not recorded; it is 1 here.",
  "drop": ["manifest", "benchmark_run", "timing", "compiler", "workload_description"],
+ "agree": [{"across": "fidelity", "on": ["cycles", "period_ticks", "retired_instructions", "terminal_attempts", "observations", "workload_fnv1a64", "final_state_fnv1a64"]}],
  "sets": {
   "targets": [
    {"target": "single", "options": ["--core", "single"]},

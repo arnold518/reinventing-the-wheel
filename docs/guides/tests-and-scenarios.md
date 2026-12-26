@@ -7,14 +7,13 @@ for a new component are in [adding a component](adding-a-component.md).
 
 ## Find the existing coverage
 
-Start with the component's contract ID and source. Search
-`src/cases/TestRegistry.cpp` for its logical test, then read that test's
-`ComponentTestSpec` and `ActionScenario` in `src/cases/`. The same registry
-serves CTest, `create_test_by_name` in Python, and WebAssembly. The matching
-name must appear in `tests/CMakeLists.txt` under `SIMULATION_TESTS`.
+Start with the component's contract ID. Search [`cases/*.json`](../reference/cases.md)
+for the case that names it, then read that test's `ComponentTestSpec` and
+`ActionScenario` in `src/cases/`. The same definition serves CTest,
+`create_test_by_name` in Python, WebAssembly and the visualizer's menu.
 
 ```sh
-rg -n 'MyContract|MyTest' src/cases include/cases tests/cpp/suite tests/CMakeLists.txt
+rg -n 'MyContract|MyTest' cases src/cases include/cases tests/cpp/suite
 ~/build/reinventing-the-wheel/release/circuitsim list
 ```
 
@@ -42,9 +41,9 @@ The direct runner is useful while editing one scenario. CTest also runs
 standalone C++, Python and JavaScript checks from `tests/cpp/` and
 `tests/checks/`. Use `ctest --preset release -N` to see the actual
 configured inventory. Timing or exact-edge claims need timing tests; settled
-scenario rows alone check final values. Long benchmark campaigns are explicit
-`tools/benchmarks/run.py` runs; a passing bounded benchmark CTest does not
-stand in for a full campaign.
+scenario rows alone check final values. [Experiments](../reference/experiments.md)
+are run explicitly with `tools/experiments/run.py`; a passing bounded CTest does
+not stand in for one.
 
 `GateInputCacheTest` is native regression equipment for the primitive gate
 execution cache and disabled-history value buffers. It checks four-state
@@ -129,9 +128,8 @@ program-free machine for switching profiles.
 `circuitsim measure system --guest NAME [--machine M] [--memory ...] [--fidelity ...]
 [--period P] [--recording NEW.json]` runs one short fixture on any machine,
 timing profile (`CIRCUITSIM_TIMING_PROFILE`) and period.
-`tools/system/run-experiments.py` runs a set of them serially (`--machines
-own` uses each fixture's own machine) and `tools/system/results-tables.py`
-writes the result tables of § 5.6 and § 5.7 from the saved summaries.
+The [experiments](../reference/experiments.md) `5.6-long-games` and
+`5.7-machines` run whole sets of them.
 `RecordedGuestProbe <guest> [ff|cached-ff|cached-dram] [max-cycles]
 [quantum-events] [compact|expanded-core|structural] [width] [height]` exports
 one checked run as JSON; `tools/rv32im/run-recorded.py` saves it with
@@ -314,9 +312,7 @@ The guest programs are built by `tools/accelerator/build-guests.py` (GCC
 there in the build (`AcceleratorPrograms.generated.hpp`), so native,
 Python and WebAssembly builds run the same bytes and no file is read at
 run time; reconfigure (any build does) after rebuilding them. The § 6.6
-campaign is
-`tools/accelerator/run-campaign.py run`, one capped run at a time, and
-`run-campaign.py table` checks and prints its tables.
+runs are the experiment `6.6-matrix-unit`.
 
 ### Float checks (§ 7)
 
@@ -445,7 +441,7 @@ tests with the labels `simulation` and `gpu`:
 | `GpuLatencyHidingTest` | Latency hiding on (8, 8, 4, 32) with 1, 4 and 16 tags: 64 threads of `saxpy`, `conv3x3_relu` and `collatz_steps` in blocks of 1, 2, 4 and 8 warps against a memory with a fixed latency; prints cycles; GPU memory checked against the reference in every run; label `slow`, about 2 h |
 
 `circuitsim measure gpu` (`src/cli/MeasureGpu.cpp`) runs campaign 3's GPU measurements (whole kernels on the GPU, load latency, warps against memory latency, the tensor unit against FP32 lanes, and per-unit clock certificates);
-`tools/gpu/run-campaign3.py` runs them one at a time with a memory guard and tabulates § 8.8.
+the experiment `8.8-gpu` runs all of them.
 
 `GPU_CORE_FILTER=W:kernel` (for example `8:collatz_steps`) runs one kernel
 at one warp size; a fault is named on the core's `FAULT_CAUSE` output. For
@@ -550,8 +546,8 @@ changing the product profiles.
 
 ## Connect a scenario to the visualizer and site
 
-The registry name identifies the test. `visualizer-v2/static/scenarios.json`
-supplies its menu title, group, explicit numeric `order`, stable URL alias
+The case name identifies the test. Its `menu` in `cases/*.json`
+supplies the title, group, explicit numeric `order`, stable URL alias
 and `fidelity`, the named profile the visualizer opens it in (every program
 opens in `visual`). Layout tools build a scenario through
 `server.scenario_topology`, under that profile, because saved layouts are
@@ -560,7 +556,9 @@ same profile unless given `--fidelity`; `--fidelity test` keeps the test's own
 build profile, which `tools/run-web-tests.py` selects for its WebAssembly
 parity checks (`CIRCUITSIM_PROBE_DEFAULT_FIDELITY=test`), matching the
 bridge before a page chooses a preset.
-Its group array defines the overall component sequence. Give components
+`cases/menu.json` defines the order of the groups. After changing a `menu`, run
+`python3 tools/cases.py menu`, which writes
+`visualizer-v2/static/scenarios.json`. Give components
 consecutive ranks starting at zero within each group; fixed RV32I programs
 use their program number.
 Python and JavaScript sort from this metadata, and the final browser menu
@@ -571,11 +569,9 @@ profile and the scenario alias; refresh affected layouts with the
 [layout guide](automatic-layout-refresh.md). Do not silently rename a saved
 identity without checking its users.
 
-The browser only exposes registry entries marked visualizable. Contract
-evidence attaches metadata to many component tests automatically; a standalone
-scenario may need an explicit kind and visualizable entry in `TestRegistry.cpp`.
-Check its descriptor and run `VisualizerScenarioCatalogTest` after adding or
-renaming an alias.
+The browser offers only cases with a `menu` (and the RV32I programs). Run
+`CaseDefinitionsTest` and `VisualizerScenarioCatalogTest` after adding a case
+or renaming an alias.
 
 Public component examples use a marker such as
 `<!-- simulator-examples: my-scenario MyTest -->`. The build generates its

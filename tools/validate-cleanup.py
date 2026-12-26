@@ -66,14 +66,13 @@ def native_and_wasm_checks():
         f'assert circuit_backend.__file__.startswith("{BUILD}"); '
         'assert not hasattr(circuit_backend,"Memory64Kx32"); '
         'assert not hasattr(circuit_backend,"create_memory_array")'])
-    pattern = ('Memory|Register|Catalog|BuildProfile|TestRegistry|DocumentationExamples|'
-               'Visualizer|RV32ILayoutMigration|RV32IBuildingBlockLayout|Benchmark|RV32IDifferential|RV32IExperiment|RV32IBinaryClockCLI|BackgroundCampaignResume|CleanupValidationRunner|WebTestRunner|'
+    pattern = ('Memory|Register|Catalog|BuildProfile|CaseDefinitions|DocumentationExamples|'
+               'Visualizer|RV32ILayoutMigration|RV32IBuildingBlockLayout|Benchmark|RV32IDifferential|RV32IExperiment|RV32IBinaryClockCLI|ExperimentRunner|CleanupValidationRunner|WebTestRunner|'
                'RV32IProgramLoader|RV32IInstructionOracle|RV32IReference|SafeClock|StartupTiming|'
                '^(RV32ISingleCycleSystemTest|RV32IFiveStageCoreProgramTest|'
                'RV32IBaselinePipelineProgramTest)/program-(01|03|17)$')
     run('native-tests', ['ctest', '--test-dir', str(BUILD), '-j', JOBS,
         '--output-on-failure', '-R', pattern])
-    run('storage-benchmark-smoke', [str(BUILD / 'tests/MemoryStorageBenchmark')])
     run('wasm-pages-build', ['bash', 'tools/build-pages.sh', str(WASM)], timeout=10800)
     js, wasm = [str(WASM / 'pages/simulator' / ('circuitsim_wasm.' + suffix))
                 for suffix in ('js', 'wasm')]

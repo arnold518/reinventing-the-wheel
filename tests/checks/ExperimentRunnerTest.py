@@ -80,6 +80,15 @@ class ExperimentRunnerTest(unittest.TestCase):
         self.assertEqual(self.execute(runner.start("sample", self.build)), 0)
         self.assertEqual(runner.compare("sample"), 0)
 
+    def test_cases_that_must_agree(self):
+        directory = runner.start("sample", self.build)
+        self.assertEqual(self.execute(directory), 0)
+        records = [runner.record_of(directory, c) for c in runner.cases_of("sample")[1]]
+        rule = lambda on: {"agree": [{"across": "n", "on": on}]}
+        self.assertEqual(runner.disagreements(rule(["ok.value"]), records), [])
+        self.assertEqual(runner.disagreements(rule(["cycles"]), records),
+                         ["a: cycles differs across n", "b: cycles differs across n"])
+
     def test_changed_program_is_refused(self):
         directory = runner.start("sample", self.build)
         (directory / "bin/tool").write_text(TOOL + "# changed\n")

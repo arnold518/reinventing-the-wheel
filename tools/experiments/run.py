@@ -18,7 +18,8 @@ runs/NAME/DATE-REVISION/ (not in Git):
     cases/CASE/log.txt        its messages, and its whole output if it failed
 
 `publish` copies the records into experiments/NAME/results.jsonl, one line per
-case, and refuses a run with a missing or failed case.
+case, and refuses a run with a missing or failed case, or with cases that
+should agree and do not.
 """
 import argparse
 import hashlib
@@ -268,6 +269,22 @@ def compare(name):
     return 1 if different else 0
 
 
+def disagreements(definition, records):
+    """Cases that differ only in `across` must report the same `on` values."""
+    problems = []
+    for rule in definition.get("agree", []):
+        groups = {}
+        for r in records:
+            if r and r["status"] == "passed" and rule["across"] in r["fields"]:
+                value = str(r["fields"][rule["across"]])
+                rest = "/".join(part for part in r["case"].split("/") if part != value)
+                groups.setdefault(rest, []).append(r)
+        for rest, members in groups.items():
+            problems += [f"{rest}: {path} differs across {rule['across']}" for path in rule["on"]
+                         if any(value_at(r["result"], path) != value_at(members[0]["result"], path) for r in members)]
+    return problems
+
+
 def publish(name):
     directory = newest(name)
     if directory is None:
@@ -277,6 +294,9 @@ def publish(name):
     bad = [c["name"] for c, r in zip(run["cases"], records) if r is None or r["status"] != "passed"]
     if bad:
         raise SystemExit(f"{name}: {len(bad)} cases missing or failed: {bad[:10]}")
+    unequal = disagreements(cases_of(name)[0], records)
+    if unequal:
+        raise SystemExit(f"{name}: {len(unequal)} disagreements: {unequal[:10]}")
     save(EXPERIMENTS / name / "results.jsonl", "".join(json.dumps(r) + "\n" for r in records))
     print(f"{name}: {len(records)} records from {directory.relative_to(ROOT)}")
     return 0
@@ -290,8 +310,10 @@ def status(name):
     records = [(c["name"], record_of(directory, c)) for c in json.loads((directory / "run.json").read_text())["cases"]]
     failed = [n for n, r in records if r and r["status"] == "failed"]
     left = [n for n, r in records if r is None]
+    unequal = disagreements(cases_of(name)[0], [r for _, r in records])
     print(f"{name} ({directory.name}): {len(records) - len(failed) - len(left)} passed, {len(failed)} failed, {len(left)} left"
-          + (f"; failed: {failed[:10]}" if failed else "") + (f"; left: {left[:10]}" if left else ""))
+          + (f"; failed: {failed[:10]}" if failed else "") + (f"; left: {left[:10]}" if left else "")
+          + (f"; {len(unequal)} disagreements: {unequal[:10]}" if unequal else ""))
 
 
 def main():

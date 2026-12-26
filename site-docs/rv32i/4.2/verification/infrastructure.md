@@ -12,50 +12,21 @@
 
 **Source:** `tests/cpp/BenchmarkModelTest.cpp`; production `include/benchmark/Benchmark.hpp`, `src/benchmark/Benchmark.cpp`, `src/workloads/RV32IWorkloads.cpp`.
 
-## BenchmarkCampaignCLITest
+## ExperimentRunnerTest
 
-**Input:** a single-core fixed-program smoke campaign, an ELF-directory campaign over checked-in fixtures, and a backing-storage campaign using `MemoryStorageBenchmark`, each in a temporary output directory.
+**Input:** a made-up experiment of four cases with a tiny program, and every definition in `experiments/`.
 
-**Checks:** successful frontend execution; COMPLETE and summary.csv exist; extracted common records have schema 1 and completed status; domain/tag metadata distinguish RV32I, external images, and memory.
+**Checks:** combinations and list arguments; a case that breaks its expectation fails; an unfinished or failed run cannot be published; resuming keeps finished cases and repeats failed ones only on request; a changed program is refused; cases that must agree are compared; a second run differs in host time only. Each real definition expands to uniquely named cases whose page and program exist.
 
-**Boundary:** this is a frontend/artifact smoke test, not execution of all four memory benchmark executables or all external source workloads. Full RV32I provenance is richer than the current memory campaign provenance.
+**Boundary:** it runs none of the real experiments' cases.
 
-**Source:** `tests/checks/BenchmarkCampaignCLITest.py`, `tools/benchmarks/run.py`.
+**Source:** `tests/checks/ExperimentRunnerTest.py`, `tools/experiments/run.py`.
 
-## FullEmbenchCampaignTest
+## RV32ICycleEstimateTest
 
-**Input:** cycle estimates for five fixed programs, the 19-workload ×
-seven-configuration full-campaign plan, and frozen campaigns made from the
-checked-in tiny ELF smoke image. The middle-profile fixture uses that same
-small image under three names.
+**Input:** five fixed programs. **Checks:** `rv32i_cycle_estimate`, which only executes instructions, gives the baseline core's exact cycle and instruction counts.
 
-**Checks:** baseline cycle estimates against actual short runs; full and middle
-matrix budgets; successful frozen workers and `COMPLETE` markers; structural
-reference phases for the nine-case *fixture* matrix; rejection of changed
-snapshot source; and failure bookkeeping that does not claim completion.
-
-**Boundary:** the test never executes the real 19 Embench workloads or the
-three reduced-work algorithms. [§ 4.8](../../experiments.md#full-embench-conditional-clock-only-projection)
-labels the full-suite clock-only projection; the reduced-work suite has no
-current-source result. Neither follows from this CTest pass.
-
-**Source:** `tests/checks/FullEmbenchCampaignTest.py`,
-`tools/benchmarks/run-full-embench-background.py`.
-
-## BackgroundCampaignResumeTest
-
-**Input:** a synthetic interrupted campaign with one completed case, one
-partial case and one pending case.
-
-**Checks:** recovery preserves the completed result, archives partial files,
-reschedules unfinished jobs with a revised timeout, and rejects a completed
-case missing its `COMPLETE` marker or required reference phase.
-
-**Boundary:** this tests recovery bookkeeping; it does not execute an ELF or
-prove a resumed real campaign has passed.
-
-**Source:** `tests/checks/BackgroundCampaignResumeTest.py`,
-`tools/benchmarks/resume-background.py`.
+**Source:** `tests/checks/RV32ICycleEstimateTest.py`, `tools/rv32i-benchmarks/RV32ICycleEstimate.cpp`.
 
 ## RV32IExternalBenchmarkRunnerSmoke
 

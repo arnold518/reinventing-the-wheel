@@ -137,9 +137,9 @@ deliberate local fault that the recorded rows miss, confirm the sweep fails,
 then revert it. Keep the sweep out of the scenario that a site marker names,
 so the published table stays unchanged.
 
-Add its `entry<...>` in `src/cases/TestRegistry.cpp` and its name in the
-matching `SIMULATION_TESTS` list in `tests/CMakeLists.txt`, in the same order.
-`TestRegistryCoverageTest` checks this CTest/registry pairing.
+Define the case in [`cases/<area>.json`](../reference/cases.md) with its kind and
+the contracts it checks, and add its `entry<...>` (how to build it) in
+`src/cases/CaseRegistry.cpp`. `CaseDefinitionsTest` checks the pairing.
 `BuiltinComponentCatalogInventoryTest` requires one logical test owner per
 contract, registered evidence IDs and every production `TypeName` in its
 expected inventory. Update that inventory for a new public type. A test used
@@ -232,7 +232,7 @@ prove a system clock or an untested memory parameter set.
 ## 6. Make the scenario available to frontends
 
 The Python binding and WebAssembly visualizer construct scenarios through
-`TestRegistry`; test classes do not need individual Python bindings. Add a
+the case registry; test classes do not need individual Python bindings. Add a
 direct `bindCompositeModule<T>` in the relevant `src/bindings/*ModulesBinding.cpp`
 group only if callers need to instantiate that C++ class directly from Python.
 The private templates are in `ModuleBindingHelpers.hpp`; `ModulesBinding.cpp`
@@ -387,7 +387,7 @@ four-state domain. Use actual test expectations for examples: the
 `tools/mkdocs_examples.py`. `tools/build-pages.sh` regenerates rows from the
 WASM scenario before the strict MkDocs build, under the scenario's catalog
 fidelity profile, so the table matches what the embedded simulator opens. Do not type or copy a second
-example table by hand. Match the alias to `scenarios.json`, and use the exact
+example table by hand. Match the alias to the case's `menu`, and use the exact
 registered test name. Follow a neighboring page's simulator iframe/link
 pattern and run its relevant documentation test if the chapter has one.
 
@@ -399,7 +399,7 @@ checks. For example:
 
 ```sh
 ~/build/reinventing-the-wheel/release/circuitsim check <RegisteredTestName>
-ctest --preset release -R 'BuiltinComponentCatalogInventoryTest|TestRegistryCoverageTest|VisualizerScenarioCatalogTest' --output-on-failure -j1
+ctest --preset release -R 'BuiltinComponentCatalogInventoryTest|CaseDefinitionsTest|VisualizerScenarioCatalogTest' --output-on-failure -j1
 ctest --preset release -j"$(nproc)" --output-on-failure
 ```
 

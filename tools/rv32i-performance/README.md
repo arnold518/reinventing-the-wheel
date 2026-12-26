@@ -1,9 +1,9 @@
 # RV32I experiment equipment
 
-This is the RV32I domain runner behind the common
-[`tools/benchmarks/run.py`](../benchmarks/README.md) campaign entry point. Its
-JSON keeps the historical top-level fields and also includes the shared
-`benchmark_run` schema used by memory and future accelerator runners.
+`circuitsim measure rv32i` runs one program on one RV32I core and prints JSON,
+including the shared `benchmark_run` record. Whole sets of runs are
+[experiments](../../docs/reference/experiments.md): `4.8-cores`, `4.8-embench`,
+`4.8-memory-systems` and `4.2-reduced-embench`.
 
 Build serially:
 
@@ -18,107 +18,22 @@ One verified run, with a clock derived from the common structural timing referen
 ~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --policy two-bit --entries 16 --program 20 --period auto
 ```
 
-One experiment campaign (new output directory required):
-
-```sh
-python3 tools/rv32i-performance/experiment.py \
-  --output runs/pilot --reference-check
-```
-
-For a campaign at the certified binary-initialized periods, use:
-
-```sh
-python3 tools/rv32i-performance/experiment.py \
-  --output runs/binary-safe-panel \
-  --clock-mode binary-safe --allocation-limit-mib 512 --reference-check
-```
-
-`binary-safe` requires a successful `--safe-clock --binary-startup` certificate
-for each core and predictor configuration. The campaign records that report in
-`clocks.json`, runs at its sufficient period, and labels measured time with
-`clock_basis: "binary-startup-safe-clock-v1"`. A common explicit `--period` is
-accepted only if it is at least each selected certificate's bound; explicit
-periods remain scheduling choices and have no `modeled_time_ticks` entry. The
-default `--clock-mode safe` uses the `--safe-clock` certificate in its
-unrestricted four-state scope under the declared contracts. The earlier
-candidate clock is retired.
-
-The default matrix is single-cycle, baseline and five advanced predictor
-policies, programs 17–22, one host warmup and three measured repetitions.
-Each process starts a fresh CPU and cold predictor. Host warmups do not warm
-the next process's predictor. A verified run precedes every measured case.
-`--reference-check` additionally compares the structural implementation's
-cycles, instruction accounting and observations with the compact model.
-Without it, automatically derived clocks are certified by analysis but not
-dynamically validated.
-
-The driver writes source/binary/ELF fingerprints, platform and dirty-worktree
-provenance, timing paths and implementation manifests, raw JSONL, and JSON/CSV
-summaries. `COMPLETE` is written only after all selected cases succeed and the
-source/binary fingerprint is unchanged. Interrupted directories are partial
-evidence and must not be treated as completed experiments.
-
-Implementation manifests are deduplicated under `manifests/`; JSON rows name
-the corresponding file. Final register/PC/status/data-memory fingerprints are
-also compared between verification, reference and timed runs.
-
-### Cycle-by-cycle equivalence diagnostics
-
-`--trace-cycles` adds `cycle_trace_schema: 1` and an ordered `cycle_trace` array
-to one execution's JSON. Supply `--max-cycles` of at most 4,096; timing-only
-queries do not accept tracing. Each entry samples settled pre-edge control,
-valid-stage PCs and active memory-port signals, then post-edge architectural
-state for the retirement attempt at that edge. `retire.valid` includes terminal
-halt/trap attempts, matching `instruction_attempts`, not `retired_instructions`.
-Cycle numbers start at zero
-after reset; the trace covers the whole run even when counters use a measurement
-window. Inactive payload and unselected write-data bytes are intentionally omitted.
-
-```sh
-~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced --program 20 --period auto \
-  --fidelity reference --max-cycles 1024 --trace-cycles
-ctest --preset release -R '^RV32IDifferentialTest$' --output-on-failure -j1
-```
-
-The bounded differential suite compares two such runs at the same certified
-period, reports the first differing cycle/field, and checks the normal final
-signature too. See [coverage and limitations](../../docs/reference/benchmark-system.md#bounded-equivalence-checks).
-Tracing is disabled by default and adds no simulated events, but its host-side
-collection cost is included in execution time: do not use traced runs to compare
-simulator speed. Campaign `--reference-check` remains an aggregate comparison.
-
-Use `--period 4000` for a common-clock cycle-efficiency comparison. Such rows
-have no claimed modeled execution time. Without an explicit period, each
-configuration uses its own constrained-reference period. For predictor-only
-comparisons, also run at one common safe period to isolate cycle savings.
+`--period auto` uses the core's certified binary-startup clock and labels
+measured time with its `clock_basis`. An explicit `--period` is a scheduling
+choice and gets no `modeled_time_ticks`. Every process starts a fresh CPU with
+a cold predictor.
 
 ## Other workloads
 
 The expanded, performance-only panel leaves the existing 22 numbered scenarios
 unchanged. List native workload names with `~/build/reinventing-the-wheel/release/circuitsim measure rv32i --list-workloads`.
 
-```sh
-python3 tools/rv32i-performance/experiment.py \
-  --output runs/core-gap-panel \
-  --suite core-gap --iterations 8 --size 8 --seed 1 \
-  --clock-mode binary-safe --allocation-limit-mib 512 \
-  --reference-check --warmups 1 --repetitions 3
-```
-
-This runs 23 parameterized cases across seven configurations. It covers
-independent/dependent arithmetic, equivalent load schedules, branch patterns
-and index collisions, nested direct/indirect calls, streaming and pointer
-chasing, unsigned insertion sort, CRC-32, and byte scanning. Sort and CRC have
-at most two outer iterations in the panel; individual workloads can scale more.
-Keep runs serial and raise budgets deliberately for larger workloads.
-
 `--measure-body --training-iterations N` measures after N prefix iterations at
 the same PCs. The prefix trains the real predictor and is still oracle-checked;
 it is different from a host warmup. Results expose actual PC markers, program
 branch PCs, parameters, and independently checked checksum values. Body windows
 are retirement-based, so in-flight instructions can influence boundary counters.
-The campaign enforces identical images, final results and retired counts across
-cores. `obs_*` summary columns overlap; they are not additive CPI attribution.
+Observation counters overlap; they are not additive CPI attribution.
 
 See §4.8 (`site-docs/rv32i/experiments.md`) for every workload's exact contract.
 
@@ -380,13 +295,6 @@ cache is flushed after the program stops (L1s, then L2), outside the counted
 cycles. `--cache-controller behavioral` runs every cache's controller as the
 compact part that executes the gate-level controller's own gate list: the
 same cycles, about five times faster (general cache plan record, step 6).
-
-`cache_policy_campaign.py OUT.jsonl` runs the cache behavior campaign
-(write-through, write buffer, write-back, write-back with four ways; C-ID,
-D-0, D-ID; four programs; both profiles) one run at a time and appends each
-result as it finishes, so an interrupted campaign continues. `--clock` runs
-the clock analysis of every combination instead. Run it under
-`CIRCUITSIM_TIMING_PROFILE` unset; it sets each profile itself.
 
 ## Regenerating the §4.8 result figures
 

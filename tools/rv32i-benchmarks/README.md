@@ -1,9 +1,7 @@
 # External RV32I benchmarks
 
 The compatibility ELF executable now delegates execution to the same RV32I
-workload preparation and experiment engine used by
-[`tools/benchmarks/run.py`](../benchmarks/README.md). New campaigns should use
-that common entry point.
+workload preparation and experiment engine as `circuitsim measure rv32i`.
 
 For new cross-core/predictor experiments, use
 [`circuitsim measure rv32i`](../rv32i-performance/README.md).
@@ -37,11 +35,7 @@ checked, a full collection can be attempted explicitly:
 
 ```sh
 tools/rv32i-benchmarks/build-embench.sh all
-python3 tools/benchmarks/run.py rv32i \
-  --output runs/embench-1.0 --timeout 3600 -- \
-  --elf-dir runs/rv32i-embench/artifacts --max-cycles 20000000 \
-  --max-events 2000000000 --cores single,baseline,advanced \
-  --warmups 0 --repetitions 1
+python3 tools/experiments/run.py run 4.8-embench
 ```
 
 Build and execution remain explicit: normal CTest never downloads or builds
@@ -96,8 +90,7 @@ its own heap, scale factors, `CPU_MHZ=1`, one warmup, and verification routines.
 The newlib `_sbrk` stub rejects OS-style heap requests; `_exit` reports failure,
 so only return from the benchmark verifier can report success.
 
-Use the [background campaign](../benchmarks/README.md#full-embench-background-run)
-for the complete matrix. The long suite is behavioral circuit execution with
+The experiment `4.8-embench` runs the complete matrix. The long suite is behavioral circuit execution with
 per-instruction checking, not the fast instruction oracle alone. Large structural
 runs remain a separate, explicit choice.
 
@@ -111,6 +104,5 @@ includes the unmodified source translation unit and calls its private
 is shortened; only outer timing repetitions and warmup are removed.
 
 The distinct `embench-middle-*.elf` names and `builds.json` profile prevent
-confusion with full results. The default full build is unchanged. The common
-campaign preset `compiled-middle` performs complete reference/behavioral pairs;
-see [the campaign instructions](../benchmarks/README.md#middle-scale-compiled-equivalence).
+confusion with full results. The default full build is unchanged. The experiment
+`4.2-reduced-embench` runs them on compact and structural cores.

@@ -94,14 +94,14 @@ Component
 
 - Before changing a test or scenario, read [running tests and scenarios](docs/guides/tests-and-scenarios.md). Keep that guide current when test or scenario procedures change.
 - Three libraries, each using only those before it (`tests/checks/LayerTest.py`): `circuit_core` (engine, components, reference models), `circuit_cases` (`workloads`, `harness`, `runtime`, `cases`, `visualizer`), `circuit_tests` (`tests/cpp/suite`). Nothing outside `tests/` includes a test header.
-- `src/cases/TestRegistry.cpp` is the single registry used by CTest (`SimulationTestRunner`), the Python binding (`create_test_by_name`) and the WebAssembly build.
+- `cases/*.json` is the one list of cases (tests and visualizer scenarios); CTest, the Python binding, WebAssembly and `scenarios.json` are generated from it by `tools/cases.py`. `src/cases/CaseRegistry.cpp` only says how to build each one. See `docs/reference/cases.md`.
 - Component tests run every available fidelity and compare them. Program tests compare cores against the instruction oracle.
 - See `docs/reference/test-organization.md` and `docs/reference/benchmark-system.md`.
 
 ### Visualizer
 
 - `visualizer-v2/`: `server.py` (native backend and layout computation) and `static/` (canvas app). The same UI runs without a server through `src/wasm/WasmBindings.cpp` and `VisualizerSession`.
-- `visualizer-v2/static/scenarios.json` defines menu titles, groups and the fidelity profile each scenario opens in (`gate`, `logic`, `visual`, `block` or `compact`; there is no scenario-defined profile in the visualizer); `layout.json` holds saved layouts keyed by type, by profile fingerprint and by scenario root, so a scenario's layouts belong to its chosen profile.
+- `visualizer-v2/static/scenarios.json` (generated: edit `cases/*.json`, then run `tools/cases.py menu`) defines menu titles, groups and the fidelity profile each scenario opens in (`gate`, `logic`, `visual`, `block` or `compact`; there is no scenario-defined profile in the visualizer); `layout.json` holds saved layouts keyed by type, by profile fingerprint and by scenario root, so a scenario's layouts belong to its chosen profile.
 
 ## Documentation and automatic recording
 
@@ -196,9 +196,10 @@ include/
   workloads/      Programs and inputs: RV32I programs, benchmarks, accelerator layers
   harness/        Drivers and test benches that cases and experiments share
   cases/          Scenario classes and the registry
-src/              Mirrors include/, plus bindings/ (pybind11), wasm/
-tests/            cpp/ (C++ test programs; cpp/suite: headless registry entries), checks/ (Python and JavaScript run by CTest),
+src/              Mirrors include/, plus bindings/ (pybind11), wasm/, cli/ (the `circuitsim` program)
+tests/            cpp/ (C++ test programs; cpp/suite: cases without a circuit on screen), checks/ (Python and JavaScript run by CTest),
                   web/ (browser and WebAssembly checks listed in web-tests.json), fixtures/
+cases/            The one list of cases (tests and scenarios), one JSON file per area
 tools/            Experiment runner (experiments/), site build, delay tables (timing/), guest programs and kernels per
                   chapter (rv32im/, system/, accelerator/, float/, gpu/), benchmarks,
                   validation and layout scripts

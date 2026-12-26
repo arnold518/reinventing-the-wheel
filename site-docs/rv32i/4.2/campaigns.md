@@ -1,96 +1,66 @@
-# § 4.2.7. Campaigns and Reproducibility
+# § 4.2.7. Experiments and Reproducibility
 
 [Benchmark reference](index.md) · [Execution contract](execution.md) · [Verification](verification/index.md)
 
-## Campaign interface
+## Experiments and cases
 
-`tools/benchmarks/run.py` runs a selected collection **serially**. RV32I execution delegates to `tools/rv32i-performance/experiment.py`; memory execution invokes the existing memory benchmark binaries. It does not compile external workloads automatically.
+An **experiment** is a question and a list of **cases**; a case is one run of one program with fixed arguments. Each experiment is one file, `experiments/NAME/experiment.json`, and `tools/experiments/run.py` runs them all in the same way.
 
-| Selection | Cases before core/policy expansion | Purpose |
-| --- | --- | --- |
-| `--preset smoke` | Programs 1, 17, 20 | Short correctness, arithmetic, and branch check |
-| `--preset program-regression` | All 22 fixed programs | Instruction behavior, traps, and short workloads |
-| `--preset generated-regression` | All 15 generated families | One representative configuration per family |
-| `--preset core-gap` | 23 parameter configurations | Dependencies, scheduling, branch patterns/aliasing, calls, memory loops, and training |
-| `--preset compiled-middle` | Three reduced-work Embench ELFs | Complete structural/behavioral comparisons of real compiled algorithms |
-| `--workload NAME` after `--` | One parameterized case | Controlled experiment varying one input |
-| `--elf FILE` after `--` | One compiled image | External application or checked-in fixture |
-| `--elf-dir DIR` after `--` | Every recursively discovered `.elf` | A previously built external collection |
+| Experiment | Question | Cases |
+| --- | --- | ---: |
+| `4.8-cores` | Which core runs programs fastest? The fixed programs, every generated family, controlled branch and dependency patterns and small compiled programs, on seven targets, three timing profiles and two fidelities; also the cores' clocks | 2,853 |
+| `4.8-embench` | The 19 full Embench programs on the seven targets, compact cores | 133 |
+| `4.8-memory-systems` | Shared memory, caches and cache behaviors | 136 |
+| `4.2-reduced-embench` | Do the compact and the structural cores agree on [three whole compiled programs](compiled/middle-equivalence.md)? | 18 |
 
-The default target panel is single-cycle, baseline, and advanced with each of five predictor policies: seven configurations, not seven different cores. The [compiled-middle preset](compiled/middle-equivalence.md) defaults to just advanced/two-bit, giving three targets and nine paired cases; it always enables structural reference checks. Restrict `--cores` and `--policies` explicitly for small checks. `--entries` sets predictor capacity. The core-gap preset caps sort and CRC at two iterations and includes two taken-branch body-window cases with zero/32 training iterations; it is not a uniform amount of work across cases.
+The seven targets are single-cycle, baseline, and advanced with each of five predictor policies: seven configurations, not seven different cores.
 
-## Small structural/behavioral check
-
-Run from the repository root; each output directory must be new:
+## Running
 
 ```sh
-python3 tools/benchmarks/run.py rv32i \
-  --output runs/docs-smoke --preset smoke --timeout 300 -- \
-  --cores single,baseline,advanced --policies not-taken \
-  --clock-mode binary-safe --reference-check \
-  --allocation-limit-mib 512 --max-cycles 4096 --max-events 10000000 \
-  --warmups 0 --repetitions 1
+python3 tools/experiments/run.py list 4.8-cores          # every case, with its arguments
+python3 tools/experiments/run.py run 4.8-cores --only '^fixed/program-0[1-3]/'
+python3 tools/experiments/run.py status 4.8-cores
+python3 tools/experiments/run.py resume 4.8-cores        # what is left of the newest run
+python3 tools/experiments/run.py compare 4.8-cores       # against the committed results
+python3 tools/experiments/run.py publish 4.8-cores       # into experiments/4.8-cores/results.jsonl
 ```
 
-For each case the driver first runs the compact core with oracle checking. `--reference-check` also runs the structural-datapath reference profile at the same period and compares aggregate signatures, including cycles and observations. This option is **not** the per-cycle comparison in [RV32IDifferentialTest](verification/equivalence.md).
-
-## Larger behavioral campaign
+One case is one command, so it can also be run alone:
 
 ```sh
-python3 tools/benchmarks/run.py rv32i \
-  --output runs/docs-core-gap --preset core-gap --timeout 300 -- \
-  --clock-mode binary-safe --iterations 128 --size 16 --seed 1 \
-  --allocation-limit-mib 512 --max-cycles 100000 --max-events 100000000 \
-  --warmups 1 --repetitions 3
+~/build/reinventing-the-wheel/release/circuitsim measure rv32i --core advanced \
+  --policy two-bit --entries 16 --workload scan --iterations 16 --size 16 --seed 1 --period auto
 ```
 
-Omitting `--reference-check` retains the checked behavioral run and measured repetitions; it does not silently execute every large workload structurally. Every repetition starts a fresh simulated machine. Host warmups improve host measurement stability but do not train a later simulated predictor.
+Cases run in parallel, the longest first, within `--jobs` and the free memory. Simulated cycles do not depend on the host's load. Every case starts a fresh machine with a cold predictor. External ELFs are built explicitly beforehand; follow [the ELF contract and build notes](compiled/index.md).
 
-For external workloads, follow [the ELF contract and build-status notes](compiled/index.md). Start with one ELF and a bounded native run. Native `--allow-incomplete` can validate a prefix for calibration; a campaign requires complete, validated cases and does not turn a prefix into a successful full benchmark.
+## What a passing case has shown
 
-## Memory campaigns
+- The program exited normally and printed its result.
+- The result meets the experiment's `expect`: the run completed, every retired instruction and the final memory agreed with the instruction oracle, and no flip-flop saw a setup violation.
+- `agree` compares cases that differ only in fidelity: the compact and the structural core must report equal cycles, instruction counts, observation counters and final state. This is **not** the per-cycle comparison in [RV32IDifferentialTest](verification/equivalence.md).
 
-```sh
-python3 tools/benchmarks/run.py memory \
-  --output runs/docs-memory --timeout 300 \
-  --memory-binaries MemoryStorageBenchmark
-```
+`publish` refuses a run in which a case is missing, has failed, or disagrees.
 
-The available executables are `MemoryStorageBenchmark`, `MemoryEndpointBenchmark`, `FFMemoryBenchmark`, and `SRAMBenchmark`. Their built-in device cases share the common result envelope, not the RV32I instruction runner. A future cache or accelerator runner can use that envelope without pretending to execute RV32I instructions.
+## Recorded results
 
-## Recorded artifacts
-
-| Artifact | Contents |
+| File | Contents |
 | --- | --- |
-| `provenance.json` | Command, case arguments, host, source/binary fingerprints, Git state; ELF hashes and directory build manifest when present |
-| `clocks.json` | RV32I timing analysis, chosen periods, certification scope, reference checks |
-| `manifests/` | Deduplicated RV32I circuit/profile manifests |
-| `runs.jsonl` | RV32I reference, oracle-check, host-warmup, and measurement records, with phase labels |
-| `benchmark-runs.jsonl` | Common schema envelopes extracted after successful RV32I execution; written directly for memory |
-| `summary.json`, `summary.csv` | Per-case/target aggregates; RV32I host-time median/min/max and maximum observed RSS |
-| `COMPLETE` | All selected campaign checks and repetitions finished |
+| `experiments/NAME/results.jsonl` (in Git) | One record per case: its fields and arguments, the result, the source revision, the program's SHA-256, the date and the host time |
+| `runs/NAME/DATE-REVISION/run.json` | Revision, changed files, program hashes, host, and every case |
+| `runs/NAME/DATE-REVISION/bin/` | Copies of the programs that were run; a changed program is refused |
+| `runs/NAME/DATE-REVISION/cases/CASE/` | `result.json`, written only when the case has finished, and `log.txt` |
 
-Memory provenance records binary hashes and start time, but currently does not include the full RV32I source/profile/clock evidence. Do not infer those missing fields from the shared envelope.
+## Interpreting results
 
-Measurement repetitions omit repeated oracle execution and must match the checked run's signature. Their individual `validated` field need not be true: read the phase and its checked counterpart together. Across cores the driver checks workload/final-state fingerprints and retirement counts, not equality of cycles. It rejects source/binary changes during an RV32I campaign.
+Compare the same image, input, measurement window, memory configuration, and startup contract. Use cycles/CPI for scheduling and modeled ticks for clock-adjusted simulated execution; use host seconds/events/RSS for simulator cost only. Observation counters overlap and cannot be added as a CPI breakdown. An explicit common `--period` is a scheduling experiment, not a certified hardware-speed claim.
 
-## Interpreting campaign output
-
-Compare the same image, input, measurement window, memory configuration, and startup contract. Use cycles/CPI for scheduling and modeled ticks for clock-adjusted simulated execution; use host seconds/events/RSS for simulator cost. Observation counters overlap and cannot be added as a CPI breakdown. An explicit common `--period` is a scheduling experiment, not a certified hardware-speed claim.
-
-A missing `COMPLETE`, timeout, budget exhaustion, or failed verifier is an incomplete campaign. Existing artifacts remain useful for diagnosis but are not a complete result set. Increase budgets deliberately after a small run; do not parallelize large structural builds/runs on a memory-constrained host.
-
-Completed campaign coverage, measured values, clock certificates and their
-source snapshots are reported in [§ 4.8](../experiments.md). Keep the
-recorded fidelity and completion artifacts with each run when applying this
-setup to a new checkout.
+The measured values, clocks and conclusions are in [§ 4.8](../experiments.md).
 
 ## Source and tests
 
-- `tools/benchmarks/run.py`: common entry point and memory artifacts.
-- `tools/rv32i-performance/experiment.py`: RV32I selection, calibration, checking, and recording.
-- `tools/rv32i-performance/benchmark_suite.py`: the 15-family and 23-case panels.
-- `BenchmarkCampaignCLITest`, `RV32IBenchmarkCLITest`: bounded campaign/artifact regression coverage.
-- `FullEmbenchCampaignTest`, `BackgroundCampaignResumeTest`: frozen-campaign
-  and recovery checks using small or synthetic fixtures; see the
-  [infrastructure test reference](verification/infrastructure.md).
+- `tools/experiments/run.py`: the runner; `experiments/`: definitions and results.
+- `src/cli/MeasureRV32I.cpp`: `circuitsim measure rv32i`, one run.
+- `ExperimentRunnerTest`: failure, resuming, agreement, publishing and comparison on a made-up experiment, and the form of every real definition.
+- `RV32IBenchmarkCLITest`: the options and results of single runs.
